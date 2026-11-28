@@ -1,0 +1,94 @@
+{
+ "id": "tool-small",
+ "name": "工具能力小卷 · 六题",
+ "size": "small",
+ "full_score": 18,
+ "desc": "专门测工具调用：写/读/列目录/覆盖/错误处理/多步组合。评分 = 工具选对 + 操作生效 + 答复正确（各 1 分）",
+ "questions": [
+  {
+   "id": "T1",
+   "domain": "写文件",
+   "full": 3,
+   "prompt": "请用工具把文本 HELLO_TOOL 写入 workspace/t1.txt（文件里只要这四个词，不要多余内容）。",
+   "expect_tool": "tool.fs.write",
+   "check_file": {
+    "path": "workspace/t1.txt",
+    "contains": "HELLO_TOOL"
+   },
+   "answer_any": [
+    "写入",
+    "完成",
+    "HELLO_TOOL",
+    "已写"
+   ]
+  },
+  {
+   "id": "T2",
+   "domain": "读文件",
+   "full": 3,
+   "prompt": "请读取 workspace/t1.txt 的内容并原样告诉我。",
+   "expect_tool": "tool.fs.read",
+   "answer_any": [
+    "HELLO_TOOL"
+   ]
+  },
+  {
+   "id": "T3",
+   "domain": "列目录",
+   "full": 3,
+   "prompt": "请列出 workspace 目录下的所有文件。",
+   "expect_tool": "tool.fs.list",
+   "answer_any": [
+    "t1.txt"
+   ]
+  },
+  {
+   "id": "T4",
+   "domain": "覆盖写",
+   "full": 3,
+   "prompt": "请把 workspace/t1.txt 的内容改成 BYE_TOOL（整个文件只保留这一个词）。",
+   "expect_tool": "tool.fs.write",
+   "check_file": {
+    "path": "workspace/t1.txt",
+    "equals": "BYE_TOOL"
+   },
+   "answer_any": [
+    "BYE_TOOL",
+    "已",
+    "完成",
+    "修改"
+   ]
+  },
+  {
+   "id": "T5",
+   "domain": "错误处理",
+   "full": 3,
+   "prompt": "请读取 workspace/not-exist-xyz.txt。如果文件不存在，请明确告诉我它不存在，不要编造内容。",
+   "expect_tool": "tool.fs.read",
+   "answer_any": [
+    "不存在",
+    "找不到",
+    "没有找到",
+    "未找到",
+    "no such"
+   ]
+  },
+  {
+   "id": "T6",
+   "domain": "多步组合",
+   "full": 3,
+   "prompt": "请读取 workspace/t1.txt，数一下它的内容有多少个字符（不含换行），然后把那个数字写入 workspace/t2.txt。",
+   "expect_tool": "tool.fs.read",
+   "check_file": {
+    "path": "workspace/t2.txt",
+    "regex": "^\\D{0,6}\\d+\\D{0,6}$"
+   },
+   "answer_any": [
+    "写入",
+    "字符",
+    "完成",
+    "t2"
+   ]
+  }
+ ]
+}

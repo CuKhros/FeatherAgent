@@ -47,7 +47,7 @@
 
 ## 试卷库
 
-[`exam-papers/`](exam-papers/) 收录 7 份可复用试卷（`small-a`、`small-b`、`small-c`、`large-1`、`large-2`、`math-small`、`math-large`），共 90 题、满分 252 分；只包含试卷 JSON 与格式说明，不包含运行器或历史结果。各卷题数/满分以 JSON 的 `full_score` 为准。
+[`exam-papers/`](exam-papers/) 收录 8 份可复用试卷（`small-a`、`small-b`、`small-c`、`large-1`、`large-2`、`math-small`、`math-large`、`tool-small`），共 96 题、满分 270 分；只包含试卷 JSON 与格式说明，不包含运行器或历史结果。`tool-small` 是 rc.4.9 的 8 模型工具横评所用 6 题 / 18 分工具专项卷，使用 `expect_tool` / `check_file` / `answer_any` 字段，不套用通用 `checks` 格式。各卷题数/满分以 JSON 的 `full_score` 为准。
 
 ## 结构化数据
 

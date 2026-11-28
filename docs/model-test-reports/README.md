@@ -47,7 +47,7 @@ Sixteen reports are preserved in their original Chinese wording. Local Windows u
 
 ## Exam papers
 
-[`exam-papers/`](exam-papers/) contains seven reusable papers (`small-a`, `small-b`, `small-c`, `large-1`, `large-2`, `math-small`, `math-large`): 90 questions and 252 points in total. It ships only the paper JSON and a format note, with no runner or historical results. Per-paper counts and full scores follow the `full_score` field in each JSON.
+[`exam-papers/`](exam-papers/) contains eight reusable papers (`small-a`, `small-b`, `small-c`, `large-1`, `large-2`, `math-small`, `math-large`, `tool-small`): 96 questions and 270 points in total. It ships only the paper JSON and a format note, with no runner or historical results. `tool-small` is the six-task / 18-point tool mini-paper used by the rc.4.9 eight-model comparison; it uses `expect_tool` / `check_file` / `answer_any` rather than the generic `checks` schema. Per-paper counts and full scores follow the `full_score` field in each JSON.
 
 ## Extracted data
 
