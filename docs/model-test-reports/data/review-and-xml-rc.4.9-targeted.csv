@@ -1,0 +1,5 @@
+version,check,trial,status,pass,votes,length,notes
+v1.2.1-rc.4.9,N43_empty_judge_evidence,1,ok,true,1,,Write-file task with review on; no degraded status
+v1.2.1-rc.4.9,N43_empty_judge_evidence,2,ok,true,1,,No degraded status; empty-evidence branch itself was not directly captured
+v1.2.1-rc.4.9,N44_malformed_xml_tail,1,ok,,,1217,ML02 rerun; kept body with pi^2/6 and Basel content; no error
+v1.2.1-rc.4.9,N44_malformed_xml_tail,2,unapproved,,,273,Body kept with key content; no error; review did not approve

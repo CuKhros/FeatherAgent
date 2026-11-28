@@ -66,7 +66,7 @@ No built-in inference engine, no model weights, no cloud account, no telemetry, 
 | Platform | Arch | Build path | Release form | Current state |
 |---|---|---|---|---|
 | Linux x64 | x86_64 | native `cargo` / `scripts/build-linux.sh` | three tar.gz artifacts | **tested** (automation, TUI PTY, WebUI, mock/Ollama integration) |
-| Windows x64 | x86_64 | mingw-w64 cross-compile / `scripts/build-windows.sh` | one zip with ten exes (Chinese + English `-en`) | **tested** (v1.1.9 real hardware; rc.4.2–rc.4.8 retested; v1.2.1-rc.4.9 package pending retest) |
+| Windows x64 | x86_64 | mingw-w64 cross-compile / `scripts/build-windows.sh` | one zip with ten exes (Chinese + English `-en`) | **tested** (v1.1.9 real hardware; rc.4.2–rc.4.9 retested; v1.2.1-rc.4.A package pending retest) |
 | Linux arm64 | aarch64 | no build script | none | not supported, untested |
 | Windows arm64 | aarch64 | no build script | none | not supported, untested |
 | Windows x86 | i686 | no build script | none | not supported, untested |
@@ -116,7 +116,7 @@ At runtime the install root gets `data/`, `workspace/`, and `runtime/`. Use `--d
 
 ## Quick start (Windows x64 test package)
 
-Unzip `FeatherAgent-1.2.1-rc.4.9-windows-x64.zip` into a writable directory (not `Program Files`), then:
+Unzip `FeatherAgent-1.2.1-rc.4.A-windows-x64.zip` into a writable directory (not `Program Files`), then:
 
 ```powershell
 .\featheragent.exe help                       # Chinese command table
@@ -131,7 +131,7 @@ Unzip `FeatherAgent-1.2.1-rc.4.9-windows-x64.zip` into a writable directory (not
 
 The ten exes depend only on Windows system DLLs (no VC++ runtime, no MinGW runtime). `serve` prints a banner immediately; first launch can take 1–2 minutes while antivirus scans plugin binaries and prints `[init]` progress. If `runtime\ipc\ready` is absent, `chat` reports "kernel not ready (starting)" rather than a channel failure. Build: `scripts/build-windows.sh` (mingw-w64 + `x86_64-pc-windows-gnu` + static CRT); package: `scripts/package-windows.sh`. See [Windows Test Guide](docs/Windows-Test-Guide.md) ([中文](docs/Windows测试说明.zh-CN.md)).
 
-## Platform gate differences (v1.2.1-rc.4.9)
+## Platform gate differences (v1.2.1-rc.4.A)
 
 | Gate | Linux | Windows | Notes |
 |---|---|---|---|
@@ -160,6 +160,7 @@ The ten exes depend only on Windows system DLLs (no VC++ runtime, no MinGW runti
 - **[Architecture Design v1.1](docs/Architecture-Design-v1.1.md)** — full design: v1.0 → v1.1 changes, erratum R1, technology inventory, roadmap, risks ([中文](docs/FeatherAgent架构设计文档-v1.1.zh-CN.md))
 - **[Verification Report](docs/Verification-Report.md)** — test matrix, measured gate numbers, fixed defects, untested items and deviations ([中文](docs/验证报告.zh-CN.md))
 - **[Frontend Contract · Wire Format](docs/Wire-Format.md)** — 4-byte little-endian length + MsgPack/JSON, endpoint discovery, handshake order, error codes ([中文](docs/前端契约-WireFormat.zh-CN.md))
+- **[v1.2.1-rc.4.A Changes](docs/v1.2.1-rc.4.A-Changes.md)** — `tool.fs.list` registered as a real read-only tool, empty-name tool calls corrected and circuit-broken, no model capability probing, file-read prompt guidance, and the rc.4.9 tool comparison/report archive ([中文](docs/v1.2.1-rc.4.A-变更说明.zh-CN.md))
 - **[v1.2.1-rc.4.9 Changes](docs/v1.2.1-rc.4.9-Changes.md)** — empty judge evidence retried as an invalid vote, malformed XML tails downgraded to a warning, verify-or-trust math guidance, and the rc.4.8 report/targeted CSV archive ([中文](docs/v1.2.1-rc.4.9-变更说明.zh-CN.md))
 - **[v1.2.1-rc.4.8 Changes](docs/v1.2.1-rc.4.8-Changes.md)** — broader formula variants and step-level ML10 scoring, run-id isolation for force-killed turns, and the rc.4.7 report/CSV archive ([中文](docs/v1.2.1-rc.4.8-变更说明.zh-CN.md))
 - **[v1.2.1-rc.4.7 Changes](docs/v1.2.1-rc.4.7-Changes.md)** — judge evidence threshold for Chinese/English, permission-denial hint, math completeness prompt, and the two new math papers ([中文](docs/v1.2.1-rc.4.7-变更说明.zh-CN.md))
@@ -168,7 +169,7 @@ The ten exes depend only on Windows system DLLs (no VC++ runtime, no MinGW runti
 - **[v1.2.1-rc.4.5 Changes](docs/v1.2.1-rc.4.5-Changes.md)** — write-file tasks skip hard criteria and go fully to the judge, the Windows write gate becomes advisory at the edge, L17 recognises bold numbering, and the rc.4.4 report plus five exam papers are archived ([中文](docs/v1.2.1-rc.4.5-变更说明.zh-CN.md))
 - **[v1.2.1-rc.4.4 Changes](docs/v1.2.1-rc.4.4-Changes.md)** — bench stop/join deadlines and temp-dir cleanup, file-task review routed to the judge, XML open-tag recovery, comparison-axis coverage, and TUI overscroll clamping ([中文](docs/v1.2.1-rc.4.4-变更说明.zh-CN.md))
 - **[v1.2.1-rc.4.3 Changes](docs/v1.2.1-rc.4.3-Changes.md)** — one-shot IPC probe for cold spawn, code-vs-file output prompt, comparison-axis coverage, write-task review evidence, and the curated model-report archive ([中文](docs/v1.2.1-rc.4.3-变更说明.zh-CN.md))
-- **[Model Test Reports](docs/model-test-reports/README.md)** — fifteen curated Windows real-machine reports with reusable local-model data, plus extracted CSVs and seven reusable exam papers ([中文](docs/model-test-reports/README.zh-CN.md))
+- **[Model Test Reports](docs/model-test-reports/README.md)** — sixteen curated Windows real-machine reports with reusable local-model data, plus extracted CSVs and seven reusable exam papers ([中文](docs/model-test-reports/README.zh-CN.md))
 - **[v1.2.1-rc.4.2 Changes](docs/v1.2.1-rc.4.2-Changes.md)** — XML-style tool-call recovery, bench RPC connect retries on Windows, `advisory_gates` separation, and concise-vs-complete prompt wording ([中文](docs/v1.2.1-rc.4.2-变更说明.zh-CN.md))
 - **[v1.2.1-rc.4.1 Changes](docs/v1.2.1-rc.4.1-Changes.md)** — path/file `must_include` exemption, plain-text tool-call recovery and alias normalization, auditable `data/web-artifacts` copies, and `rubric-final` artifacts; documents the 4B long-flow boundary ([中文](docs/v1.2.1-rc.4.1-变更说明.zh-CN.md))
 - **[v1.2.1-rc.4 Changes](docs/v1.2.1-rc.4-Changes.md)** — `must_include` match modes, subjective/banned-word validation, unique bench temp dirs with structured errors, reliability-aware boot gate, duplicate tool-call suppression, search-result artifacts, and WebUI/TUI file attachments ([中文](docs/v1.2.1-rc.4-变更说明.zh-CN.md))
@@ -191,6 +192,8 @@ Historical Windows retest notes are Chinese-only and use the `.zh-CN.md` suffix:
 > Every target number in the docs must be measured through a spike or phase gate before it is written down; untested numbers are not published.
 
 ## Status
+
+`v1.2.1-rc.4.A` handles N47 and N48 from the rc.4.9 tool mini-paper. `tool.fs.list` had never been registered: it now has a schema, plugin capability/implementation, `Safe` governance registration and prompt guidance, lists one workspace directory level, returns `name`/`kind`/`bytes`, caps at 200 entries and rejects path escape. Empty-name tool calls no longer execute: the first two emit `model.retry(reason=empty_tool_name)` with a correction injected into context, and the third ends the turn with `chat.finished(status=failed)` instead of looping to a 140–180 s timeout. N49 follows the report and adds no model capability probing; N50 only adds prompt guidance that file content, file existence and directory contents must be checked with a file tool. Linux: 223 tests, 222 passed, 1 ignored; two integration regressions cover `tool.fs.list` and the empty-name breaker.
 
 `v1.2.1-rc.4.9` handles N43–N45 from the rc.4.8 retest. Empty judge evidence is now a distinct invalid vote with a three-attempt budget and a retry note that says it is not a failed criterion. When the body is already generated and only the trailing pseudo-XML marker is malformed, the provider keeps the body, emits `review.warn`, and sends the full `text` in `done`, so the round no longer fails. The math/proof prompt now says “either call the tool and wait, or trust the derivation you already have” and forbids negating a correct result through an unexecuted check. N46 gets pacing guidance but no hard length gate. Linux: 217 tests, 216 passed, 1 ignored; two new integration regressions cover empty evidence and the XML tail.
 

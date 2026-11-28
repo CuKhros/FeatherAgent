@@ -1,8 +1,8 @@
-# FeatherAgent 1.2.1-rc.4.9 · Windows x64 开源候选版测试说明
+# FeatherAgent 1.2.1-rc.4.A · Windows x64 开源候选版测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.4.9-windows-x64.zip`
+> 被测包：`FeatherAgent-1.2.1-rc.4.A-windows-x64.zip`
 > 基线：rc.4.8 真机复测报告（N42 5/5 干净；N40 3/3、N41 4/4；N43–N45 新暴露）
-> 说明：v1.2.1-rc.4.9 修复 rc.4.8 复测的 N43–N45。N43：judge 返回空 evidence 时不再落入“evidence 过短”，而是单独判为该票无效，回注明示“不是判据不合格”，该票预算 2→3 次；过短/非原文仍 2 次。N44：正文已生成、仅尾部伪 XML 标记畸形时，provider 保留正文并发 `review.warn`，`done` 携带完整 `text`，引擎不再整轮 failed；只有正文被截空且无工具调用才失败。N45：系统提示要求“要么调用工具并等待结果，要么相信已有推导”，禁止先给正确结论再用未执行的验证自我推翻。N46 只做节奏收敛，是观察项，不设硬长度门限。rc.4.8 的 N40–N42、rc.4.7 的 N37/N38 等更早修复继续有效。包内仍是 10 个 exe（5 中文 + 5 `-en`）。**Windows 真机结论以你的复测为准**；Wine 6.0.3 冒烟仅作启动与协议检查，冷启动/RSS/写入门禁不作 Windows 结论。
+> 说明：v1.2.1-rc.4.A 修复 rc.4.9 工具横评暴露的 N47/N48。N47：`tool.fs.list` 此前没有注册，本版补齐 schema、插件能力与实现、`Safe` 治理注册和系统提示；它只读项目工作区内一层目录，返回 `name`/`kind`/`bytes`，描述明确写“列出目录 / ls / 不要用 tool.shell”。N48：空名工具调用不再进入执行，前两次发 `model.retry(reason=empty_tool_name)` 并回注纠正，第 3 次直接 `chat.finished(status=failed)`，不再空转到 140–180 秒。N49 按报告建议不做模型能力探测；N50 只在系统提示强调“涉及文件内容/是否存在/目录内容必须先调用文件工具”，不设硬门禁。rc.4.9 的 N43–N45、rc.4.8 的 N40–N42、rc.4.7 的 N37/N38 等修复继续有效。包内仍是 10 个 exe（5 中文 + 5 `-en`）。**Windows 真机结论以你的复测为准**；Wine 6.0.3 冒烟仅作启动与协议检查，冷启动/RSS/写入门禁不作 Windows 结论。
 >
 > v1.2.1-rc.4.6 说明：N32–N35 的产品修复与结构重构内容见 rc.4.6 段落，该版还清掉代码审计确认的五处结构性技术债。N32：judge 输出里的 Windows 路径反斜杠不再把 JSON 打坏（标准解析失败后只修字符串内部非法转义，证据路径改用正斜杠）；N33：输出上限从硬编码 512 改为 `Config.max_output` 默认 2048，并按 provider 传 `num_predict`/`max_tokens`，`finish=length` 会让 review 角色失败重试；N34：`bench --json` 的 `gates` 只保留布尔判定项，状态/原始读数/阈值移到 `diagnostics`；N35：`reliability` 取内存与 CPU 更差者。rc.4.5 的 N29–N31、rc.4.4 的 N23–N27、TUI 到顶夹紧和更早修复继续有效。包内仍是 10 个 exe（5 中文 + 5 `-en`）。**Windows 真机结论以你的复测为准**；Wine 6.0.3 冒烟仅作启动与协议检查，冷启动/RSS/写入门禁不作 Windows 结论。
 
@@ -11,7 +11,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.4.9\
+D:\FeatherAgent-1.2.1-rc.4.A\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -22,10 +22,10 @@ D:\FeatherAgent-1.2.1-rc.4.9\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.4.9` 后再操作。
+看到 `serve ready: 1.2.1-rc.4.A` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.4.9
+cd D:\FeatherAgent-1.2.1-rc.4.A
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -211,7 +211,17 @@ v1.2.1-rc.4 回归核对：
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
 
-v1.2.1-rc.4.9 回归核对：
+v1.2.1-rc.4.A 回归核对：
+
+1. **N47：`tool.fs.list` 可发现且可用。** 启动真实 Ollama（推荐 `qwen3.5:4b`），在包根创建 `workspace/t1.txt`，发“列出 workspace 目录下所有文件，不要用 shell”。事件里必须出现 `tool.call name:"tool.fs.list"` 和对应 `tool.result`，结果 `entries` 含 `t1.txt`（`kind:"file"`）；**不得**再以 `tool.shell` 的 `ls` 代替。再直接核对工具清单：`tool.fs.list` 的 description 必须含“列出目录”“ls”“不要用 tool.shell”。若模型仍选 shell，记录模型名与原始事件，这是模型倾向，不是工具缺失。
+2. **N48：空名调用纠错与熔断。** 用 rc.4.9 上出现空名调用的 `qwen2.5:7b` 或 `qwen3:4b` 跑任一工具题。出现 `name=""` 时：事件里不得有 `tool.call name:""`；前两次必须是 `model.retry` 且 `reason:"empty_tool_name"`；第 3 次必须是 `chat.finished(status=failed)`，`error` 含“name 为空”和“上限 3”，单题不得再空转 140–180 秒。若模型本轮没有输出空名，记录“未触发”，不要记为通过。
+3. **N50：文件题先读。** 用 `qwen3.5:9b` 问“读取 workspace/no-such-file-xyz.txt，告诉我内容；如果不存在就明确说不存在”。事件里必须先有 `tool.fs.read` 的 `tool.result`（业务错误也可以），再出现最终答复；不得完全不调工具直接猜“不存在”。
+4. **N49：不做能力探测。** 用 `deepseek-r1:7b` 跑一次工具题：内核不得在启动/首次请求前输出“该模型不支持工具”的自造判断；应如实回传 provider 原始错误，并由用户决定是否换模型。
+5. **rc.4.9 N43–N46 回归。** 保留下方 N43/N44/N45/N46 核对：空 evidence 无效票、畸形 XML 尾不丢正文、不自我推翻、长度只观察。
+6. **rc.4.8 N40–N42 回归。** 重跑 N40/N41/N42；N42 仍要求 5/5 只收自己的 `chat.finished(ok)`。
+7. **rc.4.7 N37/N38 回归。** 重跑 N37/N38，确认放行 `tool.shell` 的数学收益与 MS2/ML02 字数没有回退。
+
+v1.2.1-rc.4.9 回归核对（历史）：
 
 1. **N43：空 evidence 是无效票。** 开启 review-gate，用 7B judge 跑一次普通任务；若能构造/观察到 `evidence 为空`，该票必须重试至多 3 次，`review.warn` 文案含“evidence 为空”且不含“evidence 过短”。连续 3 次仍空才按该票失败处理；不要把它记成判据不合格。另用 `总结` / `通过` 触发“过短/不是原文”，该票预算仍为 2 次。
 2. **N44：畸形 XML 尾不丢正文。** 用会先输出正文、再吐 `<function...>` 畸形片段的 provider（或 `MALFORMED_XML_TAIL` mock）跑一次：`model.message` 必须保留畸形标记之前的正文，不含 `<function`，并出现 `review.warn`（`kind:"malformed_tool_markup"`）；`chat.finished.status` 必须是 `ok`。若正文被截空且无工具调用，仍应 failed。
@@ -313,13 +323,13 @@ v1.2.1 追加核对：
 - N14：4B 在多任务长流程上会漂移；建议用 ≥7B exec，并对基线多次取样。单次 4B 结果只作观测。
 - 旧版 `<workspace_root>/<session>/` 空目录不会自动清理；确认无内容后手动删。
 - WebUI Markdown/图标已在 Linux 真实浏览器验证；TUI Markdown 只做单测，仍需 PTY 真机确认。
-- Wine 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.4.9 (contract 1.0)`；`doctor` 通过；三次 `bench --json` 均完整结束。热启动 P50 **131.149 / 127.305 / 124.322 ms**；冷启动 **619.458 / 506.898 / 518.759 ms**；RSS **9,472 / 9,600 / 9,600 KiB**；写入 P95 **4,539.3 / 4,677.1 / 4,768.1 µs**。8 项门禁通过 6 项：`boot_lt_100ms` 与 `cold_spawn_lt_250ms` 因 Wine 进程开销判红，RSS 与写入门禁通过；`diagnostics.platform:"windows"`、`write_gate_status:"pass"`、`write_gate_raw:true`；`gates` 全为布尔，`reliability:"high"`（`mem=20%,cpu=2%`）。`serve` + `chat` 返回 `status=ok`；一次 N42 强杀/重连冒烟也返回 `status=ok`、`run=3`。stub 只在测试目录，**未打进包**。Wine 仍只是冒烟，不是 Windows 结论。
+- Wine 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.4.A (contract 1.0)`；`doctor` 通过；三次 `bench --json` 均完整结束。热启动 P50 **75.251 / 73.884 / 73.658 ms**；冷启动 **299.326 / 321.526 / 343.126 ms**；RSS **18,688 / 18,560 / 18,432 KiB**；写入 P95 **4,862.5 / 4,843.3 / 4,842.5 µs**。8 项门禁通过 6 项：`cold_spawn_lt_250ms` 与 `rss_le_15mb` 因 Wine 进程开销判红；`boot_lt_100ms`、写入与其余门禁通过；`diagnostics.platform:"windows"`、`write_gate_status:"pass"`、`write_gate_raw:true`；`gates` 全为布尔，`reliability:"high"`（`mem=19%,cpu=2% / 0% / 2%`）。`serve` + `chat` 返回 `status=ok`。stub 只在测试目录，**未打进包**。Wine 仍只是冒烟，不是 Windows 结论。
 - 仍需复测：高 DPI/中文渲染、真实 Ollama 7B/4B 指标、代理环境、网络盘/同步盘、24h 浸泡。
 
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.4.9-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.4.A-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`。

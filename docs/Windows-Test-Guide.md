@@ -1,8 +1,8 @@
-# FeatherAgent 1.2.1-rc.4.9 · Windows x64 Test Guide
+# FeatherAgent 1.2.1-rc.4.A · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.4.9-windows-x64.zip`
-> Baseline: rc.4.8 real-hardware retest (N42 5/5 clean; N40 3/3, N41 4/4; N43–N45 new)
-> Note: v1.2.1-rc.4.9 fixes N43–N45 from the rc.4.8 retest. N43: empty judge evidence is no longer classified as “evidence too short”; it is a distinct invalid vote, the retry note says it is not a failed criterion, and that vote's budget rises from 2 to 3 attempts while “too short / not verbatim” stays at 2. N44: when the body is already generated and only the trailing pseudo-XML marker is malformed, the provider keeps the body, emits `review.warn`, and sends the full `text` in `done`, so the round is not failed; only a body stripped to empty with no tool calls still fails. N45: the system prompt now says “either call the tool and wait for the result, or trust the derivation you already have” and forbids negating a correct result through an unexecuted check. N46 gets pacing guidance only and remains an observation item, with no hard length gate. The rc.4.8 N40–N42 and rc.4.7 N37/N38 fixes remain in force. The package still contains ten exes (five Chinese + five `-en`). **Windows conclusions must come from your real-hardware retest**; Wine 6.0.3 is only a startup/protocol smoke test, and cold-spawn/RSS/write-gate under Wine are not Windows conclusions.
+> Package under test: `FeatherAgent-1.2.1-rc.4.A-windows-x64.zip`
+> Baseline: rc.4.9 real-hardware tool mini-paper (eight models; N47/N48 new)
+> Note: v1.2.1-rc.4.A fixes N47/N48 from the rc.4.9 tool comparison. N47: `tool.fs.list` was never registered; this release adds its schema, plugin capability and implementation, `Safe` governance registration and system-prompt guidance. It lists one directory level inside the project workspace and returns `name`/`kind`/`bytes`; the description explicitly says “list directory / ls / do not use tool.shell”. N48: empty-name tool calls no longer execute; the first two emit `model.retry(reason=empty_tool_name)` with a correction, and the third ends with `chat.finished(status=failed)` instead of spinning for 140–180 s. N49 follows the report's recommendation and does no model capability probing; N50 only adds prompt guidance that file content, file existence and directory contents must be confirmed with a file tool, with no hard gate. The rc.4.9 N43–N45, rc.4.8 N40–N42 and rc.4.7 N37/N38 fixes remain in force. The package still contains ten exes (five Chinese + five `-en`). **Windows conclusions must come from your real-hardware retest**; Wine 6.0.3 is only a startup/protocol smoke test, and cold-spawn/RSS/write-gate under Wine are not Windows conclusions.
 >
 > rc.4.6 note: the rc.4.6 product fixes and structural refactor are described in its own section below; it also removes five structural debts found by a code audit. N32: Windows path backslashes in judge output no longer break JSON (parse standard JSON first, then repair only string-local invalid escapes, and send evidence paths with forward slashes). N33: the hard-coded 512 output cap becomes `Config.max_output` (default 2048), sent as `num_predict`/`max_tokens`; `finish=length` fails a review role and retries. N34: `bench --json` `gates` is boolean-only, with status/raw/thresholds moved to `diagnostics`. N35: `reliability` takes the worse of memory and CPU. The rc.4.5 N29–N31 fixes, rc.4.4 N23–N27, TUI top clamping and all earlier fixes remain in force. The package still contains ten exes (five Chinese + five `-en`). **Windows conclusions must come from your real-hardware retest**; Wine 6.0.3 is only a startup/protocol smoke test, and cold-spawn/RSS/write-gate under Wine are not Windows conclusions.
 
@@ -11,7 +11,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.4.9\
+D:\FeatherAgent-1.2.1-rc.4.A\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -22,10 +22,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.4.9`, then continue.
+Wait for `serve ready: 1.2.1-rc.4.A`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.4.9
+cd D:\FeatherAgent-1.2.1-rc.4.A
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -211,7 +211,17 @@ v1.2.1-rc.4 regression checks:
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
 
-v1.2.1-rc.4.9 regression checks:
+v1.2.1-rc.4.A regression checks:
+
+1. **N47: `tool.fs.list` is discoverable and usable.** Start real Ollama (prefer `qwen3.5:4b`), create `workspace/t1.txt` under the package root, and ask “list every file under the workspace directory; do not use shell”. The event stream must contain `tool.call name:"tool.fs.list"` and its `tool.result`; `entries` must include `t1.txt` with `kind:"file"`. It must **not** fall back to `tool.shell` + `ls`. Also inspect the advertised schema: the description must mention directory listing, `ls`, and “do not use tool.shell”. If the model still picks shell, record the model and raw events; that is model tendency, not a missing tool.
+2. **N48: empty-name correction and breaker.** Use `qwen2.5:7b` or `qwen3:4b`, which produced empty names on rc.4.9, and run any tool task. When `name=""` appears: no `tool.call name:""` is allowed; the first two must be `model.retry` with `reason:"empty_tool_name"`; the third must be `chat.finished(status=failed)` with an `error` containing “name is empty” and “limit 3”. A task must no longer spin for 140–180 s. If the model emits no empty name this run, record “not triggered”, not a pass.
+3. **N50: read before answering file questions.** With `qwen3.5:9b`, ask “read workspace/no-such-file-xyz.txt and tell me its contents; if it does not exist, say so”. The stream must contain a `tool.fs.read` `tool.result` first (a business error is acceptable), then the final answer. It must not answer “does not exist” without calling a tool.
+4. **N49: no capability probing.** Run one tool task with `deepseek-r1:7b`: the kernel must not invent a “this model does not support tools” decision before startup or the first request; it must return the provider's raw error and let the user choose another model.
+5. **rc.4.9 N43–N46 regression.** Keep the N43/N44/N45/N46 checks below: empty evidence as an invalid vote, malformed XML tail keeping the body, no self-negation, and length as observation only.
+6. **rc.4.8 N40–N42 regression.** Rerun N40/N41/N42; N42 still requires 5/5 with only the client's own `chat.finished(ok)`.
+7. **rc.4.7 N37/N38 regression.** Rerun N37/N38 and confirm the shell-allowance math gain and MS2/ML02 lengths do not regress.
+
+v1.2.1-rc.4.9 regression checks (historical):
 
 1. **N43: empty evidence is an invalid vote.** With review-gate on and a 7B judge, run a normal task. If `evidence is empty` can be constructed or observed, that vote must retry up to three times, and `review.warn` must contain “evidence is empty” and not “evidence too short”. Only a third empty vote fails that vote; never record it as a failed criterion. Separately trigger “too short / not verbatim” with `总结` / `通过`; that vote keeps a two-attempt budget.
 2. **N44: a malformed XML tail must not lose the body.** Run a provider that emits body text and then a malformed `<function...>` fragment (or the `MALFORMED_XML_TAIL` mock): `model.message` must keep the text before the marker, contain no `<function`, and a `review.warn` with `kind:"malformed_tool_markup"` must appear; `chat.finished.status` must be `ok`. If the body is stripped to empty and there are no tool calls, it must still fail.
@@ -322,13 +332,13 @@ v1.2.1 additional checks:
 - N14: 4B models can drift on multi-task long flows; use a ≥7B exec model and repeat the test baseline. Single 4B runs are observational.
 - Old `<workspace_root>/<session>/` empty directories are not auto-cleaned; delete manually after confirming they are empty.
 - WebUI Markdown/icons were verified in a real Linux browser; TUI Markdown is unit-tested only and still needs PTY confirmation.
-- Wine smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.4.9 (contract 1.0)`; `doctor` passes; three `bench --json` runs complete. Warm P50 **131.149 / 127.305 / 124.322 ms**; cold spawn **619.458 / 506.898 / 518.759 ms**; RSS **9,472 / 9,600 / 9,600 KiB**; write P95 **4,539.3 / 4,677.1 / 4,768.1 µs**. Six of eight gates pass: `boot_lt_100ms` and `cold_spawn_lt_250ms` are red because Wine's process startup is much slower, while RSS and write gates pass; `diagnostics.platform:"windows"`, `write_gate_status:"pass"`, `write_gate_raw:true`; `gates` is all boolean, `reliability:"high"` (`mem=20%,cpu=2%`). `serve` + `chat` returned `status=ok`; one N42 force-kill/reconnect smoke also returned `status=ok` with `run=3`. The stub was in the test directory only and is **not** in the package. Wine remains a smoke test, not a Windows conclusion.
+- Wine smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.4.A (contract 1.0)`; `doctor` passes; three `bench --json` runs complete. Warm P50 **75.251 / 73.884 / 73.658 ms**; cold spawn **299.326 / 321.526 / 343.126 ms**; RSS **18,688 / 18,560 / 18,432 KiB**; write P95 **4,862.5 / 4,843.3 / 4,842.5 µs**. Six of eight gates pass: `cold_spawn_lt_250ms` and `rss_le_15mb` are red because Wine's process overhead is much slower, while `boot_lt_100ms`, the remaining gates and write pass; `diagnostics.platform:"windows"`, `write_gate_status:"pass"`, `write_gate_raw:true`; `gates` is all boolean, `reliability:"high"` (`mem=19%,cpu=2% / 0% / 2%`). `serve` + `chat` returned `status=ok`. The stub was in the test directory only and is **not** in the package. Wine remains a smoke test, not a Windows conclusion.
 - Still untested: high-DPI/Chinese rendering, real Ollama 7B/4B metrics, proxy environments, network/sync drives, 24h soak.
 
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.4.9-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.4.A-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, and `CHANGELOG.md`.

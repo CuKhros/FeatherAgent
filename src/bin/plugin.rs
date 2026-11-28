@@ -154,7 +154,13 @@ fn manifest(role: &str) -> PluginManifest {
         ),
         "tool" => (
             "tool",
-            vec!["tool.fs.read", "tool.fs.write", "tool.shell", "tool.ping"],
+            vec![
+                "tool.fs.read",
+                "tool.fs.list",
+                "tool.fs.write",
+                "tool.shell",
+                "tool.ping",
+            ],
             vec!["fs:read", "fs:write", "exec:shell"],
             "tool",
         ),
@@ -253,6 +259,10 @@ fn provider_mock(method: &str, params: &Value, io: &Arc<Io>, id: u64) -> Result<
                 .and_then(|m| m.get("content").and_then(|c| c.as_str()))
                 .unwrap_or("")
                 .to_string();
+            if last_user.contains("EMPTY_TOOL_NAME") {
+                // N48 夹具：每轮都返回空名调用，验证内核拦截、纠正与熔断。
+                return Ok((json!({"name":"","arguments":{}}).to_string(), 0));
+            }
             if last_user.contains("[REVIEW-GUIDE]") {
                 // 复现用夹具：先只给“描述项”，再看内核是否把错误回注进第二次请求。
                 if last_user.contains("REVIEW_SOFT_FIRST")
@@ -1356,6 +1366,50 @@ fn tools(method: &str, params: &Value) -> Result<Value, String> {
             Ok(json!({"content": content, "bytes": meta.len(),
                 "path": p.strip_prefix(&base).unwrap_or(&p).display().to_string()}))
         }
+        "tool.fs.list" => {
+            let path = args.get("path").and_then(|x| x.as_str()).unwrap_or(".");
+            let (base, rel) = tool_base(&workspace, path);
+            let p = safe_path(&base, &rel)?;
+            let meta = std::fs::metadata(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            if !meta.is_dir() {
+                return Err(format!("不是目录: {}", p.display()));
+            }
+            let mut entries = Vec::new();
+            for entry in std::fs::read_dir(&p).map_err(|e| e.to_string())? {
+                let entry = entry.map_err(|e| e.to_string())?;
+                let name = entry.file_name().to_string_lossy().into_owned();
+                let meta = entry.metadata().ok();
+                let kind = match meta.as_ref() {
+                    Some(m) if m.is_dir() => "dir",
+                    Some(m) if m.is_file() => "file",
+                    _ => "other",
+                };
+                entries.push(json!({
+                    "name": name,
+                    "kind": kind,
+                    "bytes": meta.as_ref().map(|m| m.len()).unwrap_or(0),
+                }));
+            }
+            entries.sort_by(|a, b| {
+                a.get("name")
+                    .and_then(|x| x.as_str())
+                    .cmp(&b.get("name").and_then(|x| x.as_str()))
+            });
+            let count = entries.len();
+            entries.truncate(200);
+            let rel_display = p
+                .strip_prefix(&base)
+                .ok()
+                .filter(|r| !r.as_os_str().is_empty())
+                .map(|r| r.display().to_string())
+                .unwrap_or_else(|| ".".to_string());
+            Ok(json!({
+                "path": rel_display,
+                "entries": entries,
+                "count": count,
+                "truncated": count > 200,
+            }))
+        }
         "tool.fs.write" => {
             let path = args
                 .get("path")
@@ -1550,6 +1604,37 @@ mod tests {
         let (base, rel) = tool_base(project, "/etc/passwd");
         assert_eq!(base, project);
         assert_eq!(rel, "/etc/passwd");
+    }
+
+    #[test]
+    fn tool_fs_list_returns_directory_entries() {
+        let root = temp_root("list");
+        let ws = root.join("workspace");
+        std::fs::create_dir_all(ws.join("sub")).unwrap();
+        std::fs::write(ws.join("b.txt"), "bb").unwrap();
+        std::fs::write(ws.join("a.txt"), "a").unwrap();
+        let out = tools(
+            "tool.fs.list",
+            &json!({"workspace": ws.to_string_lossy(), "arguments": {"path": "."}}),
+        )
+        .unwrap();
+        let names: Vec<&str> = out["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|e| e["name"].as_str())
+            .collect();
+        assert_eq!(names, vec!["a.txt", "b.txt", "sub"]);
+        assert_eq!(out["entries"][0]["kind"], "file");
+        assert_eq!(out["entries"][0]["bytes"], 1);
+        assert_eq!(out["entries"][2]["kind"], "dir");
+        assert!(tools(
+            "tool.fs.list",
+            &json!({"workspace": ws.to_string_lossy(), "arguments": {"path": "a.txt"}})
+        )
+        .unwrap_err()
+        .contains("不是目录"));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

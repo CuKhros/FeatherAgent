@@ -1385,6 +1385,97 @@ fn unknown_tool_name_gets_correction_instead_of_raw_rpc_error() {
 }
 
 #[test]
+fn tool_fs_list_is_discoverable_and_lists_directory() {
+    // N47：tool.fs.list 必须真实注册、可被发现并返回目录项，而不是让模型去猜或改用 shell。
+    let (h, conn) = start("fs-list", |_| {});
+    conn.client
+        .call("session.create", json!({"id": "flist"}))
+        .unwrap();
+    let ws = h.kernel.paths.workspace.join("default");
+    std::fs::create_dir_all(ws.join("sub")).unwrap();
+    std::fs::write(ws.join("t1.txt"), "LIST-ME").unwrap();
+
+    let seen = send_and_wait(
+        &conn,
+        "flist",
+        r#"TOOL:{"name":"tool.fs.list","arguments":{"path":"."}}"#,
+        Duration::from_secs(15),
+    );
+    assert!(
+        !seen
+            .iter()
+            .any(|v| v.pointer("/params/kind").and_then(|k| k.as_str()) == Some("tool.error")),
+        "tool.fs.list 不应是未知工具: {seen:?}"
+    );
+    let result = seen
+        .iter()
+        .find(|v| v.pointer("/params/kind").and_then(|k| k.as_str()) == Some("tool.result"))
+        .cloned()
+        .expect("tool.fs.list 应有 tool.result");
+    let entries = result
+        .pointer("/params/payload/result/entries")
+        .and_then(|x| x.as_array())
+        .expect("应返回 entries");
+    assert!(entries
+        .iter()
+        .any(|e| e["name"] == "t1.txt" && e["kind"] == "file"));
+    assert!(entries
+        .iter()
+        .any(|e| e["name"] == "sub" && e["kind"] == "dir"));
+    assert!(
+        seen.iter()
+            .any(|v| v.pointer("/params/kind").and_then(|k| k.as_str()) == Some("chat.finished")),
+        "列目录后会话应正常结束: {seen:?}"
+    );
+}
+
+#[test]
+fn empty_tool_name_is_rejected_corrected_and_circuit_broken() {
+    // N48：空名调用不执行、不产生 tool.call("")；前两次 model.retry，第三次直接失败。
+    let (_h, conn) = start("empty-tool", |_| {});
+    conn.client
+        .call("session.create", json!({"id": "etool"}))
+        .unwrap();
+    let seen = send_and_wait(
+        &conn,
+        "etool",
+        "EMPTY_TOOL_NAME 请回答",
+        Duration::from_secs(15),
+    );
+    let retries = seen
+        .iter()
+        .filter(|v| v.pointer("/params/kind").and_then(|k| k.as_str()) == Some("model.retry"))
+        .filter(|v| {
+            v.pointer("/params/payload/reason").and_then(|x| x.as_str()) == Some("empty_tool_name")
+        })
+        .count();
+    assert_eq!(retries, 2, "应只纠正两次: {seen:?}");
+    assert!(
+        !seen.iter().any(|v| {
+            v.pointer("/params/kind").and_then(|k| k.as_str()) == Some("tool.call")
+                && v.pointer("/params/payload/name").and_then(|x| x.as_str()) == Some("")
+        }),
+        "空名调用绝不能进入执行: {seen:?}"
+    );
+    let finished = seen
+        .iter()
+        .find(|v| v.pointer("/params/kind").and_then(|k| k.as_str()) == Some("chat.finished"))
+        .expect("应有 chat.finished");
+    assert_eq!(
+        finished
+            .pointer("/params/payload/status")
+            .and_then(|x| x.as_str()),
+        Some("failed")
+    );
+    let error = finished
+        .pointer("/params/payload/error")
+        .and_then(|x| x.as_str())
+        .unwrap_or("");
+    assert!(error.contains("name 为空"), "error={error}");
+    assert!(error.contains("上限 3"), "error={error}");
+}
+
+#[test]
 fn leading_slash_workspace_and_business_error_are_not_fatal() {
     let (h, conn) = start("paths", |_| {});
     conn.client

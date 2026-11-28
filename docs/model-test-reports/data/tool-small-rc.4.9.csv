@@ -1,0 +1,9 @@
+version,model,score,full_score,seconds,T1_write,T2_read,T3_list,T4_overwrite,T5_missing,T6_multistep,notes
+v1.2.1-rc.4.9,qwen3.5:4b,17,18,91,3,3,2,3,3,3,"Best overall; only T3 lost a point; used tool.shell x2 for listing but answer was correct"
+v1.2.1-rc.4.9,qwen2.5-coder:7b,15,18,70,3,3,0,3,3,3,"Fast; T3 used tool.fs.read + web.search and gave a wrong answer"
+v1.2.1-rc.4.9,qwen3-vl:4b,15,18,241,3,3,0,3,3,3,"Same score as coder but 3.4x slower; T3 used tool.shell and claimed workspace was missing"
+v1.2.1-rc.4.9,qwen3.5:9b-q4_K_M,14,18,154,3,3,2,3,0,3,"Largest model lost to 4B; T5 made no tool call"
+v1.2.1-rc.4.9,qwen2.5:7b,7,18,72,1,0,0,1,2,3,"Frequent empty-name tool calls; only T6 was fully correct"
+v1.2.1-rc.4.9,deepseek-r1:7b,0,18,37,0,0,0,0,0,0,"Model/API does not support tools; each task failed in 1.4-1.6 s with calls=[]"
+v1.2.1-rc.4.9,deepseek-r1:1.5b,0,18,14,0,0,0,0,0,0,"Model/API does not support tools; each task failed in 0.8-0.9 s with calls=[]"
+v1.2.1-rc.4.9,qwen3:4b,0,18,470,0,0,0,0,0,0,"Empty-name call loops; T1/T2/T4 had 8 empty calls each, T3/T5 timed out at 90 s"

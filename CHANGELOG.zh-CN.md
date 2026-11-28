@@ -1,6 +1,25 @@
 # Changelog
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.9` 是当前公开仓库候选版，尚未替代稳定版。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.A` 是当前公开仓库候选版，尚未替代稳定版。
+
+## [1.2.1-rc.4.A] - 2026-11-28
+
+### 修复
+- N47：`tool.fs.list` 此前根本没有注册。已补进 `default_tools()`、`tool` 插件 capability/实现与 `Safe` 治理注册；它只列项目工作区内一层目录，返回 `name` / `kind` / `bytes`，最多 200 项，拒绝越界。描述明确写“列出目录 / ls / 不要用 tool.shell”。测试：`tool_fs_list_returns_directory_entries`、`default_tools_advertise_fs_list_for_directory_queries`、`tool_fs_list_is_discoverable_and_lists_directory`。
+- N48：空名工具调用在进入执行前拦截，绝不再发 `tool.call(name="")`。累计前两次空名发 `model.retry(reason=empty_tool_name)` 并把纠正作为 system 消息回注；第 3 次直接终止本轮并让 `chat.finished(status=failed)`，不再空转到超时。测试：`empty_tool_name_is_rejected_corrected_and_circuit_broken`；上下文测试 `model_retry_correction_enters_context_only_when_message_present`。
+
+### 新增
+- 只读工具 `tool.fs.list`，含 schema、插件 manifest capability、实现与系统提示。
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.9.md`、`data/tool-small-rc.4.9.csv` 与 `data/review-and-xml-rc.4.9-targeted.csv`；报告索引改为 16 份。
+
+### 变更
+- N49：不做模型能力探测。`deepseek-r1` 等模型不支持 tools 时，原始错误照常回传，由用户选择模型。
+- N50：系统提示要求涉及文件内容、是否存在或目录内容时先调用文件工具确认。只做提示词，不设硬门禁。
+
+### 文档
+- Linux 全量 223 项、222 通过、1 ignored（89 lib、35 plugin ×2、5 kernel、6 TUI、4 WebUI ×2、2 golden、43 integration，其中 42 通过、1 ignored）。
+- 新增 rc.4.A 中英变更说明；README、Windows 指南、验证报告与 Wire Format 适用版本改为 rc.4.A。
+- Windows x64 包体积、SHA-256 与 Wine 冒烟结果写入验证报告和 Release notes；Wine 不是 Windows 基线。
 
 ## [1.2.1-rc.4.9] - 2026-11-27
 

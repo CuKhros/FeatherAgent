@@ -18,7 +18,7 @@ Reports that only contain build/UI defect checklists are intentionally excluded.
 |---|---|
 | Machine | Windows x64 real machine |
 | Runtime | Ollama 0.32.9 |
-| Exec model | `qwen3.5:4b` |
+| Exec model | Varies by report; rc.4.9 compares eight local models |
 | Guide / judge model | `qwen2.5-coder:7b` |
 | Transport | Local Ollama HTTP API; proxy configured explicitly during the runs |
 
@@ -41,8 +41,9 @@ Reports that only contain build/UI defect checklists are intentionally excluded.
 | [v1.2.1-rc.4.6](reports/Windows真机复测报告-v1.2.1-rc.4.6.md) | math-small 19.5/25 vs 16.5/25; math-large 40.7/56 vs 31.7/56; one FA empty response vs five bare on the large paper; N32–N35 confirmed on real hardware; N36's 9-character evidence rejected by the 10-character floor | First two-paper math comparison; confirms four fixes and exposes N36–N39 |
 | [v1.2.1-rc.4.7](reports/Windows真机复测报告-v1.2.1-rc.4.7.md) | math-small 21.5/25 vs 14.5/25; math-large 41.6/56 vs 32.3/56; FA time 126 s / 446 s with `tool.shell` allowed; N37 and N38 confirmed; N36 not measured because a leaked turn kept returning `interrupted`; N40/N41 exposed | Quantifies the shell-allowance gain in score and time; isolates formula-notation and per-step scoring noise |
 | [v1.2.1-rc.4.8](reports/Windows真机复测报告-v1.2.1-rc.4.8.md) | Targeted ML02/ML10: N40 3/3, N41 4/4 by content; N42 5/5 clean; N43/N44/N45 exposed; ML10 length span 140–3514 | Confirms formula, step and stale-turn fixes; isolates judge empty evidence, malformed XML tail and self-reversal |
+| [v1.2.1-rc.4.9](reports/Windows真机复测报告-v1.2.1-rc.4.9.md) | Tool mini-paper across eight models (6 tasks / 18 points): `qwen3.5:4b` 17/18 (91 s) first, coder and vl 15/18, 9B 14/18, `qwen2.5:7b` 7/18, R1 series and `qwen3:4b` 0/18; 0/8 used `tool.fs.list`; N43 2/2 with no degradation and N44 2/2 kept the body | First multi-model tool-capability comparison; exposes directory-tool discoverability and the missing empty-name circuit breaker |
 
-Fifteen reports are preserved in their original Chinese wording. Local Windows usernames were replaced before publication. Commands, ports, model names, and event traces are unchanged.
+Sixteen reports are preserved in their original Chinese wording. Local Windows usernames were replaced before publication. Commands, ports, model names, and event traces are unchanged.
 
 ## Exam papers
 
@@ -59,6 +60,8 @@ Fifteen reports are preserved in their original Chinese wording. Local Windows u
 | [`data/math-papers-rc.4.6.csv`](data/math-papers-rc.4.6.csv) | Per-question scores for the 28 questions in math-small and math-large (bare vs FeatherAgent) |
 | [`data/math-papers-rc.4.7.csv`](data/math-papers-rc.4.7.csv) | Per-question rc.4.7 scores for the same 28 questions, with the shell-allowance run and N37/N38/N40/N41 notes |
 | [`data/math-papers-rc.4.8-targeted.csv`](data/math-papers-rc.4.8-targeted.csv) | Targeted rc.4.8 ML02/ML10 rows with status, output length and N44/N45/N46 notes |
+| [`data/tool-small-rc.4.9.csv`](data/tool-small-rc.4.9.csv) | Per-task scores, latency and T3 tool choice for the eight-model rc.4.9 tool mini-paper |
+| [`data/review-and-xml-rc.4.9-targeted.csv`](data/review-and-xml-rc.4.9-targeted.csv) | Targeted rc.4.9 rows for N43 empty evidence and N44 malformed XML tail |
 
 ## Caveats
 
@@ -67,3 +70,4 @@ Fifteen reports are preserved in their original Chinese wording. Local Windows u
 - Q6 and Q7 in the bare-model run returned empty responses. FeatherAgent recovered through its empty-response retry path; this is part of the measured difference, not an external correction.
 - The review-gate runs are small samples. The 4B model is nondeterministic, so the counts are observations from the recorded runs, not statistically robust estimates.
 - Model names and results are historical test records. They are not performance claims about other machines or newer model builds.
+- The rc.4.9 tool mini-paper was scored by reading `workspace/default/` directly from the script: tool choice + file state + final answer. It is a rule-based score, not a model's subjective grade. R1 failing each task in about a second is a model/API tool-support fact, not a FeatherAgent parsing failure.

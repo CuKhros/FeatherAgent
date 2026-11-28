@@ -1,6 +1,25 @@
 # Changelog
 
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.9` is the current public release candidate and does not replace a stable release.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.A` is the current public release candidate and does not replace a stable release.
+
+## [1.2.1-rc.4.A] - 2026-11-28
+
+### Fixed
+- N47: `tool.fs.list` was not registered at all. Added it to `default_tools()`, the `tool` plugin capability/implementation, and the `Safe` governance registration; it lists one directory level inside the project workspace with `name` / `kind` / `bytes`, caps at 200 entries, and rejects path escape. The description explicitly covers directory listing, `ls`, and “do not use tool.shell”. Tests: `tool_fs_list_returns_directory_entries`, `default_tools_advertise_fs_list_for_directory_queries`, `tool_fs_list_is_discoverable_and_lists_directory`.
+- N48: empty-name tool calls are intercepted before execution and never emit `tool.call(name="")`. The first two cumulative empty calls emit `model.retry(reason=empty_tool_name)` with a correction injected as a system message; the third terminates the turn with `chat.finished(status=failed)` instead of looping to timeout. Test: `empty_tool_name_is_rejected_corrected_and_circuit_broken`; context test `model_retry_correction_enters_context_only_when_message_present`.
+
+### Added
+- `tool.fs.list` as a read-only tool, including the schema, plugin manifest capability, implementation and system-prompt guidance.
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.9.md`, `data/tool-small-rc.4.9.csv` and `data/review-and-xml-rc.4.9-targeted.csv`; the report index is now 16 reports.
+
+### Changed
+- N49: no model capability probing. Unsupported-tools errors from models such as `deepseek-r1` still pass through unchanged; the user chooses the model.
+- N50: the system prompt now requires a file tool before answering about file content, existence or directory contents. Prompt-only, no hard gate.
+
+### Documentation
+- Linux suite: 223 items, 222 passed, 1 ignored (89 lib, 35 plugin ×2, 5 kernel, 6 TUI, 4 WebUI ×2, 2 golden, 43 integration with 42 passed and 1 ignored).
+- Added bilingual rc.4.A change notes; README, Windows guide, verification report and wire-format version now target rc.4.A.
+- Windows x64 package sizes, SHA-256 and Wine smoke results are recorded in the verification report and release notes; Wine is not a Windows baseline.
 
 ## [1.2.1-rc.4.9] - 2026-11-27
 

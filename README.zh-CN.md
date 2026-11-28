@@ -65,7 +65,7 @@
 | 平台 | 架构 | 构建方式 | 发布形态 | 当前状态 |
 |---|---|---|---|---|
 | Linux x64 | x86_64 | 原生 `cargo` / `scripts/build-linux.sh` | 三产物 tar.gz | **已实测**（自动化测试、TUI PTY、WebUI、mock/Ollama 联调） |
-| Windows x64 | x86_64 | mingw-w64 交叉编译 / `scripts/build-windows.sh` | 10 exe 单 zip（5 中文 + 5 英文 `-en`） | **已实测**（v1.1.9 真机；rc.4.2–rc.4.8 已复测；v1.2.1-rc.4.9 包待复测） |
+| Windows x64 | x86_64 | mingw-w64 交叉编译 / `scripts/build-windows.sh` | 10 exe 单 zip（5 中文 + 5 英文 `-en`） | **已实测**（v1.1.9 真机；rc.4.2–rc.4.9 已复测；v1.2.1-rc.4.A 包待复测） |
 | Linux arm64 | aarch64 | 未提供构建脚本 | 无 | 未支持、未实测 |
 | Windows arm64 | aarch64 | 未提供构建脚本 | 无 | 未支持、未实测 |
 | Windows x86 | i686 | 未提供构建脚本 | 无 | 未支持、未实测 |
@@ -113,7 +113,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 
 ## 快速开始（Windows x64 测试包）
 
-`FeatherAgent-1.2.1-rc.4.9-windows-x64.zip` 解压到有写权限的目录（不要放 `Program Files`），然后：
+`FeatherAgent-1.2.1-rc.4.A-windows-x64.zip` 解压到有写权限的目录（不要放 `Program Files`），然后：
 
 ```powershell
 .\featheragent.exe help                       # 中文命令表
@@ -128,7 +128,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 
 10 个 exe 只依赖 Windows 系统 DLL（无 VC++ 运行库 / 无 MinGW 运行时）。`serve` 启动会立即打印 banner；首次启动可能 1–2 分钟（杀毒软件扫描插件二进制），期间会打印 `[init]` 进度；`runtime\ipc\ready` 未出现时 `chat` 会提示“内核未就绪（启动中）”，不是通道故障。构建：`scripts/build-windows.sh`（mingw-w64 + `x86_64-pc-windows-gnu` + 静态 CRT）；打包：`scripts/package-windows.sh`。详见 [Windows 测试说明](docs/Windows测试说明.zh-CN.md)。
 
-## 平台门禁差异（v1.2.1-rc.4.9）
+## 平台门禁差异（v1.2.1-rc.4.A）
 
 | 门禁 | Linux | Windows | 说明 |
 |---|---|---|---|
@@ -157,6 +157,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 - **[总体设计 v1.1](docs/FeatherAgent架构设计文档-v1.1.zh-CN.md)** —— 全文（含 v1.0 → v1.1 修订说明、勘误 R1、技术清单、路线图与风险对策）
 - **[验证报告](docs/验证报告.zh-CN.md)** —— 测试矩阵、实测门禁数字、已修缺陷、未测项与偏差
 - **[前端契约 · Wire Format](docs/前端契约-WireFormat.zh-CN.md)** —— 4 字节小端长度 + MsgPack/JSON、端点发现、握手顺序、错误码
+- **[v1.2.1-rc.4.A 变更说明](docs/v1.2.1-rc.4.A-变更说明.zh-CN.md)** —— `tool.fs.list` 补齐为真实只读工具、空名调用纠正与熔断、不做模型能力探测、文件题先读提示，以及 rc.4.9 工具横评报告/CSV 归档（[English](docs/v1.2.1-rc.4.A-Changes.md)）
 - **[v1.2.1-rc.4.9 变更说明](docs/v1.2.1-rc.4.9-变更说明.zh-CN.md)** —— judge 空 evidence 作为无效票重试、畸形 XML 尾降级为 warn、数学推导“验证或相信”规则，以及 rc.4.8 报告/定向 CSV 归档（[English](docs/v1.2.1-rc.4.9-Changes.md)）
 - **[v1.2.1-rc.4.8 变更说明](docs/v1.2.1-rc.4.8-变更说明.zh-CN.md)** —— 扩展公式变体与 ML10 分步判据、强杀残留 turn 的 run id 隔离，以及 rc.4.7 报告/CSV 归档（[English](docs/v1.2.1-rc.4.8-Changes.md)）
 - **[v1.2.1-rc.4.7 变更说明](docs/v1.2.1-rc.4.7-变更说明.zh-CN.md)** —— judge evidence 中英双门限、工具拒绝提示、数学推导完整性提示，以及两张数学卷归档（[English](docs/v1.2.1-rc.4.7-Changes.md)）
@@ -165,7 +166,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 - **[v1.2.1-rc.4.5 变更说明](docs/v1.2.1-rc.4.5-变更说明.zh-CN.md)** —— 写文件任务跳过硬判据并全交 judge、Windows 写入门禁 advisory、L17 粗体编号识别，以及 rc.4.4 报告与 5 份试卷归档（[English](docs/v1.2.1-rc.4.5-Changes.md)）
 - **[v1.2.1-rc.4.4 变更说明](docs/v1.2.1-rc.4.4-变更说明.zh-CN.md)** —— bench 停止/join 有界、临时目录清理、写文件判据交 judge、XML 开标签恢复、对比轴覆盖与 TUI 到顶滚动夹紧（[English](docs/v1.2.1-rc.4.4-Changes.md)）
 - **[v1.2.1-rc.4.3 变更说明](docs/v1.2.1-rc.4.3-变更说明.zh-CN.md)** —— 冷启动单次 IPC 探测、代码与文件输出区分、对比轴覆盖、写文件 review 证据，以及精选模型报告归档（[English](docs/v1.2.1-rc.4.3-Changes.md)）
-- **[模型测试报告归档](docs/model-test-reports/README.zh-CN.md)** —— 15 份含可复核本地模型数据的 Windows 真机报告，附结构化 CSV 与 7 份可复用试卷（[English](docs/model-test-reports/README.md)）
+- **[模型测试报告归档](docs/model-test-reports/README.zh-CN.md)** —— 16 份含可复核本地模型数据的 Windows 真机报告，附结构化 CSV 与 7 份可复用试卷（[English](docs/model-test-reports/README.md)）
 - **[v1.2.1-rc.4.2 变更说明](docs/v1.2.1-rc.4.2-变更说明.zh-CN.md)** —— XML 风格工具调用恢复、Windows bench RPC 连接重试、`advisory_gates` 拆分、简洁与覆盖的提示词区分（[English](docs/v1.2.1-rc.4.2-Changes.md)）
 - **[v1.2.1-rc.4.1 变更说明](docs/v1.2.1-rc.4.1-变更说明.zh-CN.md)** —— 路径/文件型 `must_include` 豁免、纯文本工具调用兜底与别名归一化、`data/web-artifacts` 可审计副本、`rubric-final` 留档；并注明 4B 长流程边界（[English](docs/v1.2.1-rc.4.1-Changes.md)）
 - **[v1.2.1-rc.4 变更说明](docs/v1.2.1-rc.4-变更说明.zh-CN.md)** —— `must_include` 匹配模式、主观判据/禁词校验、bench 唯一临时目录与结构化错误、reliability 感知启动门禁、重复工具调用抑制、搜索落盘、WebUI/TUI 文件附件（[English](docs/v1.2.1-rc.4-Changes.md)）
@@ -192,6 +193,8 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 > 文档中所有「目标值」必须经 Spike / 阶段门禁实测后回填，未测不写数字。
 
 ## 状态
+
+`v1.2.1-rc.4.A` 处理 rc.4.9 工具小卷暴露的 N47/N48。`tool.fs.list` 此前根本没有注册；本版补齐 schema、插件 capability/实现、`Safe` 治理注册和提示词，只列项目工作区内一层目录，返回 `name`/`kind`/`bytes`，最多 200 项并拒绝越界。空名工具调用不再执行：前两次发 `model.retry(reason=empty_tool_name)` 并把纠正注入上下文，第 3 次直接 `chat.finished(status=failed)`，不再空转到 140–180 秒。N49 按报告建议不做模型能力探测；N50 只加“涉及文件内容、是否存在或目录内容必须先调用文件工具”的提示，不设硬门禁。Linux 全量 223 项：222 通过、1 ignored；新增 `tool.fs.list` 与空名熔断两个集成回归。
 
 `v1.2.1-rc.4.9` 处理 rc.4.8 复测的 N43–N45。judge 空 evidence 现在单独判定为该票无效，预算从 2 次增至 3 次，回注明示“不是判据不合格”；正文已生成、仅尾部伪 XML 标记畸形时，provider 保留正文并发 `review.warn`，`done` 事件携带完整 `text`，引擎不再整轮 failed；数学/推导提示明确“要么调用工具并等待结果，要么相信已有推导”，禁止先给正确结论再用未执行的验证自我推翻。N46 只做提示词收敛，不设硬长度门限。Linux 全量 217 项：216 通过、1 ignored；新增空 evidence 与 XML 尾两个集成回归。
 

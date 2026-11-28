@@ -1,10 +1,11 @@
 {
   "manifest": {
     "name": "tool",
-    "version": "1.2.1-rc.4.9",
+    "version": "1.2.1-rc.4.A",
     "api": ">=1.0 <2.0",
     "capabilities": [
       "tool.fs.read",
+      "tool.fs.list",
       "tool.fs.write",
       "tool.shell",
       "tool.ping"
