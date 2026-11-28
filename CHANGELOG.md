@@ -1,8 +1,23 @@
 # Changelog
 
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.A` is the current public release candidate and does not replace a stable release.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.B` is the current public release candidate and does not replace a stable release.
 
-## [1.2.1-rc.4.A] - 2026-11-28
+## [1.2.1-rc.4.B] - 2026-11-29
+
+### Fixed
+- N51: `tool.fs.list` now returns `root:"workspace"` in addition to its existing root-relative `path` (`.` is the root; `sub` is a child), so a model can reconstruct `workspace/sub` without seeing the host install path. Path resolution and permissions are unchanged; the field is additive. The default-tool description now states the `root` / `path` contract. Tests: `tool_fs_list_returns_directory_entries` and `tool_fs_list_is_discoverable_and_lists_directory` assert the root label.
+
+### Added
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.A.md` and `data/windows-handoff-rc.4.A.csv`; the report index is now 17 reports.
+
+### Changed
+- N52: the 9B's redundant follow-up questions after a correct missing-file answer are observation-only; no style gate is added.
+
+### Documentation
+- Linux suite: 223 items, 222 passed, 1 ignored (89 lib, 35 plugin ×2, 5 kernel, 6 TUI, 4 WebUI ×2, 2 golden, 43 integration with 42 passed and 1 ignored); `scripts/ci.sh` passes.
+- Added bilingual rc.4.B change notes; README, Windows guide, verification report and wire-format version now target rc.4.B.
+- The rc.4.A real-hardware report confirms N47/N48/N50; N52 is recorded as observation only.
+
 
 ### Fixed
 - N47: `tool.fs.list` was not registered at all. Added it to `default_tools()`, the `tool` plugin capability/implementation, and the `Safe` governance registration; it lists one directory level inside the project workspace with `name` / `kind` / `bytes`, caps at 200 entries, and rejects path escape. The description explicitly covers directory listing, `ls`, and “do not use tool.shell”. Tests: `tool_fs_list_returns_directory_entries`, `default_tools_advertise_fs_list_for_directory_queries`, `tool_fs_list_is_discoverable_and_lists_directory`.

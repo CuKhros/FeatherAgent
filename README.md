@@ -66,7 +66,7 @@ No built-in inference engine, no model weights, no cloud account, no telemetry, 
 | Platform | Arch | Build path | Release form | Current state |
 |---|---|---|---|---|
 | Linux x64 | x86_64 | native `cargo` / `scripts/build-linux.sh` | three tar.gz artifacts | **tested** (automation, TUI PTY, WebUI, mock/Ollama integration) |
-| Windows x64 | x86_64 | mingw-w64 cross-compile / `scripts/build-windows.sh` | one zip with ten exes (Chinese + English `-en`) | **tested** (v1.1.9 real hardware; rc.4.2–rc.4.9 retested; v1.2.1-rc.4.A package pending retest) |
+| Windows x64 | x86_64 | mingw-w64 cross-compile / `scripts/build-windows.sh` | one zip with ten exes (Chinese + English `-en`) | **tested** (v1.1.9 real hardware; rc.4.2–rc.4.A retested; v1.2.1-rc.4.B package pending retest) |
 | Linux arm64 | aarch64 | no build script | none | not supported, untested |
 | Windows arm64 | aarch64 | no build script | none | not supported, untested |
 | Windows x86 | i686 | no build script | none | not supported, untested |
@@ -116,7 +116,7 @@ At runtime the install root gets `data/`, `workspace/`, and `runtime/`. Use `--d
 
 ## Quick start (Windows x64 test package)
 
-Unzip `FeatherAgent-1.2.1-rc.4.A-windows-x64.zip` into a writable directory (not `Program Files`), then:
+Unzip `FeatherAgent-1.2.1-rc.4.B-windows-x64.zip` into a writable directory (not `Program Files`), then:
 
 ```powershell
 .\featheragent.exe help                       # Chinese command table
@@ -131,7 +131,7 @@ Unzip `FeatherAgent-1.2.1-rc.4.A-windows-x64.zip` into a writable directory (not
 
 The ten exes depend only on Windows system DLLs (no VC++ runtime, no MinGW runtime). `serve` prints a banner immediately; first launch can take 1–2 minutes while antivirus scans plugin binaries and prints `[init]` progress. If `runtime\ipc\ready` is absent, `chat` reports "kernel not ready (starting)" rather than a channel failure. Build: `scripts/build-windows.sh` (mingw-w64 + `x86_64-pc-windows-gnu` + static CRT); package: `scripts/package-windows.sh`. See [Windows Test Guide](docs/Windows-Test-Guide.md) ([中文](docs/Windows测试说明.zh-CN.md)).
 
-## Platform gate differences (v1.2.1-rc.4.A)
+## Platform gate differences (v1.2.1-rc.4.B)
 
 | Gate | Linux | Windows | Notes |
 |---|---|---|---|
@@ -160,6 +160,7 @@ The ten exes depend only on Windows system DLLs (no VC++ runtime, no MinGW runti
 - **[Architecture Design v1.1](docs/Architecture-Design-v1.1.md)** — full design: v1.0 → v1.1 changes, erratum R1, technology inventory, roadmap, risks ([中文](docs/FeatherAgent架构设计文档-v1.1.zh-CN.md))
 - **[Verification Report](docs/Verification-Report.md)** — test matrix, measured gate numbers, fixed defects, untested items and deviations ([中文](docs/验证报告.zh-CN.md))
 - **[Frontend Contract · Wire Format](docs/Wire-Format.md)** — 4-byte little-endian length + MsgPack/JSON, endpoint discovery, handshake order, error codes ([中文](docs/前端契约-WireFormat.zh-CN.md))
+- **[v1.2.1-rc.4.B Changes](docs/v1.2.1-rc.4.B-Changes.md)** — `tool.fs.list` now returns an explicit `root:"workspace"` alongside its root-relative `path`; rc.4.A Windows real-hardware confirms N47/N48/N50; N52 stays observation-only; and the rc.4.A report plus handoff CSV are archived ([中文](docs/v1.2.1-rc.4.B-变更说明.zh-CN.md))
 - **[v1.2.1-rc.4.A Changes](docs/v1.2.1-rc.4.A-Changes.md)** — `tool.fs.list` registered as a real read-only tool, empty-name tool calls corrected and circuit-broken, no model capability probing, file-read prompt guidance, and the rc.4.9 tool comparison/report archive ([中文](docs/v1.2.1-rc.4.A-变更说明.zh-CN.md))
 - **[v1.2.1-rc.4.9 Changes](docs/v1.2.1-rc.4.9-Changes.md)** — empty judge evidence retried as an invalid vote, malformed XML tails downgraded to a warning, verify-or-trust math guidance, and the rc.4.8 report/targeted CSV archive ([中文](docs/v1.2.1-rc.4.9-变更说明.zh-CN.md))
 - **[v1.2.1-rc.4.8 Changes](docs/v1.2.1-rc.4.8-Changes.md)** — broader formula variants and step-level ML10 scoring, run-id isolation for force-killed turns, and the rc.4.7 report/CSV archive ([中文](docs/v1.2.1-rc.4.8-变更说明.zh-CN.md))
@@ -169,7 +170,7 @@ The ten exes depend only on Windows system DLLs (no VC++ runtime, no MinGW runti
 - **[v1.2.1-rc.4.5 Changes](docs/v1.2.1-rc.4.5-Changes.md)** — write-file tasks skip hard criteria and go fully to the judge, the Windows write gate becomes advisory at the edge, L17 recognises bold numbering, and the rc.4.4 report plus five exam papers are archived ([中文](docs/v1.2.1-rc.4.5-变更说明.zh-CN.md))
 - **[v1.2.1-rc.4.4 Changes](docs/v1.2.1-rc.4.4-Changes.md)** — bench stop/join deadlines and temp-dir cleanup, file-task review routed to the judge, XML open-tag recovery, comparison-axis coverage, and TUI overscroll clamping ([中文](docs/v1.2.1-rc.4.4-变更说明.zh-CN.md))
 - **[v1.2.1-rc.4.3 Changes](docs/v1.2.1-rc.4.3-Changes.md)** — one-shot IPC probe for cold spawn, code-vs-file output prompt, comparison-axis coverage, write-task review evidence, and the curated model-report archive ([中文](docs/v1.2.1-rc.4.3-变更说明.zh-CN.md))
-- **[Model Test Reports](docs/model-test-reports/README.md)** — sixteen curated Windows real-machine reports with reusable local-model data, plus extracted CSVs and seven reusable exam papers ([中文](docs/model-test-reports/README.zh-CN.md))
+- **[Model Test Reports](docs/model-test-reports/README.md)** — seventeen curated Windows real-machine reports with reusable local-model data, plus extracted CSVs and eight reusable exam papers ([中文](docs/model-test-reports/README.zh-CN.md))
 - **[v1.2.1-rc.4.2 Changes](docs/v1.2.1-rc.4.2-Changes.md)** — XML-style tool-call recovery, bench RPC connect retries on Windows, `advisory_gates` separation, and concise-vs-complete prompt wording ([中文](docs/v1.2.1-rc.4.2-变更说明.zh-CN.md))
 - **[v1.2.1-rc.4.1 Changes](docs/v1.2.1-rc.4.1-Changes.md)** — path/file `must_include` exemption, plain-text tool-call recovery and alias normalization, auditable `data/web-artifacts` copies, and `rubric-final` artifacts; documents the 4B long-flow boundary ([中文](docs/v1.2.1-rc.4.1-变更说明.zh-CN.md))
 - **[v1.2.1-rc.4 Changes](docs/v1.2.1-rc.4-Changes.md)** — `must_include` match modes, subjective/banned-word validation, unique bench temp dirs with structured errors, reliability-aware boot gate, duplicate tool-call suppression, search-result artifacts, and WebUI/TUI file attachments ([中文](docs/v1.2.1-rc.4-变更说明.zh-CN.md))
@@ -192,6 +193,8 @@ Historical Windows retest notes are Chinese-only and use the `.zh-CN.md` suffix:
 > Every target number in the docs must be measured through a spike or phase gate before it is written down; untested numbers are not published.
 
 ## Status
+
+`v1.2.1-rc.4.B` handles N51 from the rc.4.A Windows retest. `tool.fs.list` now returns `root:"workspace"` alongside its existing root-relative `path` (`.` is the root, `sub` is a child), so a model can reconstruct `workspace/sub` without seeing the host install path. The result field is additive; path resolution is unchanged. The same retest confirms N47/N48/N50 on real Windows hardware; N52's redundant follow-up questions are observation-only. Linux: 223 tests, 222 passed, 1 ignored; the existing list tests now assert the root label.
 
 `v1.2.1-rc.4.A` handles N47 and N48 from the rc.4.9 tool mini-paper. `tool.fs.list` had never been registered: it now has a schema, plugin capability/implementation, `Safe` governance registration and prompt guidance, lists one workspace directory level, returns `name`/`kind`/`bytes`, caps at 200 entries and rejects path escape. Empty-name tool calls no longer execute: the first two emit `model.retry(reason=empty_tool_name)` with a correction injected into context, and the third ends the turn with `chat.finished(status=failed)` instead of looping to a 140–180 s timeout. N49 follows the report and adds no model capability probing; N50 only adds prompt guidance that file content, file existence and directory contents must be checked with a file tool. Linux: 223 tests, 222 passed, 1 ignored; two integration regressions cover `tool.fs.list` and the empty-name breaker.
 
@@ -225,4 +228,4 @@ Historical Windows retest notes are Chinese-only and use the `.zh-CN.md` suffix:
 
 Linux automation has **217 tests: 216 passed, 1 ignored by default** (87 lib, 34 plugin ×2, 5 kernel, 6 TUI, 4 WebUI ×2, 2 golden, 41 integration); the English worker/WebUI aliases repeat the plugin and WebUI modules, so those cases run twice. The ignored network-dependent test needs public network. `fmt` and `clippy -D warnings` pass. Release bench: kernel **2,581,680 B (2.46 MiB)**; warm P50 **1.383 / 1.366 / 1.384 ms**; cold spawn P50 **6.497 / 6.355 / 7.418 ms**; RSS **1,792 / 1,920 / 1,920 KiB**; write P95 **14.654 / 11.109 / 12.620 µs**; all eight boolean gates are green, `diagnostics.platform:"linux"`, `write_gate_status:"pass"`, `write_gate_raw:true`; `reliability` is high on all three (`mem=17%,cpu=13%` on each run), so `boot_gate_trusted=true` and `boot_gate_status:"pass"`, while the raw warm values remain far below 20 ms. Settings pages were verified at rc.3 on both front ends: TUI through a PTY and the WebUI bridge over WebSocket.
 
-Windows x64 has gone through real-hardware rounds from v1.1.3 to v1.1.9, then rc.4.1 through rc.4.8. The rc.4.6 retest confirmed N32–N35 and exposed N36–N39; the rc.4.7 retest confirmed N37's gain (FA 21.5/25 and 41.6/56, 126 s/446 s with `tool.shell` allowed) and N38's recovery, could not measure N36 because leaked turns kept returning `interrupted`, and exposed N40 (formula-notation scoring), N41 (coarse partial credit) and N42 (stale turns after force-kill). The rc.4.8 candidate widens the formula rules, splits ML10 into four steps, and isolates runs by id; its real-hardware retest was 5/5 clean and exposed N43–N45. The rc.4.9 candidate retries empty evidence as an invalid vote, keeps the body before a malformed XML tail, and adds the verify-or-trust derivation rule. Its Windows package contains ten exes (five Chinese, five English `-en`) and is cross-compiled; automation runs only on Linux. Wine 6.0.3 passed `version`, `doctor`, three `bench --json` runs, `serve` + `chat`, and one N42 kill/reconnect smoke with a temporary stub; boot/RSS/write-gate under Wine are not Windows conclusions. The actual Windows named-pipe kill timing still needs the user's real-hardware retest.
+Windows x64 has gone through real-hardware rounds from v1.1.3 to v1.1.9, then rc.4.1 through rc.4.A. The rc.4.6 retest confirmed N32–N35 and exposed N36–N39; the rc.4.7 retest confirmed N37's gain (FA 21.5/25 and 41.6/56, 126 s/446 s with `tool.shell` allowed) and N38's recovery, could not measure N36 because leaked turns kept returning `interrupted`, and exposed N40 (formula-notation scoring), N41 (coarse partial credit) and N42 (stale turns after force-kill). The rc.4.8 candidate widens the formula rules, splits ML10 into four steps, and isolates runs by id; its real-hardware retest was 5/5 clean and exposed N43–N45. The rc.4.9 candidate retries empty evidence as an invalid vote, keeps the body before a malformed XML tail, and adds the verify-or-trust derivation rule. The rc.4.A candidate registers `tool.fs.list`, intercepts empty-name calls, and adds read-before-answer guidance; its Windows retest passed S1–S3 and exposed N51 (`.` path ambiguity), fixed in rc.4.B with an explicit `root:"workspace"` field. Its Windows package contains ten exes (five Chinese, five English `-en`) and is cross-compiled; automation runs only on Linux. Wine 6.0.3 passed `version`, `doctor`, three `bench --json` runs, `serve` + `chat`, and one N42 kill/reconnect smoke with a temporary stub; boot/RSS/write-gate under Wine are not Windows conclusions. The actual Windows named-pipe kill timing still needs the user's real-hardware retest.

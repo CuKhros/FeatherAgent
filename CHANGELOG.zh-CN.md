@@ -1,6 +1,22 @@
 # Changelog
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.A` 是当前公开仓库候选版，尚未替代稳定版。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.B` 是当前公开仓库候选版，尚未替代稳定版。
+
+## [1.2.1-rc.4.B] - 2026-11-29
+
+### 修复
+- N51：`tool.fs.list` 在既有根相对 `path` 之外新增 `root:"workspace"`（`.` 是根，`sub` 是子目录），模型可据此拼出 `workspace/sub`，不暴露宿主机安装路径。路径解析与权限不变，字段为结果增量。默认工具描述已写清 `root`/`path` 契约。测试：`tool_fs_list_returns_directory_entries` 与 `tool_fs_list_is_discoverable_and_lists_directory` 断言 root 标签。
+
+### 新增
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.A.md` 与 `data/windows-handoff-rc.4.A.csv`；报告索引现为 17 份。
+
+### 变更
+- N52：9B 在正确报告文件不存在后追加反问，仅作观察，不新增风格门禁。
+
+### 文档
+- Linux 全量 223 项、222 通过、1 ignored（89 lib、35 plugin ×2、5 kernel、6 TUI、4 WebUI ×2、2 golden、43 integration，其中 42 通过、1 ignored）；`scripts/ci.sh` 通过。
+- 新增 rc.4.B 中英变更说明；README、Windows 指南、验证报告与 Wire Format 适用版本改为 rc.4.B。
+- rc.4.A 真机报告确认 N47/N48/N50；N52 记为观察项。
 
 ## [1.2.1-rc.4.A] - 2026-11-28
 

@@ -1416,6 +1416,13 @@ fn tool_fs_list_is_discoverable_and_lists_directory() {
         .pointer("/params/payload/result/entries")
         .and_then(|x| x.as_array())
         .expect("应返回 entries");
+    assert_eq!(
+        result
+            .pointer("/params/payload/result/root")
+            .and_then(|x| x.as_str()),
+        Some("workspace"),
+        "N51: list result must expose the workspace root label"
+    );
     assert!(entries
         .iter()
         .any(|e| e["name"] == "t1.txt" && e["kind"] == "file"));

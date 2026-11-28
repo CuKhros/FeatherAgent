@@ -1404,6 +1404,7 @@ fn tools(method: &str, params: &Value) -> Result<Value, String> {
                 .map(|r| r.display().to_string())
                 .unwrap_or_else(|| ".".to_string());
             Ok(json!({
+                "root": "workspace",
                 "path": rel_display,
                 "entries": entries,
                 "count": count,
@@ -1624,6 +1625,8 @@ mod tests {
             .iter()
             .filter_map(|e| e["name"].as_str())
             .collect();
+        assert_eq!(out["root"], "workspace", "N51: root must be explicit");
+        assert_eq!(out["path"], ".", "N51: root-relative path stays dot");
         assert_eq!(names, vec!["a.txt", "b.txt", "sub"]);
         assert_eq!(out["entries"][0]["kind"], "file");
         assert_eq!(out["entries"][0]["bytes"], 1);

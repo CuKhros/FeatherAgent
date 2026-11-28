@@ -1,10 +1,26 @@
-# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.4.A)
+# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.4.B)
 
-> Date: 2026-11-28 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.4.A` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
+> Date: 2026-11-29 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.4.B` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
 >
 > Principle: **no number without a measurement**. Every number below comes from a real local run. Uncovered items are listed in §8; inference is never presented as measurement.
 
-## v1.2.1-rc.4.A summary (current candidate)
+## v1.2.1-rc.4.B summary (current candidate)
+
+The rc.4.A real-hardware retest (Windows 11, Ollama 0.32.9, RTX 5060 Laptop; `qwen3.5:4b` for S1 and `qwen3.5:9b-q4_K_M` for S3) confirmed N47/N48/N50 but exposed N51: `tool.fs.list` returned `path:"."` without saying which root `.` denoted. This release adds an additive `root:"workspace"` field; `path` remains root-relative and path resolution and permissions are unchanged. N52 (two redundant follow-up questions from the 9B) is observation-only.
+
+| Item | Treatment | Verification |
+|---|---|---|
+| N51 `tool.fs.list` root scope is not self-evident | The success result now carries `"root":"workspace"` before `path`. A model can reconstruct `workspace/sub`; the host install path is not exposed. The default-tool description states the `root` / `path` contract. No input, `tool_base`/`safe_path`, or display-prefix change | Unit `tool_fs_list_returns_directory_entries` asserts `root=="workspace"` and `path=="."`; integration `tool_fs_list_is_discoverable_and_lists_directory` asserts `params.payload.result.root=="workspace"`, `t1.txt`, `sub`, no `tool.error`, and a normal finish |
+| N52 redundant follow-up questions | Observation only. The 9B answered the missing file correctly, then asked two questions; the report says it does not affect correctness | No style gate; recorded for the next real-hardware review |
+| rc.4.A real-hardware report archived | S1 N47 passed with one `tool.fs.list` call, `count=2`, `t1.txt` 10 B and `.featheagent` dir; S2 N48 produced exactly two `empty_tool_name` retries then failed; S3 N50 read first and reported the missing file; S4 small-c scored 12.0/15 vs 9.5 and took 60 s vs 276 s | Report under `docs/model-test-reports/reports/`; new `data/windows-handoff-rc.4.A.csv` with 4 rows; report index **17 reports** |
+
+Linux full suite: **223 items, 222 passed, 1 ignored** (`local_web_search_tool_via_kernel`, needs public network). Breakdown: 89 lib, 35 plugin ×2, 5 kernel, 6 TUI, 4 WebUI ×2, 2 golden, 43 integration (42 passed, 1 ignored). `cargo fmt`, version consistency, generated-source consistency and the English Web bundle check pass; `scripts/ci.sh` passes. Release bench (3 consecutive runs): kernel **2,583,968 B (2.46 MiB)**; warm P50 **1.165 / 1.166 / 1.164 ms**, P90 **1.211 / 1.177 / 1.170 ms**; cold spawn P50 **3.234 / 2.823 / 2.682 ms**; RSS **3,456 / 3,456 / 3,456 KiB**; write P95 **2.654 / 2.624 / 2.584 µs**; assemble P95 **0.130 / 0.126 / 0.122 ms**; RPC P95 **0.028 / 0.027 / 0.024 ms**; all eight boolean gates true, `diagnostics.platform:"linux"`, `write_gate_status:"pass"`, `write_gate_raw:true`; `reliability` is high on all three (`mem=18%,cpu=58%`), with `boot_gate_trusted=true` and `boot_gate_status:"pass"`.
+
+Windows x64 cross-compiled **10 exes**; kernel exe **2,324,992 B (2.22 MiB)**; objdump imports are system DLLs only (advapi32, api-ms-win-core-synch, bcrypt, bcryptprimitives, kernel32, msvcrt, ntdll, user32, ws2_32), with no libgcc/libwinpthread/libstdc++. Wine 6.0.3 with a temporary `bcryptprimitives` stub (not shipped): `version` prints `FeatherAgent 1.2.1-rc.4.B (contract 1.0)`; `doctor` passes; three `bench --json` runs complete. Warm P50 **226.580 / 222.323 / 221.568 ms**; cold **989.941 / 965.016 / 977.008 ms**; RSS **18,560 / 18,560 / 18,560 KiB**; write P95 **6,528.1 / 6,479.6 / 6,470.6 µs**; 5 of 8 gates pass, with `boot_lt_100ms`, `cold_spawn_lt_250ms` and `rss_le_15mb` red under Wine while write and the rest pass; `platform:"windows"`, `write_gate_status:"pass"`, `write_gate_raw:true`; `gates` is all boolean, `reliability:"high"` (`mem=19%,cpu=0% / 2% / 0%`). `serve` + `chat` returned `status=ok`. The stub is not shipped and Wine is not a Windows baseline. The Windows zip bytes and SHA-256 are in the release notes.
+
+Not verified: whether N51's root label makes real Windows models use `tool.fs.list` correctly; N47/N48/N50 regression on rc.4.B real hardware; whether N52 recurs; Windows real-hardware bench, TUI/WebUI feel, proxy, high-DPI, network-drive/24h, macOS/arm64. N42 was not re-run under Wine this version. Wine remains a startup/protocol smoke test, not a Windows conclusion.
+
+## v1.2.1-rc.4.A summary (historical, released)
 
 The rc.4.9 real-hardware retest put eight local models on the same 6-task / 18-point tool mini-paper. `qwen3.5:4b` led with 17/18, but none of the eight used `tool.fs.list`; `qwen2.5:7b` and `qwen3:4b` emitted many `name=""` tool calls, and `qwen3:4b` spun for 140–180 seconds per task. This release fixes N47/N48; N49 follows the report and does no model capability probing, and N50 is prompt-only.
 
