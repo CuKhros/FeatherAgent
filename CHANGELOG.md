@@ -1,6 +1,6 @@
 # Changelog
 
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.11` is the hardware-verified build behind the **1.2.1-IV** official line (`version121-IV` branch, release `ov1.2.1-IV`); its version string is intentionally unchanged, so the shipped binaries are exactly the ones tested on Windows.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.11` is the hardware-verified build behind the **1.2.1-IV** official line (`version121-IV` branch, release `ov1.2.1-IV`); its version string is intentionally unchanged, so the shipped binaries are exactly the ones tested on Windows. Release assets use the `ov1.2.1-IV` label while the embedded build version stays `1.2.1-rc.4.11`.
 
 ## [1.2.1-rc.4.11] - 2026-11-29
 

@@ -1,6 +1,7 @@
-# FeatherAgent 1.2.1-rc.4.11 · Windows x64 Test Guide
+# FeatherAgent ov1.2.1-IV · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.4.11-windows-x64.zip`
+> Package under test: `FeatherAgent-ov1.2.1-IV-windows-x64.zip`
+> Package label `ov1.2.1-IV`; the embedded build version stays `1.2.1-rc.4.11` because these are the hardware-tested binaries.
 > Baseline: rc.4.11 real-hardware handoff (both fixtures pass; 8/8 samples `ok`; N60 is a backend-stall signal)
 > Troubleshooting: if a turn ends without `chat.finished`, read the [Troubleshooting Guide](Troubleshooting.md) first — `state=idle` plus a 180 s timeout is the backend-stall signature (N60), not a kernel defect.
 > Note: v1.2.1-rc.4.11 hardens **N59** from the rc.4.10H retest. In 82 real-hardware runs, about 14 hit malformed tool calls and all but one recovered to `ok`; the remaining run failed with `finish=tool_calls`, zero text and no `blocked_fallback`, its events not captured. A third attempt can fail with different wording — a truncated `finish=length` reply, for example — which the old fallback ignored because it matched only `空响应` and tool-format messages. The fallback now also fires when the turn already recorded a `tool_format` retry: the user gets a written explanation, `model.retry(reason:"blocked_fallback", error=…)` and `status:"ok"`. A malformed call with no blocked tool still fails by design. **Windows conclusions still come from your real-hardware run.**
@@ -18,7 +19,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.4.11\
+D:\FeatherAgent-ov1.2.1-IV\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -32,7 +33,7 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 Wait for `serve ready: 1.2.1-rc.4.11`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.4.11
+cd D:\FeatherAgent-ov1.2.1-IV
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -404,7 +405,7 @@ v1.2.1 additional checks:
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.4.11-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-ov1.2.1-IV-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, and `CHANGELOG.md`.

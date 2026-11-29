@@ -15,6 +15,9 @@ done
 
 VERSION=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
 [ -n "$VERSION" ] || { echo "读不到 Cargo.toml version" >&2; exit 1; }
+# 资产/目录名可用正式版标签（如 ov1.2.1-IV），二进制版本仍取 Cargo.toml。
+LABEL=${PACKAGE_LABEL:-$VERSION}
+[ -n "$LABEL" ] || { echo "PACKAGE_LABEL 为空" >&2; exit 1; }
 ARCH=linux-x64
 DIST=dist
 STAGE=$(mktemp -d)
@@ -65,12 +68,13 @@ if [ "$CORE_BIN_BYTES" -gt "$CORE_LIMIT" ]; then
 fi
 
 mkdir -p "$DIST"
-rm -f "$DIST"/featheragent-*-"$VERSION"-"$ARCH".tar.gz "$DIST"/featheragent-*-"$VERSION"-"$ARCH".tar.gz.sha256
+rm -f "$DIST"/featheragent-*-"$LABEL"-"$ARCH".tar.gz "$DIST"/featheragent-*-"$LABEL"-"$ARCH".tar.gz.sha256
 
-manifest="$DIST/featheragent-manifest-$VERSION-$ARCH.json"
+manifest="$DIST/featheragent-manifest-$LABEL-$ARCH.json"
 {
   echo "{"
-  echo "  \"version\": \"$VERSION\","
+  echo "  \"version\": \"$LABEL\","
+  echo "  \"binary_version\": \"$VERSION\","
   echo "  \"arch\": \"$ARCH\","
   echo "  \"core_bin_bytes\": $CORE_BIN_BYTES,"
   echo "  \"products\": ["
@@ -78,13 +82,13 @@ manifest="$DIST/featheragent-manifest-$VERSION-$ARCH.json"
   for name in featheragent-core featheragent-webui featheragent-plugins; do
     d="$STAGE/$name"
     sz=$(du -sb "$d" | cut -f1)
-    tar -C "$STAGE" -czf "$DIST/$name-$VERSION-$ARCH.tar.gz" "$name"
-    sum=$(sha256sum "$DIST/$name-$VERSION-$ARCH.tar.gz" | cut -d' ' -f1)
-    echo "$sum  $name-$VERSION-$ARCH.tar.gz" > "$DIST/$name-$VERSION-$ARCH.tar.gz.sha256"
+    tar -C "$STAGE" -czf "$DIST/$name-$LABEL-$ARCH.tar.gz" "$name"
+    sum=$(sha256sum "$DIST/$name-$LABEL-$ARCH.tar.gz" | cut -d' ' -f1)
+    echo "$sum  $name-$LABEL-$ARCH.tar.gz" > "$DIST/$name-$LABEL-$ARCH.tar.gz.sha256"
     [ "$first" -eq 1 ] || echo ","
     first=0
     printf '    {"name":"%s","bytes":%s,"sha256":"%s","tarball":"%s"}' \
-      "$name" "$sz" "$sum" "$name-$VERSION-$ARCH.tar.gz"
+      "$name" "$sz" "$sum" "$name-$LABEL-$ARCH.tar.gz"
   done
   echo ""
   echo "  ]"
@@ -92,7 +96,7 @@ manifest="$DIST/featheragent-manifest-$VERSION-$ARCH.json"
 } > "$manifest"
 
 for name in featheragent-core featheragent-webui featheragent-plugins; do
-  echo "$name: $(du -sh "$STAGE/$name" | cut -f1) unpacked, $(stat -c %s "$DIST/$name-$VERSION-$ARCH.tar.gz") bytes tar.gz"
+  echo "$name: $(du -sh "$STAGE/$name" | cut -f1) unpacked, $(stat -c %s "$DIST/$name-$LABEL-$ARCH.tar.gz") bytes tar.gz"
 done
 echo "kernel bin: $CORE_BIN_BYTES bytes (limit $CORE_LIMIT)"
 echo "manifest: $manifest"

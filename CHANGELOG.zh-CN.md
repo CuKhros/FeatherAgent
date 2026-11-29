@@ -1,6 +1,6 @@
 # Changelog
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.11` 是 **1.2.1-IV** 正式线（`version121-IV` 分支，Release `ov1.2.1-IV`）背后的真机验证构建；版本串刻意保持不变，确保发布的二进制就是 Windows 上测过的那一份。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.11` 是 **1.2.1-IV** 正式线（`version121-IV` 分支，Release `ov1.2.1-IV`）背后的真机验证构建；版本串刻意保持不变，确保发布的二进制就是 Windows 上测过的那一份。 Release 资产使用 `ov1.2.1-IV` 标签，二进制内嵌版本仍为 `1.2.1-rc.4.11`。
 
 ## [1.2.1-rc.4.11] - 2026-11-29
 

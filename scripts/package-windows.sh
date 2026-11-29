@@ -15,11 +15,14 @@ done
 
 VERSION=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
 [ -n "$VERSION" ] || { echo "读不到 Cargo.toml version" >&2; exit 1; }
+# 资产/目录名可用正式版标签（如 ov1.2.1-IV），二进制版本仍取 Cargo.toml。
+LABEL=${PACKAGE_LABEL:-$VERSION}
+[ -n "$LABEL" ] || { echo "PACKAGE_LABEL 为空" >&2; exit 1; }
 ARCH=windows-x64
 TARGET=x86_64-pc-windows-gnu
 BIN=target/$TARGET/release
 DIST=dist
-NAME=FeatherAgent-$VERSION-$ARCH
+NAME=FeatherAgent-$LABEL-$ARCH
 STAGE=$DIST/.stage-$NAME
 
 scripts/version-check.sh
@@ -66,9 +69,9 @@ rm -rf "$STAGE"
 SUM=$(sha256sum "$DIST/$NAME.zip" | cut -d' ' -f1)
 echo "$SUM  $NAME.zip" > "$DIST/$NAME.zip.sha256"
 
-python3 - "$DIST/$NAME.zip" "$VERSION" "$ARCH" "$CORE_BYTES" <<'PY'
+python3 - "$DIST/$NAME.zip" "$LABEL" "$VERSION" "$ARCH" "$CORE_BYTES" <<'PY'
 import hashlib, json, os, sys, zipfile
-zpath, version, arch, core_bytes = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+zpath, version, binary_version, arch, core_bytes = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
 files = []
 with zipfile.ZipFile(zpath) as z:
     for n in z.namelist():
@@ -78,6 +81,7 @@ with zipfile.ZipFile(zpath) as z:
         files.append({"path": n, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
 manifest = {
     "version": version,
+    "binary_version": binary_version,
     "arch": arch,
     "target": "x86_64-pc-windows-gnu",
     "package": os.path.basename(zpath),

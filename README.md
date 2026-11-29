@@ -116,7 +116,7 @@ At runtime the install root gets `data/`, `workspace/`, and `runtime/`. Use `--d
 
 ## Quick start (Windows x64 test package)
 
-Unzip `FeatherAgent-1.2.1-rc.4.11-windows-x64.zip` into a writable directory (not `Program Files`), then:
+Unzip `FeatherAgent-ov1.2.1-IV-windows-x64.zip` into a writable directory (not `Program Files`). The archive is labeled `ov1.2.1-IV`; `featheragent version` still prints `1.2.1-rc.4.11` because it carries the hardware-tested build unchanged. Then:
 
 ```powershell
 .\featheragent.exe help                       # Chinese command table

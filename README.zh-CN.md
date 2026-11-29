@@ -113,7 +113,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 
 ## 快速开始（Windows x64 测试包）
 
-`FeatherAgent-1.2.1-rc.4.11-windows-x64.zip` 解压到有写权限的目录（不要放 `Program Files`），然后：
+`FeatherAgent-ov1.2.1-IV-windows-x64.zip` 解压到有写权限的目录（不要放 `Program Files`）。包标签为 `ov1.2.1-IV`，但 `featheragent version` 仍显示 `1.2.1-rc.4.11`——包内就是真机验证过的构建，未改动。然后：
 
 ```powershell
 .\featheragent.exe help                       # 中文命令表

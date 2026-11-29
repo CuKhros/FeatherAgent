@@ -1,6 +1,7 @@
-# FeatherAgent 1.2.1-rc.4.11 · Windows x64 开源候选版测试说明
+# FeatherAgent ov1.2.1-IV · Windows x64 测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.4.11-windows-x64.zip`
+> 被测包：`FeatherAgent-ov1.2.1-IV-windows-x64.zip`
+> 包标签为 `ov1.2.1-IV`；二进制内嵌版本仍是 `1.2.1-rc.4.11`，因为包内就是真机验证过的那份构建。
 > 基线：rc.4.11 真机交接（两个夹具全过；8/8 取样 `ok`；N60 属后端卡死信号）
 > 排查：回合结束却没有 `chat.finished` 时，先看[排查手册](排查手册.zh-CN.md)——`state=idle` + 180 秒超时是后端卡死信号（N60），不是内核缺陷。
 > 说明：v1.2.1-rc.4.11 加固 rc.4.10H 复测暴露的 **N59**。82 次真机取样里约 14 次出现畸形工具调用，除 1 次外全部恢复为 `ok`；剩下那次以 `finish=tool_calls`、零正文、无 `blocked_fallback` 收场，事件明细未保存。第三次尝试可能换一种措辞失败（例如 `finish=length` 截断），旧兜底只认 `空响应` 与格式错误文案，会漏掉。现在只要本回合记录过 `tool_format` 重试，兜底同样触发：给出文字说明、`model.retry(reason:"blocked_fallback", error=…)` 与 `status:"ok"`。没有受阻工具的纯畸形调用仍按设计判 `failed`。**Windows 结论仍以你的真机复测为准。**
@@ -18,7 +19,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.4.11\
+D:\FeatherAgent-ov1.2.1-IV\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -32,7 +33,7 @@ D:\FeatherAgent-1.2.1-rc.4.11\
 看到 `serve ready: 1.2.1-rc.4.11` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.4.11
+cd D:\FeatherAgent-ov1.2.1-IV
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -395,7 +396,7 @@ v1.2.1 追加核对：
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.4.11-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-ov1.2.1-IV-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`。
