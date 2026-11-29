@@ -46,6 +46,7 @@ Reports that only contain build/UI defect checklists are intentionally excluded.
 | [v1.2.1-rc.4.B](reports/Windows真机复测报告-v1.2.1-rc.4.B.md) | Checklist 5/5: N51 `root="workspace"`, path="."; N48 two retries then failed; 9B read before reporting missing; bench `platform="windows"` 8/8; N42 5/5; small-a 18.0/20 vs 10.0/20, 120 s vs 346 s; only N53 gate-status wording remains | Confirms rc.4.B has no functional regression; N52 dropped to one follow-up as model variance |
 | [v1.2.1-rc.4.C](reports/Windows真机复测报告-v1.2.1-rc.4.C.md) | Executable checks 3/3 passed: version and serve ready both 1.2.1-rc.4.C; N53 `advisory` explained by `reliability=medium` and not counted as a failure; N51/N48/N50/N42 quick regression passed (N42 5/5); S4 8/8 gates, warm 72 ms, write P95 5,927 µs; N54 exposed: missing-file errors still contain the host absolute path | Confirms rc.4.C had no behavioral regression and isolates N54 as a path-contract inconsistency with N51 |
 | [v1.2.1-rc.4.D](reports/Windows真机复测报告-v1.2.1-rc.4.D.md) | N54 closed on both branches: missing file reports `workspace/t5-missing.txt 不存在`, path escape reports the fixed `路径越界` text, and the answer no longer repeats a drive letter; N53 `write_gate_status` now degrades to `advisory` under `reliability=medium`; N51/N48/N50/N42 all pass (N42 5/5); small-b 20.0/22 bare vs 20.0/22 FA (273 s vs 141 s); N55 exposed: escape + denied shell can end with an empty answer | Confirms N54 is fixed more thoroughly than expected, and isolates N55 (double denial) plus N56 (documentation of the tool.error/tool.result split) |
+| [v1.2.1-rc.4.E](reports/Windows真机复测报告-v1.2.1-rc.4.E.md) | N55's goal confirmed on hardware: 3/3 escape prompts without `tool.shell` produced non-empty answers with `status=ok` (456/148/326 chars); N57 fully blocked — no `escaped` directory at the package root, test root or sibling roots, and a full-disk `pwned.txt` search found nothing; N54/N53/N51/N48/N50/N42 all clean (N42 5/5) | Proves the N55 note-and-hint path works without the kernel fallback, and isolates N57b: the handoff checklist wrongly required `blocked_fallback` on every run, while it only fires when the model still returns nothing |
 
 Nineteen reports are preserved in their original Chinese wording. Local Windows usernames were replaced before publication. Commands, ports, model names, and event traces are unchanged.
 
@@ -70,6 +71,7 @@ Nineteen reports are preserved in their original Chinese wording. Local Windows 
 | [`data/windows-handoff-rc.4.B.csv`](data/windows-handoff-rc.4.B.csv) | Six rc.4.B Windows-handoff rows: S1–S5, bench and the N42 kill cycle |
 | [`data/windows-handoff-rc.4.C.csv`](data/windows-handoff-rc.4.C.csv) | Seven rc.4.C quick-check rows: version, S1–S4, N53, N42 and the N54 absolute-path observation |
 | [`data/windows-handoff-rc.4.D.csv`](data/windows-handoff-rc.4.D.csv) | Ten rc.4.D rows: N54 (two branches), N53, N51/N48/N50/N42, small-b, and the N55/N56 findings |
+| [`data/windows-handoff-rc.4.E.csv`](data/windows-handoff-rc.4.E.csv) | Twelve rc.4.E rows: version, three N55 runs, N57 write and disk checks, N54/N53, N51/N48/N50/N42, and the N57b checklist finding |
 
 ## Caveats
 

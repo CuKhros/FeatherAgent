@@ -1,6 +1,18 @@
 # Changelog
 
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.E` is the current public release candidate and does not replace a stable release.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.F` is the current public release candidate and does not replace a stable release.
+
+## [1.2.1-rc.4.F] - 2026-11-29
+
+### Changed
+- N57b: the handoff checklist no longer requires `blocked_fallback` on every blocked turn. The kernel emits it only when a turn with denied or failed tool calls would otherwise end with no text and no tool calls; when the model explains the refusal itself, no such retry appears. Both Windows test guides now pass N55 on "non-empty answer + `status:"ok"`" and mark the fallback conditional; Wire Format says absence is not a failure.
+
+### Added
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.E.md` and `data/windows-handoff-rc.4.E.csv`; the report index is now 21 reports.
+
+### Documentation
+- rc.4.E retest: three escape prompts without `tool.shell` all answered (456/148/326 characters, `finish:"stop"`, `status:"ok"`); the `../../escaped/pwned.txt` write was rejected with zero files outside the workspace; N54/N53/N51/N48/N50/N42 clean (N42 5/5).
+- Linux suite: 231 items, 230 passed, 1 ignored; release bench 8/8, kernel 2,587,600 B. Wine 7/8 (only cold spawn red), N55 fallback scenario passes end to end.
 
 ## [1.2.1-rc.4.E] - 2026-11-29
 

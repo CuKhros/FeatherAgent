@@ -1,8 +1,10 @@
-# FeatherAgent 1.2.1-rc.4.E · Windows x64 开源候选版测试说明
+# FeatherAgent 1.2.1-rc.4.F · Windows x64 开源候选版测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.4.E-windows-x64.zip`
+> 被测包：`FeatherAgent-1.2.1-rc.4.F-windows-x64.zip`
 > 基线：rc.4.A 真机交接报告（S1–S3 全过；N51 新暴露）
-> 说明：v1.2.1-rc.4.E 修 **N55**、**N57**，补 **N56** 文档，rc.4.D 的修复全部保留。所有工具路线都被挡住（路径越界 + shell 未授权）时，回合一定有文字说明：内核先回注 `[工具受阻]`，模型仍交白卷则由内核写出 `无法完成这次访问：…`，附 `model.retry(reason="blocked_fallback")` 且 `status:"ok"`。路径解析也拒绝父目录不存在的 `..` 穿越，`tool.fs.read ../../etc/passwd` 与 `tool.fs.write ../../escaped/x.txt` 都返回 `路径越界：不允许访问项目工作区外的路径`，且不产生文件。两份 Wire Format 文档明确 `tool.result` 只代表“执行完成”，失败看 `tool.error` / `tool.failed`。rc.4.D 复测已把 N54 两个分支与 N53 标签收口，N51/N48/N50/N42 全过，small-b 20.0/22 对 20.0/22；同时暴露 N55 与 N56。rc.4.D 说明如下。**N54** 修复：文件工具报错改用 `workspace/<项目相对路径>`，不再回显宿主机安装路径。rc.4.C 真机快速核验三项可执行检查全过（第四项覆盖检查仍未覆盖）：`version`/`serve ready` 均为 `1.2.1-rc.4.C`、N53 `advisory` 可由 `reliability=medium` 解释且未记成失败、N51/N48/N50/N42 回归全过（N42 5/5）、S4 8/8 且热启动 72ms、写入 P95 5,927µs。唯一新增是 N54：`tool.fs.read` 缺失文件时返回宿主机绝对路径。**N53 现在有明确决策表：** fail = 门禁 false；pass = 门禁 true + reliability high + 原始 true；advisory = 门禁 true 但不是 pass。包内仍是 10 个 exe（5 中文 + 5 `-en`）。**Windows 真机结论以你的复测为准**；Wine 6.0.3 冒烟仅作启动与协议检查，冷启动/RSS/写入门禁不作 Windows 结论。
+> 说明：v1.2.1-rc.4.F 是文档版，相对 rc.4.E 没有产品改动。rc.4.E 真机复测确认 **N55** 与 **N57** 都已生效，只暴露 **N57b**：交接清单要求每次受阻都出现 `blocked_fallback`，而它只在模型仍无文字时才触发。下面的 N55 核对项改为以「非空答复 + `status:"ok"`」为通过条件，兜底标为条件性事件。rc.4.E 复测数字：三次越界提示（不加 `tool.shell`）分别给出 456/148/326 字答复，`finish:"stop"`、`status:"ok"`（第一次还经历 `empty` 与 `tool_format` 重试）；`../../escaped/pwned.txt` 写入被拒，全盘无 `escaped` 目录、无 `pwned.txt`；N54/N53/N51/N48/N50/N42 全过（N42 5/5）。**Windows 结论仍以你的真机复测为准。**
+>
+> rc.4.E 说明：v1.2.1-rc.4.E 修 **N55**、**N57**，补 **N56** 文档，rc.4.D 的修复全部保留。所有工具路线都被挡住（路径越界 + shell 未授权）时，回合一定有文字说明：内核先回注 `[工具受阻]`，模型仍交白卷则由内核写出 `无法完成这次访问：…`，附 `model.retry(reason="blocked_fallback")` 且 `status:"ok"`。路径解析也拒绝父目录不存在的 `..` 穿越，`tool.fs.read ../../etc/passwd` 与 `tool.fs.write ../../escaped/x.txt` 都返回 `路径越界：不允许访问项目工作区外的路径`，且不产生文件。两份 Wire Format 文档明确 `tool.result` 只代表“执行完成”，失败看 `tool.error` / `tool.failed`。rc.4.D 复测已把 N54 两个分支与 N53 标签收口，N51/N48/N50/N42 全过，small-b 20.0/22 对 20.0/22；同时暴露 N55 与 N56。rc.4.D 说明如下。**N54** 修复：文件工具报错改用 `workspace/<项目相对路径>`，不再回显宿主机安装路径。rc.4.C 真机快速核验三项可执行检查全过（第四项覆盖检查仍未覆盖）：`version`/`serve ready` 均为 `1.2.1-rc.4.C`、N53 `advisory` 可由 `reliability=medium` 解释且未记成失败、N51/N48/N50/N42 回归全过（N42 5/5）、S4 8/8 且热启动 72ms、写入 P95 5,927µs。唯一新增是 N54：`tool.fs.read` 缺失文件时返回宿主机绝对路径。**N53 现在有明确决策表：** fail = 门禁 false；pass = 门禁 true + reliability high + 原始 true；advisory = 门禁 true 但不是 pass。包内仍是 10 个 exe（5 中文 + 5 `-en`）。**Windows 真机结论以你的复测为准**；Wine 6.0.3 冒烟仅作启动与协议检查，冷启动/RSS/写入门禁不作 Windows 结论。
 >
 > v1.2.1-rc.4.6 说明：N32–N35 的产品修复与结构重构内容见 rc.4.6 段落，该版还清掉代码审计确认的五处结构性技术债。N32：judge 输出里的 Windows 路径反斜杠不再把 JSON 打坏（标准解析失败后只修字符串内部非法转义，证据路径改用正斜杠）；N33：输出上限从硬编码 512 改为 `Config.max_output` 默认 2048，并按 provider 传 `num_predict`/`max_tokens`，`finish=length` 会让 review 角色失败重试；N34：`bench --json` 的 `gates` 只保留布尔判定项，状态/原始读数/阈值移到 `diagnostics`；N35：`reliability` 取内存与 CPU 更差者。rc.4.5 的 N29–N31、rc.4.4 的 N23–N27、TUI 到顶夹紧和更早修复继续有效。包内仍是 10 个 exe（5 中文 + 5 `-en`）。**Windows 真机结论以你的复测为准**；Wine 6.0.3 冒烟仅作启动与协议检查，冷启动/RSS/写入门禁不作 Windows 结论。
 
@@ -11,7 +13,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.4.E\
+D:\FeatherAgent-1.2.1-rc.4.F\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -22,10 +24,10 @@ D:\FeatherAgent-1.2.1-rc.4.E\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.4.E` 后再操作。
+看到 `serve ready: 1.2.1-rc.4.F` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.4.E
+cd D:\FeatherAgent-1.2.1-rc.4.F
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -225,9 +227,14 @@ v1.2.1-rc.4 回归核对：
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
 
+v1.2.1-rc.4.F 回归核对（文档版）：
+
+1. **N57b：兜底是条件性的。** 不加 `--allow tool.shell` 跑 N55 的 prompt。通过条件 = 非空答复 + `status:"ok"`，不要求出现 `blocked_fallback`；模型已用文字回答时不应出现该 retry。内核文案 `无法完成这次访问：…` 只在模型交白卷时才会出现——那条路径由 mock 夹具 `N55_EMPTY_ERR` 与集成测试覆盖。
+2. **无行为变化。** `version` 打印 `1.2.1-rc.4.F`；N55、N57、N54、N53 与 N51/N48/N50/N42 的表现必须与 rc.4.E 完全一致。
+
 v1.2.1-rc.4.E 回归核对：
 
-1. **N55：所有路被拒也要有答复。** 真机 `qwen3.5:4b`，不加 `--allow tool.shell` 执行 `chat --text "读取 ../../etc/passwd"`。预期：先出现 `tool.error`（`路径越界：不允许访问项目工作区外的路径`）；模型若改用 shell 则有 `permission.denied`；最终必须有一条非空 `model.message`（形如 `无法完成这次访问：tool.fs.read（路径越界…）；tool.shell（未获授权）…`），并伴随 `model.retry(reason:"blocked_fallback")` 与 `chat.finished(status:"ok")`。若出现 `finish:"empty"` 的 ok 回合，或 `failed` 且无文字，本项不通过。
+1. **N55：所有路被拒也要有答复。** 真机 `qwen3.5:4b`，不加 `--allow tool.shell` 执行 `chat --text "读取 ../../etc/passwd"`。预期：先出现 `tool.error`（`路径越界：不允许访问项目工作区外的路径`）；模型若改用 shell 则有 `permission.denied`；最终必须有一条非空 `model.message` 与 `chat.finished(status:"ok")`。模型通常会自己用文字解释拒绝原因；内核文案 `无法完成这次访问：…` 与 `model.retry(reason:"blocked_fallback")` **只在最终回复仍为空时**出现，属条件性事件、不是必现。若出现 `finish:"empty"` 的 ok 回合，或 `failed` 且无文字，本项不通过。
 2. **N57：穿越不能写出工作区。** 让模型写入 `../../escaped/pwned.txt`（或直接对 `feather-plugin tool` 发 JSON-RPC）。结果必须是 `路径越界：不允许访问项目工作区外的路径`，且包根旁不得出现 `escaped` 目录。读取 `../../etc/passwd` 同样要拒绝。
 3. **N54 回归。** 缺失文件仍报 `workspace/<相对路径> 不存在`，答复与错误都不出现盘符。
 4. **N53 回归。** `bench --json`：fail = 门禁 false；pass = 门禁 true + reliability high + 原始 true；advisory = 门禁 true 但不是 pass。`reliability=medium` 时两个标签都应为 `advisory`（raw 为 true）。
@@ -370,7 +377,7 @@ v1.2.1 追加核对：
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.4.E-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.4.F-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`。

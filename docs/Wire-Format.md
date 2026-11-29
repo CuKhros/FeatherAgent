@@ -1,6 +1,6 @@
 # FeatherAgent Frontend Contract · Wire Format v1.0
 
-> Applies to FeatherAgent **1.2.1-rc.4.E** (contract API `1.0`).
+> Applies to FeatherAgent **1.2.1-rc.4.F** (contract API `1.0`).
 > This document describes **the bytes actually on the wire**, not a design draft. Any third-party frontend (Python / Node / Go / C# / WebSocket bridge) should implement this rather than guessing framing.
 
 ## 1. Transport endpoints
@@ -66,7 +66,7 @@ featheragent serve --codec json      # debug / reference client
 
 ```json
 {"jsonrpc":"2.0","id":1,"result":{
-  "version":"1.2.1-rc.4.E","contract":"1.0","transport":"pipe",
+  "version":"1.2.1-rc.4.F","contract":"1.0","transport":"pipe",
   "codec":"json",
   "paths":{"install_root":"...","data":"...","workspace":"...","runtime":"..."}
 }}
@@ -351,6 +351,7 @@ Plugin management is entirely RPC; do not edit `data/plugins/registry.json`:
 A local file inside the install root returns `copied:false` and its canonical path; an outside file is copied to the default workspace. Browser bytes always land in the default workspace. The model receives only `result.path`, never the browser path or the outside source.
 
 - `chat.finished.status` adds `stopped`; old clients should treat both `stopped` and `cancelled` as "stopped by the user". Partial output is preserved as `model.message(finish=interrupted)`.
+- 1.2.1-rc.4.F: no wire change. `model.retry(reason:"blocked_fallback")` is **conditional**: it is emitted only when a turn with denied or failed tool calls would otherwise end with no text and no tool calls; if the model answers in its own words, no such retry appears. The kernel-written `无法完成这次访问：…` message follows the same condition. Consumers must not treat the absence of `blocked_fallback` as a failure.
 - 1.2.1-rc.4.E: no new frame, endpoint, event kind, error code or field. `model.retry` keeps its shape and adds the reason value `blocked_fallback` when a turn whose tools were all denied or failed would otherwise end with no answer; the kernel then emits a `model.message` with a plain-text explanation and finishes `ok`. `permission_denied` hint text changed and path escapes now always answer `路径越界：不允许访问项目工作区外的路径`; both are existing string fields. `tool.result` / `tool.error` / `tool.failed` semantics are unchanged and now documented above (N56).
 - 1.2.1-rc.4.D: no new frame, endpoint, event kind, error code or field. File-tool error strings now use `workspace/<project-relative path>` and no longer contain host absolute paths (N54); this is text inside existing `tool.result` errors, not a schema change. `write_gate_status` is still one of `pass` / `advisory` / `fail`; `gates` stays boolean; `write_gate_raw` and limits are unchanged.
 - 1.2.1-rc.4.C: no new frame, endpoint, event kind, error code or field. Documentation only: bench JSON `diagnostics.boot_gate_status` / `write_gate_status` are explicitly defined as three-state advisory labels (`pass` / `advisory` / `fail`); `gates` stays boolean-only and no computation or threshold changed.

@@ -1,6 +1,18 @@
 # Changelog
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.E` 是当前公开仓库候选版，尚未替代稳定版。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.F` 是当前公开仓库候选版，尚未替代稳定版。
+
+## [1.2.1-rc.4.F] - 2026-11-29
+
+### 变更
+- N57b：交接清单不再要求每次受阻都出现 `blocked_fallback`。内核只在“本回合有被拒/失败的工具调用、且最终既无正文也无工具调用”时才发；模型自己用文字解释时不会出现。中英 Windows 指南改为以「非空答复 + `status:"ok"`」通过 N55，并把兜底标为条件性事件；Wire Format 明确“缺失不代表失败”。
+
+### 新增
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.E.md` 与 `data/windows-handoff-rc.4.E.csv`；报告索引现为 21 份。
+
+### 文档
+- rc.4.E 复测：不加 `tool.shell` 的三次越界提示全部给出文字（456/148/326 字，`finish:"stop"`、`status:"ok"`）；写 `../../escaped/pwned.txt` 被拒，工作区外零文件；N54/N53/N51/N48/N50/N42 全过（N42 5/5）。
+- Linux 全量 231 项、230 通过、1 ignored；release bench 8/8，内核 2,587,600 B。Wine 7/8（仅冷启动红），N55 兜底场景端到端通过。
 
 ## [1.2.1-rc.4.E] - 2026-11-29
 

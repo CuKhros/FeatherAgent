@@ -1,6 +1,6 @@
 # FeatherAgent 前端契约 · Wire Format v1.0
 
-> 适用版本：FeatherAgent **1.2.1-rc.4.E**（契约 API `1.0`）
+> 适用版本：FeatherAgent **1.2.1-rc.4.F**（契约 API `1.0`）
 > 本文描述**真正在线上传输的字节**，不是设计草案。任何第三方前端（Python / Node / Go / C# / WebSocket 桥）都应按本文实现，不要再靠试错猜测分帧。
 
 ## 1. 传输端点
@@ -68,7 +68,7 @@ featheragent serve --codec json      # 调试/第三方参考客户端
 
 ```json
 {"jsonrpc":"2.0","id":1,"result":{
-  "version":"1.2.1-rc.4.E","contract":"1.0","transport":"pipe",
+  "version":"1.2.1-rc.4.F","contract":"1.0","transport":"pipe",
   "codec":"json",
   "paths":{"install_root":"...","data":"...","workspace":"...","runtime":"..."}
 }}
@@ -352,6 +352,7 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 安装目录内的本地文件返回 `copied:false` 和 canonical 路径；目录外文件复制到默认工作区。浏览器字节总是落到默认工作区。模型只拿 `result.path`，不拿浏览器路径或目录外原路径。
 
 - `chat.finished.status` 新增 `stopped`；旧客户端应把 `stopped` 与 `cancelled` 都视为“被用户停止”。部分输出以 `model.message(finish=interrupted)` 保留。
+- 1.2.1-rc.4.F：wire 无变化。`model.retry(reason:"blocked_fallback")` 是**条件性**事件：只有“本回合有被拒/失败的工具调用，且最终既无正文也无工具调用”时才会发出；模型自己用文字回答时不会出现。内核代写的 `无法完成这次访问：…` 同理。消费方不得把“没有 `blocked_fallback`”当成失败。
 - 1.2.1-rc.4.E：没有新增帧、端点、事件类型、错误码或字段。`model.retry` 结构不变，只在“一整轮工具全被拒/失败、否则会零答复”时新增原因值 `blocked_fallback`，随后内核发一条带文字说明的 `model.message` 并以 `ok` 收尾。`permission_denied` 的 hint 文本有调整，路径越界统一返回 `路径越界：不允许访问项目工作区外的路径`；两者都是既有字符串字段。`tool.result` / `tool.error` / `tool.failed` 的语义未变，并按上文补了说明（N56）。
 - 1.2.1-rc.4.D：没有新增帧、端点、事件类型、错误码或字段。文件工具的错误文本改用 `workspace/<项目相对路径>`，不再包含宿主机绝对路径（N54）；这是既有 `tool.result` 错误文本，不是 schema 变化。`write_gate_status` 仍是 `pass` / `advisory` / `fail` 三选一；`gates` 仍只含布尔；`write_gate_raw` 与阈值未改。
 - 1.2.1-rc.4.C：没有新增帧、端点、事件类型、错误码或字段。仅补文档：bench JSON 的 `diagnostics.boot_gate_status` / `write_gate_status` 明确为三态建议标签（`pass` / `advisory` / `fail`）；`gates` 仍只含布尔，计算与阈值未改。
