@@ -1,6 +1,21 @@
 # Changelog
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.C` 是当前公开仓库候选版，尚未替代稳定版。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.D` 是当前公开仓库候选版，尚未替代稳定版。
+
+## [1.2.1-rc.4.D] - 2026-11-29
+
+### 修复
+- N54：`tool.fs.read` / `tool.fs.list` / `tool.fs.write` 的报错改为 `workspace/<项目相对路径>`，不再包含宿主机绝对路径。缺失读报 `workspace/default/t5-missing.txt 不存在`；路径越界使用固定文案，不回显 canonical 宿主目标。
+
+### 变更
+- N53：中英 Windows 指南改为明确决策表：`fail` = 门禁 false；`pass` = 门禁 true + reliability high + 原始 true；`advisory` = 门禁 true 但不是 pass。`write_gate_status` 与启动门禁使用同一可信规则，medium/low 主机即使 `write_gate_raw:true` 也标 `advisory`；`gates`、阈值与原始读数不变。
+
+### 新增
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.C.md` 与 `data/windows-handoff-rc.4.C.csv`；报告索引现为 19 份。
+
+### 文档
+- rc.4.C 快速核验：版本号/serve ready、N53、N51/N48/N50、N42 5/5 与 S4 8/8 全过；唯一新增为 N54。
+- Linux 全量 224 项、223 通过、1 ignored；release bench 8/8。
 
 ## [1.2.1-rc.4.C] - 2026-11-29
 

@@ -1,6 +1,6 @@
 # FeatherAgent Frontend Contract · Wire Format v1.0
 
-> Applies to FeatherAgent **1.2.1-rc.4.C** (contract API `1.0`).
+> Applies to FeatherAgent **1.2.1-rc.4.D** (contract API `1.0`).
 > This document describes **the bytes actually on the wire**, not a design draft. Any third-party frontend (Python / Node / Go / C# / WebSocket bridge) should implement this rather than guessing framing.
 
 ## 1. Transport endpoints
@@ -66,7 +66,7 @@ featheragent serve --codec json      # debug / reference client
 
 ```json
 {"jsonrpc":"2.0","id":1,"result":{
-  "version":"1.2.1-rc.4.C","contract":"1.0","transport":"pipe",
+  "version":"1.2.1-rc.4.D","contract":"1.0","transport":"pipe",
   "codec":"json",
   "paths":{"install_root":"...","data":"...","workspace":"...","runtime":"..."}
 }}
@@ -349,6 +349,7 @@ Plugin management is entirely RPC; do not edit `data/plugins/registry.json`:
 A local file inside the install root returns `copied:false` and its canonical path; an outside file is copied to the default workspace. Browser bytes always land in the default workspace. The model receives only `result.path`, never the browser path or the outside source.
 
 - `chat.finished.status` adds `stopped`; old clients should treat both `stopped` and `cancelled` as "stopped by the user". Partial output is preserved as `model.message(finish=interrupted)`.
+- 1.2.1-rc.4.D: no new frame, endpoint, event kind, error code or field. File-tool error strings now use `workspace/<project-relative path>` and no longer contain host absolute paths (N54); this is text inside existing `tool.result` errors, not a schema change. `write_gate_status` is still one of `pass` / `advisory` / `fail`; `gates` stays boolean; `write_gate_raw` and limits are unchanged.
 - 1.2.1-rc.4.C: no new frame, endpoint, event kind, error code or field. Documentation only: bench JSON `diagnostics.boot_gate_status` / `write_gate_status` are explicitly defined as three-state advisory labels (`pass` / `advisory` / `fail`); `gates` stays boolean-only and no computation or threshold changed.
 - 1.2.1-rc.4.B: no new frame, endpoint, event kind, or error code. `tool.fs.list` result additively gains `root:"workspace"`; `path` keeps its existing root-relative meaning (`.` is the root, `sub` is a child), so old clients can ignore `root`. No path-resolution or permission change.
 - 1.2.1-rc.4.A: no new frame, endpoint, event kind, or error code. The tool list additively includes `tool.fs.list` (`path` optional; returns `name`/`kind`/`bytes`), which old front ends handle as an ordinary tool. `model.retry` remains the existing event; for an empty-name call its payload additively carries `reason:"empty_tool_name"`, `calls`, `total` and `message`, which old clients can ignore. The third empty-name call ends with `chat.finished(status=failed,error=…)`; no new status value. The `tool.fs.list` result shape is plugin/kernel protocol and reaches the front end as a normal `tool.result`.

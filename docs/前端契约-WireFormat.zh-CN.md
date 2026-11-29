@@ -1,6 +1,6 @@
 # FeatherAgent 前端契约 · Wire Format v1.0
 
-> 适用版本：FeatherAgent **1.2.1-rc.4.C**（契约 API `1.0`）
+> 适用版本：FeatherAgent **1.2.1-rc.4.D**（契约 API `1.0`）
 > 本文描述**真正在线上传输的字节**，不是设计草案。任何第三方前端（Python / Node / Go / C# / WebSocket 桥）都应按本文实现，不要再靠试错猜测分帧。
 
 ## 1. 传输端点
@@ -68,7 +68,7 @@ featheragent serve --codec json      # 调试/第三方参考客户端
 
 ```json
 {"jsonrpc":"2.0","id":1,"result":{
-  "version":"1.2.1-rc.4.C","contract":"1.0","transport":"pipe",
+  "version":"1.2.1-rc.4.D","contract":"1.0","transport":"pipe",
   "codec":"json",
   "paths":{"install_root":"...","data":"...","workspace":"...","runtime":"..."}
 }}
@@ -350,6 +350,7 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 安装目录内的本地文件返回 `copied:false` 和 canonical 路径；目录外文件复制到默认工作区。浏览器字节总是落到默认工作区。模型只拿 `result.path`，不拿浏览器路径或目录外原路径。
 
 - `chat.finished.status` 新增 `stopped`；旧客户端应把 `stopped` 与 `cancelled` 都视为“被用户停止”。部分输出以 `model.message(finish=interrupted)` 保留。
+- 1.2.1-rc.4.D：没有新增帧、端点、事件类型、错误码或字段。文件工具的错误文本改用 `workspace/<项目相对路径>`，不再包含宿主机绝对路径（N54）；这是既有 `tool.result` 错误文本，不是 schema 变化。`write_gate_status` 仍是 `pass` / `advisory` / `fail` 三选一；`gates` 仍只含布尔；`write_gate_raw` 与阈值未改。
 - 1.2.1-rc.4.C：没有新增帧、端点、事件类型、错误码或字段。仅补文档：bench JSON 的 `diagnostics.boot_gate_status` / `write_gate_status` 明确为三态建议标签（`pass` / `advisory` / `fail`）；`gates` 仍只含布尔，计算与阈值未改。
 - 1.2.1-rc.4.B：没有新增帧、端点、事件类型或错误码。`tool.fs.list` 的结果增量增加 `root:"workspace"`；`path` 保持既有根相对语义（`.` 是根，`sub` 是子目录），旧客户端可忽略 `root`。路径解析与权限不变。
 - 1.2.1-rc.4.A：没有新增帧、端点、事件类型或错误码。工具清单增量加入 `tool.fs.list`（`path` 可选，返回 `name`/`kind`/`bytes`），旧前端无需特殊处理。`model.retry` 仍是既有事件；空名调用时 payload 增量携带 `reason:"empty_tool_name"`、`calls`、`total`、`message`，旧客户端可忽略。`chat.finished(status=failed,error=…)` 用于第 3 次空名熔断，状态值本身不变。`tool.fs.list` 的返回结构是插件/内核协议，前端只把它当普通 `tool.result`。

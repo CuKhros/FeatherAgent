@@ -44,8 +44,9 @@
 | [v1.2.1-rc.4.9](reports/Windows真机复测报告-v1.2.1-rc.4.9.md) | 8 模型工具小卷（6 题 / 18 分）：`qwen3.5:4b` 17/18（91s）第一，coder 与 vl 15/18，9B 14/18，`qwen2.5:7b` 7/18，R1 系列与 `qwen3:4b` 0/18；8/8 无人使用 `tool.fs.list`；N43 2/2 未降级、N44 2/2 正文保留 | 首份多模型工具能力横评；暴露列目录工具可发现性与空名调用熔断缺失 |
 | [v1.2.1-rc.4.A](reports/Windows真机复测报告-v1.2.1-rc.4.A.md) | 真机交接 S1–S3 全过：N47 一次调用 `tool.fs.list`（count=2）、N48 2 次 `empty_tool_name` 后熔断、N50 9B 先 read；S4 small-c 9.5 vs 12.0，276s vs 60s；暴露 N51 路径表述 | 确认 N47/N48/N50 在 Windows 真机生效；N52 仅观察 |
 | [v1.2.1-rc.4.B](reports/Windows真机复测报告-v1.2.1-rc.4.B.md) | 清单五项全过：N51 `root="workspace"`、path="."；N48 2 次 retry 后 failed；9B 先 read 后报缺失；bench `platform="windows"` 8/8；N42 5/5；small-a 18.0/20 vs 10.0/20，120s vs 346s；仅 N53 门禁三态文档待明确 | 确认 rc.4.B 无功能回归；N52 降为 1 个反问，属模型波动 |
+| [v1.2.1-rc.4.C](reports/Windows真机复测报告-v1.2.1-rc.4.C.md) | 三项可执行检查全过：`version` 与 `serve ready` 均为 1.2.1-rc.4.C；N53 `advisory` 可由 `reliability=medium` 解释且未记成失败；N51/N48/N50/N42 回归全过（N42 5/5）；S4 8/8、热启动 72ms、写入 P95 5,927µs；暴露 N54：缺失文件报错仍带宿主机绝对路径 | 确认 rc.4.C 无行为回归，并把 N54 单独隔离为与 N51 路径契约不一致 |
 
-共 18 份报告保留原始中文表述。公开前已替换本机 Windows 用户名；命令、端口、模型名和事件记录都未改动。
+共 19 份报告保留原始中文表述。公开前已替换本机 Windows 用户名；命令、端口、模型名和事件记录都未改动。
 
 ## 试卷库
 
@@ -66,6 +67,7 @@
 | [`data/review-and-xml-rc.4.9-targeted.csv`](data/review-and-xml-rc.4.9-targeted.csv) | rc.4.9 的 N43 空 evidence 与 N44 畸形 XML 尾定向行 |
 | [`data/windows-handoff-rc.4.A.csv`](data/windows-handoff-rc.4.A.csv) | rc.4.A 真机交接 S1–S4 四行，含空名熔断与 small-c 回归 |
 | [`data/windows-handoff-rc.4.B.csv`](data/windows-handoff-rc.4.B.csv) | rc.4.B 真机交接 S1–S5、bench 与 N42 强杀六行 |
+| [`data/windows-handoff-rc.4.C.csv`](data/windows-handoff-rc.4.C.csv) | rc.4.C 快速核验七行：版本、S1–S4、N53、N42 与 N54 绝对路径观察 |
 
 ## 读数据时要注意
 

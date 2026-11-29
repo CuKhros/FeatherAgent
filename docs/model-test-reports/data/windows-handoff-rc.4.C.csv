@@ -1,0 +1,8 @@
+version,scenario,model,status,score,full_score,baseline_score,seconds,baseline_seconds,detail
+v1.2.1-rc.4.C,S1_N51,qwen3.5:4b,pass,,,,,,"tool.call=['tool.fs.list']; root='workspace'; path='.'; count=2; no regression"
+v1.2.1-rc.4.C,S2_N48,provider-mock,pass,,,,,,"Exactly 2 empty_tool_name retries; no tool.call name=''; third failed with limit-3; no regression"
+v1.2.1-rc.4.C,S3_N50,qwen3.5:9b-q4_K_M,pass,,,,,,"tool.fs.read first; missing file reported; returned absolute host path in error -> N54"
+v1.2.1-rc.4.C,S4_bench,n/a,pass,,,,,,"platform='windows'; 8/8 gates; reliability=medium; boot_gate_status=advisory/raw=true; write_gate_status=pass/raw=true; warm 72 ms; write P95 5,927 us"
+v1.2.1-rc.4.C,N53,qwen3.5:4b,pass,,,,,,"advisory explained by reliability=medium; advisory not counted as failure; docs still need explicit decision rules"
+v1.2.1-rc.4.C,N42_kill,qwen3.5:4b,pass,,,,,,"5/5 kill exit=137 then new session ok; no regression"
+v1.2.1-rc.4.C,N54,qwen3.5:9b-q4_K_M,fail,,,,,,"tool.fs.read missing-file error contained host absolute path; new inconsistency with N51 root/path contract"

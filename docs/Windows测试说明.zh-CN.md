@@ -1,8 +1,8 @@
-# FeatherAgent 1.2.1-rc.4.C · Windows x64 开源候选版测试说明
+# FeatherAgent 1.2.1-rc.4.D · Windows x64 开源候选版测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.4.C-windows-x64.zip`
+> 被测包：`FeatherAgent-1.2.1-rc.4.D-windows-x64.zip`
 > 基线：rc.4.A 真机交接报告（S1–S3 全过；N51 新暴露）
-> 说明：v1.2.1-rc.4.C 补 N53 文档：`boot_gate_status` / `write_gate_status` 是三态建议标签（`pass` / `advisory` / `fail`），不是第四个门禁；阈值与计算均未改。rc.4.B 真机复测五项全过：N51 `root:"workspace"` + `path:"."`（count=2）、N48 恰好 2 次 `empty_tool_name` 后 failed、N50 9B 先读再答、S4 `platform:"windows"` 8/8、N42 5/5 强杀干净；small-a 裸跑 10.0/20 对 FeatherAgent 18.0/20，346s 对 120s。N52 降为 1 个反问，仍只观察。三态定义见下文“门禁状态三态语义（N53）”。rc.4.9 的 N43–N45、rc.4.8 的 N40–N42、rc.4.7 的 N37/N38 等修复继续有效。包内仍是 10 个 exe（5 中文 + 5 `-en`）。**Windows 真机结论以你的复测为准**；Wine 6.0.3 冒烟仅作启动与协议检查，冷启动/RSS/写入门禁不作 Windows 结论。
+> 说明：v1.2.1-rc.4.D 修 **N54**：文件工具报错改用 `workspace/<项目相对路径>`，不再回显宿主机安装路径。rc.4.C 真机快速核验三项可执行检查全过（第四项覆盖检查仍未覆盖）：`version`/`serve ready` 均为 `1.2.1-rc.4.C`、N53 `advisory` 可由 `reliability=medium` 解释且未记成失败、N51/N48/N50/N42 回归全过（N42 5/5）、S4 8/8 且热启动 72ms、写入 P95 5,927µs。唯一新增是 N54：`tool.fs.read` 缺失文件时返回宿主机绝对路径。**N53 现在有明确决策表：** fail = 门禁 false；pass = 门禁 true + reliability high + 原始 true；advisory = 门禁 true 但不是 pass。包内仍是 10 个 exe（5 中文 + 5 `-en`）。**Windows 真机结论以你的复测为准**；Wine 6.0.3 冒烟仅作启动与协议检查，冷启动/RSS/写入门禁不作 Windows 结论。
 >
 > v1.2.1-rc.4.6 说明：N32–N35 的产品修复与结构重构内容见 rc.4.6 段落，该版还清掉代码审计确认的五处结构性技术债。N32：judge 输出里的 Windows 路径反斜杠不再把 JSON 打坏（标准解析失败后只修字符串内部非法转义，证据路径改用正斜杠）；N33：输出上限从硬编码 512 改为 `Config.max_output` 默认 2048，并按 provider 传 `num_predict`/`max_tokens`，`finish=length` 会让 review 角色失败重试；N34：`bench --json` 的 `gates` 只保留布尔判定项，状态/原始读数/阈值移到 `diagnostics`；N35：`reliability` 取内存与 CPU 更差者。rc.4.5 的 N29–N31、rc.4.4 的 N23–N27、TUI 到顶夹紧和更早修复继续有效。包内仍是 10 个 exe（5 中文 + 5 `-en`）。**Windows 真机结论以你的复测为准**；Wine 6.0.3 冒烟仅作启动与协议检查，冷启动/RSS/写入门禁不作 Windows 结论。
 
@@ -11,7 +11,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.4.C\
+D:\FeatherAgent-1.2.1-rc.4.D\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -22,10 +22,10 @@ D:\FeatherAgent-1.2.1-rc.4.C\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.4.C` 后再操作。
+看到 `serve ready: 1.2.1-rc.4.D` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.4.C
+cd D:\FeatherAgent-1.2.1-rc.4.D
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -156,11 +156,13 @@ R1 核对（内核停止、Release 包）：
 
 `diagnostics.boot_gate_status` 与 `diagnostics.write_gate_status` 是**三态建议标签**，不是第四个布尔门禁：
 
-| 取值 | 含义 | `gates` 布尔 |
-|---|---|---|
-| `pass` | `reliability` 为 `high`，原始读数在严格阈值内 | `true` |
-| `advisory` | 读数不可信（启动门禁：`reliability` 为 medium/low/unknown），或 Windows 写入门禁处于边缘/低可信度余量；原始读数可能超过严格阈值，但不作硬失败 | effective `true` |
-| `fail` | `reliability` 为 `high`，原始读数超出允许余量 | `false` |
+| 取值 | 判定规则 | `gates` 布尔 | `*_gate_raw` |
+|---|---|---|---|
+| `pass` | 有效门禁为 `true`，`reliability` 为 `high`，且原始读数在严格阈值内 | `true` | `true` |
+| `advisory` | 有效门禁为 `true`，但不是可信的 pass：`reliability` 为 medium/low/unknown，或 Windows 写入读数处于边缘余量 | effective `true` | true/false 均可 |
+| `fail` | 有效门禁为 `false`：读数超出允许余量 | `false` | `false` |
+
+一句话：**fail = 门禁 false；pass = 门禁 true + 可信 + 原始 true；advisory = 门禁 true 但不是 pass。** 因此 `gates=true` 不自动等于 `pass`，`advisory` 也绝不等于失败。
 
 `boot_gate_raw` / `write_gate_raw` 始终保留原始阈值结果。因此可能出现 `boot_gate_status:"advisory"` 且 `gates.boot_lt_100ms:true`：热启动确实低于 100 ms，但环境读数只有 medium/low，所以标签是 advisory 而不是 pass。不要从 `advisory` 推断失败，也不要仅凭 `gates` 为 true 推断 `pass`。
 
@@ -223,14 +225,16 @@ v1.2.1-rc.4 回归核对：
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
 
-v1.2.1-rc.4.C 回归核对：
+v1.2.1-rc.4.D 回归核对：
 
-1. **N53：门禁三态语义。** 跑 `bench --json`，读取 `diagnostics.boot_gate_status` / `diagnostics.write_gate_status`，取值只能是 `pass`、`advisory`、`fail`。若 `boot_gate_status` 为 `advisory` 而 `gates.boot_lt_100ms` 为 `true`，确认 `boot_gate_raw` 与 `reliability` 能解释该状态；这是文档定义的三态行为，不是门禁失败。`gates` 仍必须只含布尔。
-2. **N51 回归。** 跑 S1 提示词，`tool.fs.list` 仍须返回 `root:"workspace"`、根目录 `path:"."` 与 `count`。
-3. **N48/N50 回归。** S2 provider-mock 空名场景仍须恰好 2 次 `empty_tool_name` retry 后 failed；9B S3 必须先 read 再报文件不存在。
-4. **N42 回归。** 再跑 5/5 强杀客户端，每次新会话只收一个 `chat.finished(ok)`。
-5. **small-a 回归。** 记录裸跑与 FeatherAgent 的分数、耗时；rc.4.B 实测 10.0/20 对 18.0/20，346s 对 120s。这是参考值，不是固定门槛。
-6. **rc.4.B 及更早回归。** 保留 rc.4.B 的 N51/N47/N48/N50 核对与下方 rc.4.9/rc.4.8/rc.4.7 检查。
+1. **N54：错误路径只用 root 相对形式。** 让模型读取 `workspace/default/t5-missing.txt`（或任一故意缺失的文件）。`tool.result` 的错误与最终答复都必须写 `workspace/default/t5-missing.txt 不存在`，不得出现盘符或宿主机安装路径。再对缺失目录跑 `tool.fs.list`，应报 `workspace/missing-dir 不存在`。
+2. **N53：门禁三态语义。** 跑 `bench --json`，读取 `diagnostics.boot_gate_status` / `diagnostics.write_gate_status`，按决策表核对：`fail` = 门禁 false；`pass` = 门禁 true + reliability high + 原始 true；`advisory` = 门禁 true 但不是 pass。确认 `*_gate_raw` 保留原始结果、`gates` 仍只含布尔；`gates=true` 不自动等于 `pass`。
+3. **N51 回归。** 跑 S1 提示词，`tool.fs.list` 仍须返回 `root:"workspace"`、根目录 `path:"."` 与 `count`。
+4. **N48/N50 回归。** S2 provider-mock 空名场景仍须恰好 2 次 `empty_tool_name` retry 后 failed；9B S3 必须先 read 再报文件不存在。
+5. **N42 回归。** 再跑 5/5 强杀客户端，每次新会话只收一个 `chat.finished(ok)`。
+6. **rc.4.C 及更早回归。** 保留 rc.4.C 快速核验与下方 rc.4.B/rc.4.A/rc.4.9/rc.4.8/rc.4.7 检查。
+
+v1.2.1-rc.4.C 回归核对（历史）：
 
 v1.2.1-rc.4.B 回归核对（历史）：
 
@@ -351,13 +355,13 @@ v1.2.1 追加核对：
 - N14：4B 在多任务长流程上会漂移；建议用 ≥7B exec，并对基线多次取样。单次 4B 结果只作观测。
 - 旧版 `<workspace_root>/<session>/` 空目录不会自动清理；确认无内容后手动删。
 - WebUI Markdown/图标已在 Linux 真实浏览器验证；TUI Markdown 只做单测，仍需 PTY 真机确认。
-- Wine 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.4.C (contract 1.0)`；`doctor` 通过；三次 `bench --json` 均完整结束。热启动 P50 **77.177 / 73.772 / 76.558 ms**；冷启动 **358.702 / 350.566 / 350.047 ms**；RSS **18,560 / 18,688 / 18,688 KiB**；写入 P95 **4,740.9 / 4,625.7 / 4,726.0 µs**。8 项门禁通过 6 项：`cold_spawn_lt_250ms` 与 `rss_le_15mb` 因 Wine 进程开销判红；启动、写入与其余门禁通过；`diagnostics.platform:"windows"`、`boot_gate_status:"pass"`、`write_gate_status:"pass"`、`write_gate_raw:true`；`gates` 全为布尔，`reliability:"high"`（三次均 `mem=19%,cpu=0%`）。`serve` + `chat` 返回 `status=ok`。stub 只在测试目录，**未打进包**。Wine 仍只是冒烟，不是 Windows 结论。
+- Wine 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.4.D (contract 1.0)`；`doctor` 通过；三次 `bench --json` 均完整结束。热启动 P50 **107.391 / 117.917 / 113.940 ms**；冷启动 **457.726 / 480.243 / 453.344 ms**；RSS **9,472 / 9,600 / 9,600 KiB**；写入 P95 **4,703.0 / 4,737.2 / 4,780.7 µs**。8 项门禁通过 6 项：`boot_lt_100ms` 与 `cold_spawn_lt_250ms` 因 Wine 启动开销判红；RSS、写入与其余门禁通过。`diagnostics.platform:"windows"`、`boot_gate_status:"fail"`（`boot_gate_raw:false`）、`write_gate_status:"pass"`、`write_gate_raw:true`；`gates` 全为布尔，`reliability:"high"`（`mem=19%,cpu=2–4%`）。`serve` + `chat` 返回 `status=ok`。stub 只在测试目录，**未打进包**。Wine 仍只是冒烟，不是 Windows 结论。
 - 仍需复测：高 DPI/中文渲染、真实 Ollama 7B/4B 指标、代理环境、网络盘/同步盘、24h 浸泡。
 
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.4.C-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.4.D-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`。

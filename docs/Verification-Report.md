@@ -1,10 +1,26 @@
-# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.4.C)
+# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.4.D)
 
-> Date: 2026-11-29 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.4.C` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
+> Date: 2026-11-29 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.4.D` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
 >
 > Principle: **no number without a measurement**. Every number below comes from a real local run. Uncovered items are listed in §8; inference is never presented as measurement.
 
-## v1.2.1-rc.4.C summary (current candidate)
+## v1.2.1-rc.4.D summary (current candidate)
+
+The rc.4.C Windows quick check passed the three executable handoff checks; the fourth coverage item remains open: `version` and `serve ready` printed `1.2.1-rc.4.C`; N53 `boot_gate_status:"advisory"` was explained by `reliability:"medium"` with `boot_gate_raw:true` and `gates` 8/8; N51/N48/N50 regressed clean; N42 was 5/5; S4 reported 8/8, warm 72 ms and write P95 5,927 µs. The only new finding was N54: `tool.fs.read` returned the host absolute path for a missing file, which the model repeated.
+
+| Item | Treatment | Verification |
+|---|---|---|
+| N54 file-tool error paths | Fixed. `tool.fs.read` / `tool.fs.list` / `tool.fs.write` render `workspace/<project-relative path>` for missing, permission, list and write failures; path escape uses a fixed message and does not echo the canonical host target | Plugin JSON-RPC now answers `workspace/default/t5-missing.txt 不存在`; unit tests cover missing read, missing list, file-as-directory write and escape |
+| N53 gate status rules | Decision table completed: `fail` = gate false; `pass` = gate true + reliability high + raw true; `advisory` = gate true but not pass. `write_gate_status` now follows the same trust rule as boot; `gates`, limits and raw values are unchanged | Unit tests cover trusted raw-true pass, trusted edge advisory, untrusted raw-true advisory and untrusted beyond-margin fail; bilingual Windows guides updated |
+| rc.4.C report and data | Archived; report index now **19 reports** | Report and seven-row `data/windows-handoff-rc.4.C.csv` |
+
+Linux full suite: **224 items, 223 passed, 1 ignored** (`local_web_search_tool_via_kernel`, needs public network). Breakdown: 89 lib, 36 plugin ×2, 5 kernel, 6 TUI, 4 WebUI ×2, 2 golden, 43 integration (42 passed, 1 ignored). Release bench (3 runs): kernel **2,583,968 B (2.46 MiB)**; warm P50 **1.358 / 1.310 / 1.353 ms**, P90 **1.449 / 1.398 / 1.411 ms**; cold P50 **6.764 / 5.984 / 5.762 ms**; RSS **1,920 KiB** each; write P95 **12.445 / 11.895 / 10.335 µs**; assemble P95 **0.154 / 0.141 / 0.132 ms**; RPC P95 **0.067 / 0.076 / 0.068 ms**; all eight boolean gates true. The host reported `reliability:"low"` (`mem=17%,cpu=88%`), so `boot_gate_status` and `write_gate_status` were both `advisory` while their raw values were true — the N53 table in practice.
+
+Windows x64 cross-compiled **10 exes**; kernel exe **2,324,992 B (2.22 MiB)**; objdump imports are system DLLs only, with no libgcc/libwinpthread/libstdc++. Wine 6.0.3 with a temporary `bcryptprimitives` stub (not shipped): `version` prints `FeatherAgent 1.2.1-rc.4.D (contract 1.0)`; `doctor` passes; three bench runs complete. Warm P50 **107.391 / 117.917 / 113.940 ms**; cold **457.726 / 480.243 / 453.344 ms**; RSS **9,472 / 9,600 / 9,600 KiB**; write P95 **4,703.0 / 4,737.2 / 4,780.7 µs**; 6/8 gates, with `boot_lt_100ms` and `cold_spawn_lt_250ms` red under Wine; `boot_gate_status:"fail"` (`raw:false`), `write_gate_status:"pass"`, `write_gate_raw:true`, `reliability:"high"`. `serve` + `chat` returned `status=ok`. The stub is not shipped and Wine is not a Windows baseline. The Windows zip bytes and SHA-256 are in the release notes.
+
+Not verified: N54's new text and N53's status labels on Windows real hardware; TUI/WebUI feel, proxy, high-DPI, network-drive/24h, multiple real providers, macOS/arm64. Wine remains a startup/protocol smoke test, not a Windows conclusion.
+
+## v1.2.1-rc.4.C summary (historical, released)
 
 The rc.4.B Windows retest passed all five handoff checks and the added N42 recheck: S1 `tool.fs.list` returned `root:"workspace"`, `path:"."`, `count=2`; S2 produced exactly two `empty_tool_name` retries then failed; S3's 9B read before reporting the missing file (one follow-up, N52 observation); S4 returned `platform:"windows"` with 8/8 boolean gates; N42 was 5/5 clean; small-a scored 18.0/20 vs 10.0/20 bare in 120 s vs 346 s. The only new item is N53: `boot_gate_status:"advisory"` can coexist with `gates.boot_lt_100ms:true`, which needed a three-state definition.
 

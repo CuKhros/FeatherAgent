@@ -1,6 +1,21 @@
 # Changelog
 
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.C` is the current public release candidate and does not replace a stable release.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.D` is the current public release candidate and does not replace a stable release.
+
+## [1.2.1-rc.4.D] - 2026-11-29
+
+### Fixed
+- N54: `tool.fs.read` / `tool.fs.list` / `tool.fs.write` errors now render `workspace/<project-relative path>` and never include the host absolute path. Missing reads report `workspace/default/t5-missing.txt 不存在`; path escapes use a fixed message without the canonical host target.
+
+### Changed
+- N53: the Windows guides now give an explicit decision table: `fail` = gate false; `pass` = gate true + reliability high + raw true; `advisory` = gate true but not pass. `write_gate_status` follows the same trust rule as boot, so a medium/low host reports `advisory` even with `write_gate_raw:true`; `gates`, limits and raw values are unchanged.
+
+### Added
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.C.md` and `data/windows-handoff-rc.4.C.csv`; the report index is now 19 reports.
+
+### Documentation
+- rc.4.C quick check: version/serve ready, N53, N51/N48/N50, N42 5/5 and S4 8/8 passed; N54 was the only new finding.
+- Linux suite: 224 items, 223 passed, 1 ignored; release bench 8/8.
 
 ## [1.2.1-rc.4.C] - 2026-11-29
 

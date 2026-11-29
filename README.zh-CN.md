@@ -65,7 +65,7 @@
 | 平台 | 架构 | 构建方式 | 发布形态 | 当前状态 |
 |---|---|---|---|---|
 | Linux x64 | x86_64 | 原生 `cargo` / `scripts/build-linux.sh` | 三产物 tar.gz | **已实测**（自动化测试、TUI PTY、WebUI、mock/Ollama 联调） |
-| Windows x64 | x86_64 | mingw-w64 交叉编译 / `scripts/build-windows.sh` | 10 exe 单 zip（5 中文 + 5 英文 `-en`） | **已实测**（v1.1.9 真机；rc.4.2–rc.4.B 已复测；v1.2.1-rc.4.C 包待复测） |
+| Windows x64 | x86_64 | mingw-w64 交叉编译 / `scripts/build-windows.sh` | 10 exe 单 zip（5 中文 + 5 英文 `-en`） | **已实测**（v1.1.9 真机；rc.4.2–rc.4.C 已复测；v1.2.1-rc.4.D 包待复测） |
 | Linux arm64 | aarch64 | 未提供构建脚本 | 无 | 未支持、未实测 |
 | Windows arm64 | aarch64 | 未提供构建脚本 | 无 | 未支持、未实测 |
 | Windows x86 | i686 | 未提供构建脚本 | 无 | 未支持、未实测 |
@@ -113,7 +113,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 
 ## 快速开始（Windows x64 测试包）
 
-`FeatherAgent-1.2.1-rc.4.C-windows-x64.zip` 解压到有写权限的目录（不要放 `Program Files`），然后：
+`FeatherAgent-1.2.1-rc.4.D-windows-x64.zip` 解压到有写权限的目录（不要放 `Program Files`），然后：
 
 ```powershell
 .\featheragent.exe help                       # 中文命令表
@@ -128,19 +128,19 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 
 10 个 exe 只依赖 Windows 系统 DLL（无 VC++ 运行库 / 无 MinGW 运行时）。`serve` 启动会立即打印 banner；首次启动可能 1–2 分钟（杀毒软件扫描插件二进制），期间会打印 `[init]` 进度；`runtime\ipc\ready` 未出现时 `chat` 会提示“内核未就绪（启动中）”，不是通道故障。构建：`scripts/build-windows.sh`（mingw-w64 + `x86_64-pc-windows-gnu` + 静态 CRT）；打包：`scripts/package-windows.sh`。详见 [Windows 测试说明](docs/Windows测试说明.zh-CN.md)。
 
-## 平台门禁差异（v1.2.1-rc.4.C）
+## 平台门禁差异（v1.2.1-rc.4.D）
 
 | 门禁 | Linux | Windows | 说明 |
 |---|---|---|---|
 | 热启动（进程内）P50 | < 20 ms | **< 100 ms** | 同一安装根，预热 1 次丢弃 + 5 次样本 |
 | 冷启动 spawn→socket P50 | < 100 ms | **< 250 ms** | 真实 `serve` 子进程；Windows 含 DLL 加载与实时防护 |
-| 事件写入 P95 | < 100 µs | **< 10 ms 严格；10–20 ms advisory** | NTFS `FlushFileBuffers` + 实时防护导致一个数量级差异；边缘抖动标 advisory，超过 20 ms 仍 fail |
+| 事件写入 P95 | < 100 µs | **< 10 ms 严格；10–20 ms advisory** | NTFS `FlushFileBuffers` + 实时防护导致一个数量级差异；边缘抖动标 advisory，超过 20 ms 仍 fail；medium/low 主机即使原始值在严格阈值内也标 advisory |
 | 内核体积 | ≤ 8 MB | ≤ 8 MB | 共用 |
 | 空闲 RSS | ≤ 15 MB | ≤ 15 MB | 共用 |
 | 上下文组装 P95 | < 30 ms | < 30 ms | 共用 |
 | RPC P95 | < 1 ms | < 1 ms | 共用 |
 
-`bench --json` 返回四个顶层对象：`metrics`、`gates`、`diagnostics`、`advisory_gates`。**`gates` 只放布尔判定项**（`binary_le_8mb`、`rss_le_15mb`、`assemble_p95_lt_30ms`、`rpc_p95_lt_1ms`、`metrics_consistent`、`boot_lt_*`、`cold_spawn_lt_*`、`write_p95_lt_*`），按“数 False”统计是安全的。`diagnostics` 放 `platform`、`boot_gate_raw/status/trusted`、`write_gate_raw/status`、`reliability`、`boot_mode`、`boot_limit_ms`、`cold_spawn_mode`、`cold_spawn_limit_ms`、`write_limit_us`；读写入状态必须从 `diagnostics` 读，不能从 `gates` 读。`metrics.env` 带 `mem_load_pct`、`cpu_load_pct`、`cpu_load_source`，内存或 CPU 超过 85% 时附 `note`；`reliability` 取内存/CPU 更差者（≥70% medium、≥85% low）。不会把 Windows 固定标红。 `boot_gate_status` / `write_gate_status` 是三态建议标签：`pass` 表示可信且原始读数在阈值内，`fail` 表示可信但原始读数超出余量，`advisory` 表示原始读数不可信（启动门禁）或处于 Windows 写入边缘余量，不作硬失败。`*_gate_raw` 始终保留原始结果；`advisory` 不是失败，`gates` 为 true 也不自动等于 `pass`。
+`bench --json` 返回四个顶层对象：`metrics`、`gates`、`diagnostics`、`advisory_gates`。**`gates` 只放布尔判定项**（`binary_le_8mb`、`rss_le_15mb`、`assemble_p95_lt_30ms`、`rpc_p95_lt_1ms`、`metrics_consistent`、`boot_lt_*`、`cold_spawn_lt_*`、`write_p95_lt_*`），按“数 False”统计是安全的。`diagnostics` 放 `platform`、`boot_gate_raw/status/trusted`、`write_gate_raw/status`、`reliability`、`boot_mode`、`boot_limit_ms`、`cold_spawn_mode`、`cold_spawn_limit_ms`、`write_limit_us`；读写入状态必须从 `diagnostics` 读，不能从 `gates` 读。`metrics.env` 带 `mem_load_pct`、`cpu_load_pct`、`cpu_load_source`，内存或 CPU 超过 85% 时附 `note`；`reliability` 取内存/CPU 更差者（≥70% medium、≥85% low）。不会把 Windows 固定标红。 `boot_gate_status` / `write_gate_status` 使用同一三态规则：`fail` = 门禁 false；`pass` = 门禁 true + `reliability` high + 原始 true；`advisory` = 门禁 true 但不是 pass（medium/low 主机，或 Windows 写入边缘余量）。`*_gate_raw` 始终保留原始结果；`advisory` 不是失败，`gates` 为 true 也不自动等于 `pass`。
 
 ## 参与与许可
 
@@ -157,6 +157,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 - **[总体设计 v1.1](docs/FeatherAgent架构设计文档-v1.1.zh-CN.md)** —— 全文（含 v1.0 → v1.1 修订说明、勘误 R1、技术清单、路线图与风险对策）
 - **[验证报告](docs/验证报告.zh-CN.md)** —— 测试矩阵、实测门禁数字、已修缺陷、未测项与偏差
 - **[前端契约 · Wire Format](docs/前端契约-WireFormat.zh-CN.md)** —— 4 字节小端长度 + MsgPack/JSON、端点发现、握手顺序、错误码
+- **[v1.2.1-rc.4.D 变更说明](docs/v1.2.1-rc.4.D-变更说明.zh-CN.md)** —— 文件工具报错改用 `workspace/<相对路径>`、不再泄露宿主机路径（N54）；N53 三态判定写成决策表；rc.4.C 快速核验报告与七行交接 CSV 已归档（[English](docs/v1.2.1-rc.4.D-Changes.md)）
 - **[v1.2.1-rc.4.C 变更说明](docs/v1.2.1-rc.4.C-变更说明.zh-CN.md)** —— 明确 `pass` / `advisory` / `fail` 三态门禁语义；rc.4.B 真机 S1–S4 全过、N42 5/5、small-a 回归正常，报告与交接 CSV 已归档（[English](docs/v1.2.1-rc.4.C-Changes.md)）
 - **[v1.2.1-rc.4.B 变更说明](docs/v1.2.1-rc.4.B-变更说明.zh-CN.md)** —— `tool.fs.list` 在根相对 `path` 之外新增显式 `root:"workspace"`；rc.4.A 真机确认 N47/N48/N50；N52 仅观察；归档 rc.4.A 报告与交接 CSV（[English](docs/v1.2.1-rc.4.B-Changes.md)）
 - **[v1.2.1-rc.4.A 变更说明](docs/v1.2.1-rc.4.A-变更说明.zh-CN.md)** —— `tool.fs.list` 补齐为真实只读工具、空名调用纠正与熔断、不做模型能力探测、文件题先读提示，以及 rc.4.9 工具横评报告/CSV 归档（[English](docs/v1.2.1-rc.4.A-Changes.md)）
@@ -168,7 +169,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 - **[v1.2.1-rc.4.5 变更说明](docs/v1.2.1-rc.4.5-变更说明.zh-CN.md)** —— 写文件任务跳过硬判据并全交 judge、Windows 写入门禁 advisory、L17 粗体编号识别，以及 rc.4.4 报告与 5 份试卷归档（[English](docs/v1.2.1-rc.4.5-Changes.md)）
 - **[v1.2.1-rc.4.4 变更说明](docs/v1.2.1-rc.4.4-变更说明.zh-CN.md)** —— bench 停止/join 有界、临时目录清理、写文件判据交 judge、XML 开标签恢复、对比轴覆盖与 TUI 到顶滚动夹紧（[English](docs/v1.2.1-rc.4.4-Changes.md)）
 - **[v1.2.1-rc.4.3 变更说明](docs/v1.2.1-rc.4.3-变更说明.zh-CN.md)** —— 冷启动单次 IPC 探测、代码与文件输出区分、对比轴覆盖、写文件 review 证据，以及精选模型报告归档（[English](docs/v1.2.1-rc.4.3-Changes.md)）
-- **[模型测试报告归档](docs/model-test-reports/README.zh-CN.md)** —— 18 份含可复核本地模型数据的 Windows 真机报告，附结构化 CSV 与 8 份可复用试卷（[English](docs/model-test-reports/README.md)）
+- **[模型测试报告归档](docs/model-test-reports/README.zh-CN.md)** —— 19 份含可复核本地模型数据的 Windows 真机报告，附结构化 CSV 与 8 份可复用试卷（[English](docs/model-test-reports/README.md)）
 - **[v1.2.1-rc.4.2 变更说明](docs/v1.2.1-rc.4.2-变更说明.zh-CN.md)** —— XML 风格工具调用恢复、Windows bench RPC 连接重试、`advisory_gates` 拆分、简洁与覆盖的提示词区分（[English](docs/v1.2.1-rc.4.2-Changes.md)）
 - **[v1.2.1-rc.4.1 变更说明](docs/v1.2.1-rc.4.1-变更说明.zh-CN.md)** —— 路径/文件型 `must_include` 豁免、纯文本工具调用兜底与别名归一化、`data/web-artifacts` 可审计副本、`rubric-final` 留档；并注明 4B 长流程边界（[English](docs/v1.2.1-rc.4.1-Changes.md)）
 - **[v1.2.1-rc.4 变更说明](docs/v1.2.1-rc.4-变更说明.zh-CN.md)** —— `must_include` 匹配模式、主观判据/禁词校验、bench 唯一临时目录与结构化错误、reliability 感知启动门禁、重复工具调用抑制、搜索落盘、WebUI/TUI 文件附件（[English](docs/v1.2.1-rc.4-Changes.md)）
@@ -196,7 +197,9 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 
 ## 状态
 
-`v1.2.1-rc.4.C` 是针对 N53 的文档与版本发布。`diagnostics.boot_gate_status` / `write_gate_status` 现已明确为三态建议标签，不是第四个门禁：`pass` 表示可信且原始读数在阈值内，`fail` 表示可信但原始读数超出余量，`advisory` 表示原始读数不可信（启动门禁）或处于 Windows 写入边缘余量，不作硬失败。`*_gate_raw` 保留原始结果；`advisory` 不是失败，`gates` 为 true 也不自动等于 `pass`。rc.4.B 真机复测 N51/N48/N50、S4 8/8、N42 5/5 全过；small-a 18.0/20 对 10.0/20，120s 对 346s。Linux 全量 223 项：222 通过、1 ignored。
+`v1.2.1-rc.4.D` 修 rc.4.C 真机快速核验暴露的 N54。文件类工具的失败信息不再拼接宿主机绝对路径：`tool.fs.read` 缺失文件报 `workspace/default/t5-missing.txt 不存在`，`tool.fs.list` 报 `workspace/<路径> 不存在`，路径越界报 `路径越界：不允许访问项目工作区外的路径` 且不回显 canonical 目标。N53 同时从文字说明升级为决策表：`fail` = 门禁 false；`pass` = 门禁 true + reliability high + 原始 true；`advisory` = 门禁 true 但不是 pass。`write_gate_status` 与启动门禁使用同一可信规则：medium/low 主机即使 `write_gate_raw:true` 也标 `advisory`；`gates`、阈值与原始读数不变。rc.4.C 报告已通过版本号、N53、N51/N48/N50、N42 5/5 与 S4 8/8，唯一新增即 N54。Linux 全量 224 项、223 通过、1 ignored。
+
+`v1.2.1-rc.4.C` 是引入三态 `boot_gate_status` / `write_gate_status` 标签的文档与版本发布。完整决策表在 rc.4.D 定稿；rc.4.C 中 medium/low 主机在写入原始值达标时仍可能显示 `write_gate_status:"pass"`。`*_gate_raw` 保留原始结果；`advisory` 不是失败，`gates` 为 true 也不自动等于 `pass`。rc.4.B 真机复测 N51/N48/N50、S4 8/8、N42 5/5 全过；small-a 18.0/20 对 10.0/20，120s 对 346s。Linux 全量 223 项：222 通过、1 ignored。
 
 `v1.2.1-rc.4.B` 处理 rc.4.A 真机复测暴露的 N51。`tool.fs.list` 在既有根相对 `path` 之外新增 `root:"workspace"`（`.` 是根，`sub` 是子目录），模型可据此拼出 `workspace/sub`，同时不暴露宿主机安装路径。该字段是结果增量，路径解析不变。同一轮真机复测确认 N47/N48/N50 已生效；N52 的重复反问仅观察。Linux 全量 223 项：222 通过、1 ignored；既有列目录测试新增 root 断言。
 
@@ -232,4 +235,4 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 
 Linux 自动化共 **217 项测试：216 通过、1 个默认 ignored**（87 lib、34 plugin ×2、5 kernel、6 TUI、4 WebUI ×2、2 golden、41 integration）；英文 worker/WebUI 别名复用同一测试模块，因此 plugin 与 WebUI 用例各执行两次。ignored 的需公网用例需公网环境。`fmt` 与 `clippy -D warnings` 通过。Release bench：内核 **2,581,680 B（2.46 MiB）**；热启动 P50 **1.383 / 1.366 / 1.384 ms**；冷启动 P50 **6.497 / 6.355 / 7.418 ms**；RSS **1,792 / 1,920 / 1,920 KiB**；写入 P95 **14.654 / 11.109 / 12.620 µs**；8 项布尔门禁全绿，`diagnostics.platform:"linux"`、`write_gate_status:"pass"`、`write_gate_raw:true`；`reliability` 三次均为 high（每次 `mem=17%,cpu=13%`），故 `boot_gate_trusted=true`、`boot_gate_status:"pass"`，热启动原始值远低于 20 ms。设置页已在 rc.3 两端实测：TUI 用 PTY，WebUI 走 WebSocket。
 
-Windows x64 已完成 v1.1.3～v1.1.9 九轮真机演进，并经过 rc.4.1～rc.4.B 复测。rc.4.6 复测确认 N32–N35、暴露 N36–N39；rc.4.7 复测确认 N37 的实际收益（放行 `tool.shell` 后 FA 21.5/25、41.6/56，耗时 126s/446s）与 N38 的恢复，但因残留 turn 连续 `interrupted` 未能测到 N36，并暴露 N40（公式写法评分）、N41（部分分过粗）、N42（强杀后残留 turn）。rc.4.8 候选版扩展公式判据、把 ML10 拆成四步、用 run id 隔离旧回合；其真机复测 5/5 干净，同时暴露 N43–N45。rc.4.9 候选版把空 evidence 作为无效票重试、保留畸形 XML 尾之前的正文，并补充数学推导验证规则。rc.4.A 候选版注册 `tool.fs.list`、拦截空名调用并加入文件题先读提示；其 Windows 真机复测 S1–S3 全过，暴露 N51（`.` 路径歧义），rc.4.B 用显式 `root:"workspace"` 修复；其 Windows 真机复测随后五项全过，并补测 N42 5/5、small-a 回归正常，只暴露 N53 门禁三态表述，rc.4.C 已补文档。Windows 包含 10 个 exe（5 中文 + 5 英文 `-en`），来自交叉编译；自动化测试只在 Linux 跑。Wine 6.0.3 冒烟通过 `version`、`doctor`、三次 `bench --json`、`serve` + `chat`，以及一次 N42 强杀/重连；冷启动/RSS/写入门禁受 Wine 开销影响，不作 Windows 基线。真实的 Windows 命名管道强杀时序仍需用户真机复测。
+Windows x64 已完成 v1.1.3～v1.1.9 九轮真机演进，并经过 rc.4.1～rc.4.C 复测。rc.4.6 复测确认 N32–N35、暴露 N36–N39；rc.4.7 复测确认 N37 的实际收益（放行 `tool.shell` 后 FA 21.5/25、41.6/56，耗时 126s/446s）与 N38 的恢复，但因残留 turn 连续 `interrupted` 未能测到 N36，并暴露 N40（公式写法评分）、N41（部分分过粗）、N42（强杀后残留 turn）。rc.4.8 候选版扩展公式判据、把 ML10 拆成四步、用 run id 隔离旧回合；其真机复测 5/5 干净，同时暴露 N43–N45。rc.4.9 候选版把空 evidence 作为无效票重试、保留畸形 XML 尾之前的正文，并补充数学推导验证规则。rc.4.A 候选版注册 `tool.fs.list`、拦截空名调用并加入文件题先读提示；其 Windows 真机复测 S1–S3 全过，暴露 N51（`.` 路径歧义），rc.4.B 用显式 `root:"workspace"` 修复；其 Windows 真机复测随后五项全过，并补测 N42 5/5、small-a 回归正常，只暴露 N53 门禁三态表述，rc.4.C 已补文档。rc.4.C 快速核验又确认版本号、N53、N51/N48/N50 与 N42 5/5，并暴露 N54（缺失文件报错仍带宿主机绝对路径），rc.4.D 已修。Windows 包含 10 个 exe（5 中文 + 5 英文 `-en`），来自交叉编译；自动化测试只在 Linux 跑。Wine 6.0.3 冒烟通过 `version`、`doctor`、三次 `bench --json`、`serve` + `chat`，以及一次 N42 强杀/重连；冷启动/RSS/写入门禁受 Wine 开销影响，不作 Windows 基线。真实的 Windows 命名管道强杀时序仍需用户真机复测。

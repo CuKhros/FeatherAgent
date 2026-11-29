@@ -44,8 +44,9 @@ Reports that only contain build/UI defect checklists are intentionally excluded.
 | [v1.2.1-rc.4.9](reports/Windows真机复测报告-v1.2.1-rc.4.9.md) | Tool mini-paper across eight models (6 tasks / 18 points): `qwen3.5:4b` 17/18 (91 s) first, coder and vl 15/18, 9B 14/18, `qwen2.5:7b` 7/18, R1 series and `qwen3:4b` 0/18; 0/8 used `tool.fs.list`; N43 2/2 with no degradation and N44 2/2 kept the body | First multi-model tool-capability comparison; exposes directory-tool discoverability and the missing empty-name circuit breaker |
 | [v1.2.1-rc.4.A](reports/Windows真机复测报告-v1.2.1-rc.4.A.md) | Handoff S1–S3 all pass: N47 one `tool.fs.list` call (count=2), N48 two `empty_tool_name` retries then failed, N50 9B reads before answering; S4 small-c 9.5 vs 12.0, 276 s vs 60 s; exposes N51 path wording | Confirms N47/N48/N50 on Windows real hardware; N52 is observation only |
 | [v1.2.1-rc.4.B](reports/Windows真机复测报告-v1.2.1-rc.4.B.md) | Checklist 5/5: N51 `root="workspace"`, path="."; N48 two retries then failed; 9B read before reporting missing; bench `platform="windows"` 8/8; N42 5/5; small-a 18.0/20 vs 10.0/20, 120 s vs 346 s; only N53 gate-status wording remains | Confirms rc.4.B has no functional regression; N52 dropped to one follow-up as model variance |
+| [v1.2.1-rc.4.C](reports/Windows真机复测报告-v1.2.1-rc.4.C.md) | Executable checks 3/3 passed: version and serve ready both 1.2.1-rc.4.C; N53 `advisory` explained by `reliability=medium` and not counted as a failure; N51/N48/N50/N42 quick regression passed (N42 5/5); S4 8/8 gates, warm 72 ms, write P95 5,927 µs; N54 exposed: missing-file errors still contain the host absolute path | Confirms rc.4.C had no behavioral regression and isolates N54 as a path-contract inconsistency with N51 |
 
-Eighteen reports are preserved in their original Chinese wording. Local Windows usernames were replaced before publication. Commands, ports, model names, and event traces are unchanged.
+Nineteen reports are preserved in their original Chinese wording. Local Windows usernames were replaced before publication. Commands, ports, model names, and event traces are unchanged.
 
 ## Exam papers
 
@@ -66,6 +67,7 @@ Eighteen reports are preserved in their original Chinese wording. Local Windows 
 | [`data/review-and-xml-rc.4.9-targeted.csv`](data/review-and-xml-rc.4.9-targeted.csv) | Targeted rc.4.9 rows for N43 empty evidence and N44 malformed XML tail |
 | [`data/windows-handoff-rc.4.A.csv`](data/windows-handoff-rc.4.A.csv) | Four rc.4.A Windows-handoff rows (S1–S4), including the empty-name breaker and the small-c regression |
 | [`data/windows-handoff-rc.4.B.csv`](data/windows-handoff-rc.4.B.csv) | Six rc.4.B Windows-handoff rows: S1–S5, bench and the N42 kill cycle |
+| [`data/windows-handoff-rc.4.C.csv`](data/windows-handoff-rc.4.C.csv) | Seven rc.4.C quick-check rows: version, S1–S4, N53, N42 and the N54 absolute-path observation |
 
 ## Caveats
 

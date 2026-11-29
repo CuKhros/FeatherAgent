@@ -704,10 +704,12 @@ fn write_gate_result(
     let raw = write_p95 < write_limit;
     let margin = windows && write_p95 < write_limit * 2.0;
     let effective = raw || margin || (!boot_trusted && write_p95 < write_limit * 4.0);
-    if raw {
+    if raw && boot_trusted {
         ("pass", true, true)
     } else if effective {
-        ("advisory", false, true)
+        // N53：状态是可信度标签，不是门禁。门禁仍为 true，但没有可信读数
+        // （主机 reliability 非 high）或处在 Windows 写入边缘余量时只标 advisory。
+        ("advisory", raw, true)
     } else {
         ("fail", false, false)
     }
@@ -1479,10 +1481,19 @@ mod tests {
             write_gate_result(true, true, 25_000.0, 10_000.0),
             ("fail", false, false)
         );
+        // N53：门禁读数可信度不足时，即使原始值低于阈值也只标 advisory，不冒充 pass。
+        assert_eq!(
+            write_gate_result(true, false, 5_000.0, 10_000.0),
+            ("advisory", true, true)
+        );
         // 低可信度主机在 4 倍阈值内仍只标 advisory。
         assert_eq!(
             write_gate_result(true, false, 35_000.0, 10_000.0),
             ("advisory", false, true)
+        );
+        assert_eq!(
+            write_gate_result(true, false, 45_000.0, 10_000.0),
+            ("fail", false, false)
         );
     }
 

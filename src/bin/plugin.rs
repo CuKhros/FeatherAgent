@@ -1348,7 +1348,7 @@ fn tools(method: &str, params: &Value) -> Result<Value, String> {
         .and_then(|x| x.as_str())
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::temp_dir().join("featheragent-ws"));
-    std::fs::create_dir_all(&workspace).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&workspace).map_err(|e| format!("workspace 创建工作区失败：{e}"))?;
     match method {
         "tool.ping" => Ok(json!({"pong": true})),
         "tool.fs.read" => {
@@ -1357,26 +1357,28 @@ fn tools(method: &str, params: &Value) -> Result<Value, String> {
                 .and_then(|x| x.as_str())
                 .ok_or("缺少 path")?;
             let (base, rel) = tool_base(&workspace, path);
+            let label = tool_path_label(&rel);
             let p = safe_path(&base, &rel)?;
-            let meta = std::fs::metadata(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            let meta = std::fs::metadata(&p).map_err(|e| fs_error(&label, "读取", &e))?;
             if meta.len() > 4 * 1024 * 1024 {
-                return Err("文件超过 4 MB".into());
+                return Err(format!("{label} 超过 4 MB"));
             }
-            let content = std::fs::read_to_string(&p).map_err(|e| e.to_string())?;
+            let content = std::fs::read_to_string(&p).map_err(|e| fs_error(&label, "读取", &e))?;
             Ok(json!({"content": content, "bytes": meta.len(),
                 "path": p.strip_prefix(&base).unwrap_or(&p).display().to_string()}))
         }
         "tool.fs.list" => {
             let path = args.get("path").and_then(|x| x.as_str()).unwrap_or(".");
             let (base, rel) = tool_base(&workspace, path);
+            let label = tool_path_label(&rel);
             let p = safe_path(&base, &rel)?;
-            let meta = std::fs::metadata(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            let meta = std::fs::metadata(&p).map_err(|e| fs_error(&label, "读取", &e))?;
             if !meta.is_dir() {
-                return Err(format!("不是目录: {}", p.display()));
+                return Err(format!("{label} 不是目录"));
             }
             let mut entries = Vec::new();
-            for entry in std::fs::read_dir(&p).map_err(|e| e.to_string())? {
-                let entry = entry.map_err(|e| e.to_string())?;
+            for entry in std::fs::read_dir(&p).map_err(|e| fs_error(&label, "读取", &e))? {
+                let entry = entry.map_err(|e| format!("{label} 读取失败：{e}"))?;
                 let name = entry.file_name().to_string_lossy().into_owned();
                 let meta = entry.metadata().ok();
                 let kind = match meta.as_ref() {
@@ -1421,11 +1423,12 @@ fn tools(method: &str, params: &Value) -> Result<Value, String> {
                 .and_then(|x| x.as_str())
                 .ok_or("缺少 content")?;
             let (base, rel) = tool_base(&workspace, path);
+            let label = tool_path_label(&rel);
             let p = safe_path(&base, &rel)?;
             if let Some(dir) = p.parent() {
-                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+                std::fs::create_dir_all(dir).map_err(|e| format!("{label} 创建目录失败：{e}"))?;
             }
-            std::fs::write(&p, content).map_err(|e| e.to_string())?;
+            std::fs::write(&p, content).map_err(|e| fs_error(&label, "写入", &e))?;
             Ok(
                 json!({"bytes": content.len(), "path": p.strip_prefix(&base).unwrap_or(&p).display().to_string()}),
             )
@@ -1513,6 +1516,30 @@ fn tools(method: &str, params: &Value) -> Result<Value, String> {
     }
 }
 
+/// 文件工具对外只暴露 `workspace/<相对路径>`，绝不回传宿主机安装路径。
+fn tool_path_label(rel: &str) -> String {
+    let mut normalized = rel.replace('\\', "/");
+    while let Some(rest) = normalized.strip_prefix("./") {
+        normalized = rest.to_string();
+    }
+    let trimmed = normalized.trim_matches('/');
+    if trimmed.is_empty() || trimmed == "." {
+        "workspace".to_string()
+    } else if trimmed == "workspace" || trimmed.starts_with("workspace/") {
+        trimmed.to_string()
+    } else {
+        format!("workspace/{trimmed}")
+    }
+}
+
+fn fs_error(label: &str, verb: &str, e: &std::io::Error) -> String {
+    match e.kind() {
+        std::io::ErrorKind::NotFound => format!("{label} 不存在"),
+        std::io::ErrorKind::PermissionDenied => format!("{label} 无权限访问"),
+        _ => format!("{label} {verb}失败：{e}"),
+    }
+}
+
 /// 路径守卫：只允许当前项目工作区内的文件（越界直接拒绝）。
 /// `workspace` 参数现在就是项目根（不是 `<workspace_root>/<session>`）。
 /// `workspace/xxx` 与普通 `xxx` 都解析到同一项目根，避免模型把容器根写进路径。
@@ -1546,15 +1573,15 @@ fn tool_base(workspace: &Path, user: &str) -> (PathBuf, String) {
 }
 
 fn safe_path(workspace: &Path, user: &str) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(workspace).map_err(|e| e.to_string())?;
-    let base = std::fs::canonicalize(workspace).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(workspace).map_err(|e| format!("workspace 创建工作区失败：{e}"))?;
+    let base = std::fs::canonicalize(workspace).map_err(|e| format!("workspace 不可用：{e}"))?;
     let raw = if Path::new(user).is_absolute() {
         PathBuf::from(user)
     } else {
         base.join(user)
     };
     let candidate = if raw.exists() {
-        std::fs::canonicalize(&raw).map_err(|e| e.to_string())?
+        std::fs::canonicalize(&raw).map_err(|e| format!("路径不可用：{e}"))?
     } else {
         let parent = raw.parent().unwrap_or(&base);
         let name = raw.file_name().ok_or("非法文件名")?.to_owned();
@@ -1562,7 +1589,7 @@ fn safe_path(workspace: &Path, user: &str) -> Result<PathBuf, String> {
         p.join(name)
     };
     if !candidate.starts_with(&base) {
-        return Err(format!("路径越界：{}", candidate.display()));
+        return Err("路径越界：不允许访问项目工作区外的路径".into());
     }
     Ok(candidate)
 }
@@ -1641,12 +1668,48 @@ mod tests {
     }
 
     #[test]
+    fn fs_errors_use_root_relative_paths() {
+        let root = temp_root("relative-errors");
+        let ws = root.join("workspace");
+        std::fs::create_dir_all(&ws).unwrap();
+        let ws_text = ws.display().to_string();
+
+        let read = tools(
+            "tool.fs.read",
+            &json!({"workspace": ws_text, "arguments": {"path": "workspace/default/t5-missing.txt"}}),
+        )
+        .unwrap_err();
+        assert!(read.contains("workspace/default/t5-missing.txt"), "{read}");
+        assert!(!read.contains(&ws.display().to_string()), "{read}");
+
+        let list = tools(
+            "tool.fs.list",
+            &json!({"workspace": ws_text, "arguments": {"path": "missing-dir"}}),
+        )
+        .unwrap_err();
+        assert!(list.contains("workspace/missing-dir"), "{list}");
+        assert!(!list.contains(&ws.display().to_string()), "{list}");
+
+        std::fs::write(ws.join("blocker"), "not a dir").unwrap();
+        let write = tools(
+            "tool.fs.write",
+            &json!({"workspace": ws_text, "arguments": {"path": "blocker/child.txt", "content": "x"}}),
+        )
+        .unwrap_err();
+        assert!(write.contains("workspace/blocker/child.txt"), "{write}");
+        assert!(!write.contains(&ws.display().to_string()), "{write}");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn safe_path_rejects_parent_escape() {
         let root = temp_root("escape");
         let ws = root.join("workspace").join("proj");
         std::fs::create_dir_all(&ws).unwrap();
         assert!(safe_path(&ws, "ok.txt").is_ok());
-        assert!(safe_path(&ws, "../outside.txt").is_err());
+        let err = safe_path(&ws, "../outside.txt").unwrap_err();
+        assert!(err.contains("路径越界"), "{err}");
+        assert!(!err.contains(&ws.display().to_string()), "{err}");
         let _ = std::fs::remove_dir_all(root);
     }
 
