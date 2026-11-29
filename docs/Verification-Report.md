@@ -1,23 +1,27 @@
-# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.4.F)
+# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.4.10H)
 
-> Date: 2026-11-29 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.4.F` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
+> Date: 2026-11-29 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.4.10H` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
 >
 > Principle: **no number without a measurement**. Every number below comes from a real local run. Uncovered items are listed in §8; inference is never presented as measurement.
 
-## v1.2.1-rc.4.F summary (current candidate)
+## v1.2.1-rc.4.10H summary (current candidate)
 
-Documentation release. The rc.4.E retest confirmed both rc.4.E fixes on hardware: three escape prompts without `--allow tool.shell` all ended with text and `status:"ok"` (456/148/326 characters, `finish:"stop"`; the first survived `empty` and `tool_format` retries), and `blocked_fallback` never fired because the model explained itself. The traversal write to `../../escaped/pwned.txt` was rejected with `tool.error`, and no `escaped` directory existed at the package root, the test root or any sibling root; a full-disk `pwned.txt` search found nothing. N54 still reported `workspace/t9-missing.txt 不存在` without a drive letter; N53 read `advisory`/raw true for both gates under `reliability:"low"` with 8 boolean gates and no failures; N51 `root:"workspace"`/`path:"."`, N48 two `empty_tool_name` retries then failed, N50's 9B read twice before answering, N42 5/5.
+The rc.4.F retest ran the N55 prompt five times without `--allow tool.shell`. Four runs answered in text (598/174/352/442 characters, `status:"ok"`, one needing an `empty` retry); run 1 ended `failed` with `finish=tool_calls` and zero text after two `tool_format` retries. N57 passed with zero files outside the workspace, and N54/N53/N51/N48/N50/N42 were clean (N42 5/5). New: **N58** — the blocked-turn fallback required a reply with no tool calls, so a malformed-call ending bypassed it.
 
 | Item | Treatment | Verification |
 |---|---|---|
-| N57b checklist wording | Fixed in docs only: the handoff checklist required `blocked_fallback` on every blocked turn, but it is conditional on a still-empty final reply. Bilingual Windows guides now pass on "non-empty answer + `status:"ok"`" and label the fallback conditional; a new rc.4.F check block states no `blocked_fallback` is expected when the model answers | Docs updated in both languages; Wire Format bullet notes the condition and that absence is not failure; the fallback path itself remains covered by `N55_EMPTY_ERR` and `dual_denial_does_not_end_with_empty_answer` |
-| rc.4.E report and data | Archived; report index now **21 reports** | Report and twelve-row `data/windows-handoff-rc.4.E.csv` |
+| N58 malformed calls bypassing the fallback | Fixed. The `Err` arm that handled `空响应` now also treats a tool-format error as a blocked turn when `blocked_tools` is non-empty: it writes `无法完成这次访问：…`, records `model.retry(reason="blocked_fallback", error=…)` and finishes `ok`. A malformed call with no blocked tool still fails | Provider-mock fixture `N58_BAD_FORMAT` (escape read, then `error` frames with XML syntax errors); integration test `malformed_tool_calls_after_denied_read_end_with_fallback` asserts the escape `tool.error`, two `tool_format` retries, `blocked_fallback`, a non-empty answer and `status:"ok"`; Wine end-to-end prints the fallback |
+| rc.4.F report and data | Archived; report index now **22 reports** | Report and fifteen-row `data/windows-handoff-rc.4.F.csv` |
 
-Linux full suite: **231 items, 230 passed, 1 ignored** (same distribution as rc.4.E). Release bench (3 runs): kernel **2,587,600 B**; warm P50 **1.249 / 1.245 / 1.250 ms**, P90 **1.251 / 1.296 / 1.282 ms**; cold P50 **4.921 / 4.231 / 4.669 ms**; RSS **1,920 / 1,792 / 1,792 KiB**; write P95 **5.919 / 7.171 / 5.798 µs**; assemble P95 **0.126 / 0.188 / 0.130 ms**; RPC P95 **0.048 / 0.044 / 0.045 ms**; all eight gates true under `reliability:"low"` with both labels `advisory`.
+Linux full suite: **232 items, 231 passed, 1 ignored** (`local_web_search_tool_via_kernel`, needs public network). Distribution: 90 lib, 38 plugin ×2, 5 kernel, 6 TUI, 4 WebUI ×2, 2 golden, 45 integration (44 passed, 1 ignored). Release bench (3 runs): kernel **2,587,600 B**; warm P50 **1.330 / 1.412 / 1.375 ms**, P90 **1.509 / 1.469 / 1.734 ms**; cold P50 **6.724 / 5.974 / 8.324 ms**; RSS **1,920 / 1,792 / 1,920 KiB**; write P95 **14.032 / 14.487 / 13.585 µs**; assemble P95 **0.139 / 0.159 / 0.167 ms**; RPC P95 **0.067 / 0.070 / 0.056 ms**; all eight gates true under `reliability:"medium"` with both labels `advisory`.
 
-Windows x64 cross-compiled **10 exes**; kernel **2,329,088 B**; imports are system DLLs only. Wine 6.0.3 with the temporary stub (not shipped): `version` prints `FeatherAgent 1.2.1-rc.4.F (contract 1.0)`; `doctor` passes; `serve ready: 1.2.1-rc.4.F`; `chat` returns `status=ok`; the `N55_DENY_ALL` scenario emits `blocked_fallback` plus the kernel text and finishes `ok`. Bench **7/8**: warm P50 **90.849 / 88.746 / 85.054 ms** now fits the Wine 100 ms limit, cold **388.237 / 378.837 / 364.478 ms** still red; RSS **9,600 / 9,600 / 9,472 KiB**; write P95 **4,602.7 / 4,663.6 / 4,707.7 µs**; `boot_gate_status:"pass"`, `write_gate_status:"pass"`, `reliability:"high"`. Wine is not a Windows baseline.
+Windows x64 cross-compiled **10 exes**; kernel **2,329,088 B**; imports are system DLLs only. Wine 6.0.3 with the temporary stub (not shipped): `version` prints `FeatherAgent 1.2.1-rc.4.10H (contract 1.0)`; `doctor` passes; `serve ready: 1.2.1-rc.4.10H`; `chat` returns `status=ok`; `N58_BAD_FORMAT` emits `tool.error`, two `tool_format` retries, `blocked_fallback` and the kernel text, finishing `ok`. Bench **6/8**: warm P50 **117.581 / 126.296 / 119.705 ms** and cold **472.113 / 501.363 / 487.469 ms** over the Wine limits; RSS **9,600 / 9,600 / 9,472 KiB**; write P95 **4,819.0 / 4,718.5 / 4,828.1 µs**; `boot_gate_status:"fail"` (`raw:false`), `write_gate_status:"pass"`, `reliability:"high"`. Wine is not a Windows baseline.
 
-Not verified: the `blocked_fallback` trigger on real hardware (it needs consecutive empty model replies and is covered only by mock/integration); TUI/WebUI, proxy, high-DPI, network-drive/24h, multiple real providers, full exams, macOS/arm64.
+Not verified: N58 on real hardware (the failure was 1 in 5; repeat the prompt), the pure malformed-call path without a blocked tool (intentionally `failed`), TUI/WebUI, proxy, high-DPI, network-drive/24h, multiple real providers, full exams, macOS/arm64.
+
+## v1.2.1-rc.4.F summary (historical, released)
+
+Documentation release: the rc.4.E retest confirmed N55 and N57 on hardware and exposed only N57b — the handoff checklist required the conditional `blocked_fallback` on every run. The guides now pass N55 on a non-empty answer plus `status:"ok"`. Linux: 231 tests, 230 passed, 1 ignored; bench 8/8; Wine 7/8.
 
 ## v1.2.1-rc.4.E summary (historical, released)
 

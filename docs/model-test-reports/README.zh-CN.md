@@ -47,8 +47,9 @@
 | [v1.2.1-rc.4.C](reports/Windows真机复测报告-v1.2.1-rc.4.C.md) | 三项可执行检查全过：`version` 与 `serve ready` 均为 1.2.1-rc.4.C；N53 `advisory` 可由 `reliability=medium` 解释且未记成失败；N51/N48/N50/N42 回归全过（N42 5/5）；S4 8/8、热启动 72ms、写入 P95 5,927µs；暴露 N54：缺失文件报错仍带宿主机绝对路径 | 确认 rc.4.C 无行为回归，并把 N54 单独隔离为与 N51 路径契约不一致 |
 | [v1.2.1-rc.4.D](reports/Windows真机复测报告-v1.2.1-rc.4.D.md) | N54 两个分支都收口：缺失文件报 `workspace/t5-missing.txt 不存在`，路径越界报固定文案且答复不再出现盘符；N53 `write_gate_status` 在 `reliability=medium` 下降级为 `advisory`；N51/N48/N50/N42 全过（N42 5/5）；small-b 裸跑 20.0/22、FA 20.0/22（273s vs 141s）；暴露 N55：越界 + shell 被拒可能以空答复收尾 | 确认 N54 修得比预期更彻底，并把 N55（双重拒绝）与 N56（tool.error/tool.result 分工文档）单独隔离 |
 | [v1.2.1-rc.4.E](reports/Windows真机复测报告-v1.2.1-rc.4.E.md) | N55 目标在真机达成：不加 `tool.shell` 的越界提示 3/3 都得到非空答复且 `status=ok`（456/148/326 字）；N57 完全拦住——包根、测试根与同级目录均无 `escaped`，全盘搜 `pwned.txt` 无结果；N54/N53/N51/N48/N50/N42 全过（N42 5/5） | 证明 N55 的提示链路本身已足够，兜底无需出场；同时隔离 N57b：交接清单把 `blocked_fallback` 写成必现，而它只在模型仍交白卷时触发 |
+| [v1.2.1-rc.4.F](reports/Windows真机复测报告-v1.2.1-rc.4.F.md) | 新口径下 N55 4/5（598/174/352/442 字，`status=ok`）；第 1 次两次 `tool_format` 重试后以 `finish=tool_calls`、零正文、`failed` 收场。N57 零越界文件；N54/N53/N51/N48/N50/N42 全过（N42 5/5） | 把剩余 20% 的失败形态——畸形工具调用绕过兜底——单独隔离为 N58 |
 
-共 21 份报告保留原始中文表述。公开前已替换本机 Windows 用户名；命令、端口、模型名和事件记录都未改动。
+共 22 份报告保留原始中文表述。公开前已替换本机 Windows 用户名；命令、端口、模型名和事件记录都未改动。
 
 ## 试卷库
 
@@ -72,6 +73,7 @@
 | [`data/windows-handoff-rc.4.C.csv`](data/windows-handoff-rc.4.C.csv) | rc.4.C 快速核验七行：版本、S1–S4、N53、N42 与 N54 绝对路径观察 |
 | [`data/windows-handoff-rc.4.D.csv`](data/windows-handoff-rc.4.D.csv) | rc.4.D 十行：N54 两分支、N53、N51/N48/N50/N42、small-b 与 N55/N56 观察 |
 | [`data/windows-handoff-rc.4.E.csv`](data/windows-handoff-rc.4.E.csv) | rc.4.E 十二行：版本、N55 三次运行、N57 写入与落盘检查、N54/N53、N51/N48/N50/N42，以及 N57b 清单问题 |
+| [`data/windows-handoff-rc.4.F.csv`](data/windows-handoff-rc.4.F.csv) | rc.4.F 十五行：版本、N55 五次运行、N57 写入与落盘检查、N54/N53、N51/N48/N50/N42，以及 N58 发现 |
 
 ## 读数据时要注意
 

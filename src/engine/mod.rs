@@ -1335,9 +1335,13 @@ impl Kernel {
                         tool_calls: Vec::new(),
                     }
                 }
-                Err(e) if !blocked_tools.is_empty() && e.contains("空响应") => {
-                    // N55：越界 + 未授权同时发生时，小模型可能连空响应重试也交白卷。
-                    // 不能把“所有路都被挡住”报成 failed 且不给任何说明。
+                Err(e)
+                    if !blocked_tools.is_empty()
+                        && (e.contains("空响应") || is_tool_format_error(&e)) =>
+                {
+                    // N55/N58：越界 + 未授权同时发生时，小模型可能连空响应重试也交白卷，
+                    // 或在受阻后连续吐出畸形工具调用（finish=tool_calls、零正文）而整轮 failed。
+                    // 两种形态都不能报成 failed 且不给任何说明。
                     let text = blocked_fallback(&blocked_tools);
                     self.emit(
                         &session.id,

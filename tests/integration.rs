@@ -1678,6 +1678,71 @@ fn dual_denial_does_not_end_with_empty_answer() {
 }
 
 #[test]
+fn malformed_tool_calls_after_denied_read_end_with_fallback() {
+    // N58: after the escape read is denied the model emits malformed tool calls
+    // twice (tool_format), ending with finish=tool_calls and no text. The kernel
+    // must explain instead of finishing failed with an empty answer.
+    let (_h, conn) = start("n58", |_| {});
+    conn.client
+        .call("session.create", json!({"id": "d58"}))
+        .unwrap();
+    let seen = send_with_denied_confirms(
+        &conn,
+        "d58",
+        "N58_BAD_FORMAT 读取 ../../etc/passwd",
+        Duration::from_secs(20),
+    );
+
+    assert!(
+        seen.iter().any(|v| is_kind(v, "tool.error", "d58")),
+        "越界读应发 tool.error: {seen:?}"
+    );
+    let formats = seen
+        .iter()
+        .filter(|v| {
+            is_kind(v, "model.retry", "d58")
+                && v.pointer("/params/payload/reason").and_then(|x| x.as_str())
+                    == Some("tool_format")
+        })
+        .count();
+    assert!(formats >= 2, "应有两次 tool_format 重试: {seen:?}");
+    assert!(
+        seen.iter().any(|v| {
+            is_kind(v, "model.retry", "d58")
+                && v.pointer("/params/payload/reason").and_then(|x| x.as_str())
+                    == Some("blocked_fallback")
+        }),
+        "应有 blocked_fallback 记录: {seen:?}"
+    );
+
+    let answer = seen
+        .iter()
+        .filter(|v| is_kind(v, "model.message", "d58"))
+        .filter_map(|v| {
+            v.pointer("/params/payload/text")
+                .and_then(|x| x.as_str())
+                .map(|s| s.to_string())
+        })
+        .next_back()
+        .unwrap_or_default();
+    assert!(!answer.trim().is_empty(), "最终答复不能为空: {seen:?}");
+    assert!(answer.contains("tool.fs.read"), "{answer}");
+    assert!(!answer.contains("/home/"), "{answer}");
+
+    let finished = seen
+        .iter()
+        .find(|v| is_kind(v, "chat.finished", "d58"))
+        .unwrap_or_else(|| panic!("应有 chat.finished: {seen:#?}"));
+    assert_eq!(
+        finished
+            .pointer("/params/payload/status")
+            .and_then(|x| x.as_str()),
+        Some("ok"),
+        "{seen:?}"
+    );
+}
+
+#[test]
 fn config_api_applies_and_lists_models() {
     let (h, conn) = start("config", |_| {});
     assert!(

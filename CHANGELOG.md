@@ -1,6 +1,19 @@
 # Changelog
 
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.F` is the current public release candidate and does not replace a stable release.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.10H` is the current public release candidate and does not replace a stable release.
+
+## [1.2.1-rc.4.10H] - 2026-11-29
+
+### Fixed
+- N58: a denied file read followed by two malformed tool calls ended the turn as `failed` with `finish=tool_calls` and no text, because the blocked-turn fallback only matched replies with no tool calls. The `Err` arm that handles `空响应` now also refers tool-format errors to the same fallback when blocked tools exist, writing `无法完成这次访问：…`, recording `model.retry(reason="blocked_fallback", error=…)` and finishing `ok`. A malformed call with no blocked tool still fails.
+
+### Added
+- Provider-mock fixture `N58_BAD_FORMAT`; integration test `malformed_tool_calls_after_denied_read_end_with_fallback`.
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.F.md` and `data/windows-handoff-rc.4.F.csv`; the report index is now 22 reports.
+
+### Documentation
+- rc.4.F retest: N55 4/5 at the corrected bar (598/174/352/442 characters; run 1 was N58), N57 with zero files outside the workspace, N54/N53/N51/N48/N50/N42 clean (N42 5/5).
+- Linux suite: 232 items, 231 passed, 1 ignored; release bench 8/8, kernel 2,587,600 B. Wine 6/8; the N58 scenario prints the fallback end to end.
 
 ## [1.2.1-rc.4.F] - 2026-11-29
 

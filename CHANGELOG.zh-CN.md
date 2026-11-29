@@ -1,6 +1,19 @@
 # Changelog
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.F` 是当前公开仓库候选版，尚未替代稳定版。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.10H` 是当前公开仓库候选版，尚未替代稳定版。
+
+## [1.2.1-rc.4.10H] - 2026-11-29
+
+### 修复
+- N58：越界读被拒后模型连续两次吐出畸形工具调用，回合以 `finish=tool_calls`、零正文、`failed` 收场——受阻兜底只匹配“没有工具调用”的回复。现在处理 `空响应` 的 `Err` 分支在存在受阻工具时也接管工具格式错误：写出 `无法完成这次访问：…`，记 `model.retry(reason="blocked_fallback", error=…)`，以 `ok` 收尾。没有受阻工具的纯畸形调用仍判 `failed`。
+
+### 新增
+- provider-mock 夹具 `N58_BAD_FORMAT`；集成测试 `malformed_tool_calls_after_denied_read_end_with_fallback`。
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.F.md` 与 `data/windows-handoff-rc.4.F.csv`；报告索引现为 22 份。
+
+### 文档
+- rc.4.F 复测：新口径 N55 4/5（598/174/352/442 字，第 1 次即 N58）、N57 零越界文件、N54/N53/N51/N48/N50/N42 全过（N42 5/5）。
+- Linux 全量 232 项、231 通过、1 ignored；release bench 8/8，内核 2,587,600 B。Wine 6/8；N58 场景端到端打印兜底。
 
 ## [1.2.1-rc.4.F] - 2026-11-29
 

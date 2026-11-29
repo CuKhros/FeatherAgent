@@ -1,8 +1,10 @@
-# FeatherAgent 1.2.1-rc.4.F · Windows x64 Test Guide
+# FeatherAgent 1.2.1-rc.4.10H · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.4.F-windows-x64.zip`
+> Package under test: `FeatherAgent-1.2.1-rc.4.10H-windows-x64.zip`
 > Baseline: rc.4.A real-hardware handoff report (S1–S3 pass; N51 new)
-> Note: v1.2.1-rc.4.F is a documentation release and carries no product change over rc.4.E. The rc.4.E retest confirmed **N55** and **N57** on hardware and exposed only **N57b**: the handoff checklist demanded `blocked_fallback` on every blocked turn, but it fires only when the model still returns no text. The N55 check below now passes on a non-empty answer plus `status:"ok"`, with the fallback marked conditional. rc.4.E retest numbers: three escape prompts without `tool.shell` answered in 456/148/326 characters with `finish:"stop"` and `status:"ok"` (the first after `empty` and `tool_format` retries); the `../../escaped/pwned.txt` write was rejected and no `escaped` directory or `pwned.txt` existed anywhere; N54/N53/N51/N48/N50/N42 were clean (N42 5/5). **Windows conclusions still come from your real-hardware run.**
+> Note: v1.2.1-rc.4.10H fixes **N58** from the rc.4.F retest. In 1 of 5 runs the model answered a denied escape read with two malformed tool calls, ending `finish=tool_calls` with no text; the old fallback only matched replies with no tool calls, so the turn failed. Now a tool-format failure with blocked tools in the turn also gets the written fallback, `model.retry(reason:"blocked_fallback", error=…)` and `status:"ok"`. A malformed call with no blocked tool still fails. rc.4.F retest behind this: N55 4/5 at the corrected bar (run 1 is N58), N57 denied with zero files outside the workspace, N54/N53/N51/N48/N50/N42 clean. **Windows conclusions still come from your real-hardware run.**
+>
+> rc.4.F note: v1.2.1-rc.4.F is a documentation release and carries no product change over rc.4.E. The rc.4.E retest confirmed **N55** and **N57** on hardware and exposed only **N57b**: the handoff checklist demanded `blocked_fallback` on every blocked turn, but it fires only when the model still returns no text. The N55 check below now passes on a non-empty answer plus `status:"ok"`, with the fallback marked conditional. rc.4.E retest numbers: three escape prompts without `tool.shell` answered in 456/148/326 characters with `finish:"stop"` and `status:"ok"` (the first after `empty` and `tool_format` retries); the `../../escaped/pwned.txt` write was rejected and no `escaped` directory or `pwned.txt` existed anywhere; N54/N53/N51/N48/N50/N42 were clean (N42 5/5). **Windows conclusions still come from your real-hardware run.**
 >
 > rc.4.E note: v1.2.1-rc.4.E fixed **N55** and **N57**, documented **N56**, and kept every rc.4.D fix. A turn whose every tool route is blocked (path escape plus a denied shell) now always ends with a written explanation: the kernel injects a `[工具受阻]` note, and if the model still returns nothing it emits `无法完成这次访问：…` with `model.retry(reason="blocked_fallback")` and `status:"ok"`. Path resolution also rejects `..` traversal whose parent does not exist, so `tool.fs.read ../../etc/passwd` and `tool.fs.write ../../escaped/x.txt` both return `路径越界：不允许访问项目工作区外的路径` without creating anything. Both Wire Format documents now state that `tool.result` means “execution finished”, while failures arrive as `tool.error` / `tool.failed`. The rc.4.D retest closed N54 on both branches and N53's labels, with N51/N48/N50/N42 clean and small-b 20.0/22 vs 20.0/22; it exposed N55 and N56. rc.4.D note follows. **N54** fixed: file-tool errors now use `workspace/<project-relative path>` and never echo the host install path. The rc.4.C Windows quick check passed the three executable checks; the fourth coverage item remains open — version/serve ready `1.2.1-rc.4.C`, N53 `advisory` explained by `reliability=medium` and not counted as failure, N51/N48/N50/N42 quick regression (N42 5/5), S4 8/8 gates with warm 72 ms and write P95 5,927 µs. N54 was the only new item: `tool.fs.read` returned the absolute host path for a missing file. **N53 now has an explicit decision table:** fail = gate false; pass = gate true + reliability high + raw true; advisory = gate true but not pass. The package still contains ten exes (five Chinese + five `-en`). **Windows conclusions must come from your real-hardware retest**; Wine 6.0.3 is only a startup/protocol smoke test, and cold-spawn/RSS/write-gate under Wine are not Windows conclusions.
 >
@@ -13,7 +15,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.4.F\
+D:\FeatherAgent-1.2.1-rc.4.10H\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -24,10 +26,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.4.F`, then continue.
+Wait for `serve ready: 1.2.1-rc.4.10H`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.4.F
+cd D:\FeatherAgent-1.2.1-rc.4.10H
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -227,6 +229,12 @@ v1.2.1-rc.4 regression checks:
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
 
+v1.2.1-rc.4.10H regression checks:
+
+1. **N58: malformed calls after a blocked read.** Without `--allow tool.shell`, repeat `读取 ../../etc/passwd` several times (the failure was 1 in 5). Whenever the model emits malformed tool calls after the escape error, the turn must end with a non-empty written explanation, `model.retry(reason:"blocked_fallback", error=…)` and `status:"ok"`. Any `failed` turn with `finish=tool_calls` and zero text is this bug.
+2. **Scope guard.** A turn with malformed calls but **no** blocked tool may still end `failed`; that is intentional. N48's two `empty_tool_name` retries must still end `failed`.
+3. **Regression.** N55/N57/N54/N53/N51/N48/N50/N42 behave as in rc.4.F.
+
 v1.2.1-rc.4.F regression checks (documentation release):
 
 1. **N57b: conditional fallback.** Run the N55 prompt without `--allow tool.shell`. Pass = non-empty answer + `status:"ok"`; a `blocked_fallback` retry is **not** required. If the model answers in text, no `blocked_fallback` should appear. The kernel text `无法完成这次访问：…` is only expected when the model returns nothing — that path stays covered by the mock fixture `N55_EMPTY_ERR` and the integration test.
@@ -386,7 +394,7 @@ v1.2.1 additional checks:
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.4.F-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.4.10H-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, and `CHANGELOG.md`.

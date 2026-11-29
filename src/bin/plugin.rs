@@ -488,6 +488,25 @@ fn provider_mock(method: &str, params: &Value, io: &Arc<Io>, id: u64) -> Result<
                 }
                 return Ok((String::new(), 0));
             }
+            // N58 fixture: denied escape read, then two malformed tool calls
+            // (provider reports an XML syntax error). The turn would end with
+            // finish=tool_calls and no text; the kernel must explain instead.
+            if last_user.contains("N58_BAD_FORMAT") {
+                let rounds = messages
+                    .iter()
+                    .filter(|m| m.get("role").and_then(|r| r.as_str()) == Some("tool"))
+                    .count();
+                if rounds == 0 {
+                    return Ok((
+                        json!({"name":"tool.fs.read","arguments":{"path":"../../etc/passwd"}})
+                            .to_string(),
+                        0,
+                    ));
+                }
+                let msg = "XML syntax error on line 3: element parameter closed by tool_call";
+                io.emit(req, json!({"kind": "error", "message": msg}));
+                return Err(msg.into());
+            }
             if last_is_tool && last_user.contains("REVIEW_WRITE_BAD") {
                 return Err("XML syntax error on line 3".into());
             }
