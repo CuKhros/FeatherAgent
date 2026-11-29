@@ -76,6 +76,7 @@
 | [`data/windows-handoff-rc.4.E.csv`](data/windows-handoff-rc.4.E.csv) | rc.4.E 十二行：版本、N55 三次运行、N57 写入与落盘检查、N54/N53、N51/N48/N50/N42，以及 N57b 清单问题 |
 | [`data/windows-handoff-rc.4.F.csv`](data/windows-handoff-rc.4.F.csv) | rc.4.F 十五行：版本、N55 五次运行、N57 写入与落盘检查、N54/N53、N51/N48/N50/N42，以及 N58 发现 |
 | [`data/windows-handoff-rc.4.10H.csv`](data/windows-handoff-rc.4.10H.csv) | rc.4.10H 十五行：版本、八次 N58 取样、夹具、1/82 失败、恢复的完整形态样本、N57/N51/N53 |
+| [`data/windows-handoff-rc.4.11.csv`](data/windows-handoff-rc.4.11.csv) | rc.4.11 十六行：版本、两个夹具、八次 N58 取样、N57/N51/N53 与 N48/N42 回归 |
 
 ## 读数据时要注意
 
