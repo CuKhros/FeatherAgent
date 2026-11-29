@@ -4,20 +4,23 @@
 >
 > Principle: **no number without a measurement**. Every number below comes from a real local run. Uncovered items are listed in §8; inference is never presented as measurement.
 
-## v1.2.1-rc.4.11 summary (current candidate)
+## v1.2.1-rc.4.11 summary (1.2.1-IV official line)
+
+The rc.4.11 handoff verification passed on Windows hardware: both mock fixtures — `N58_BAD_FORMAT` (XML error) and `N58_MIXED_ERR` (`finish=length`) — ended `tool_format` ×2 → `blocked_fallback` → `ok`, and eight real samples all finished `ok`, four of them recovering from a denied read. One interruption — `state=idle`, no `chat.finished`, 180 s client timeout, three consecutive times — was traced to Ollama being unresponsive and cleared after restarting it; that signature is now documented as N60 in the Troubleshooting Guide. This code is the basis of the **1.2.1-IV** official line.
 
 The rc.4.10H retest ran 82 samples of the N55 prompt. Eight initial runs were clean; across the full set about 14 runs emitted malformed tool calls and 12–13 of them recovered to `ok` with text — including the full N58 shape (two malformed calls plus a denied read) at 662 characters. One run still ended `failed` with `finish=tool_calls`, zero text and no `blocked_fallback`, without captured events. The mock fixture `N58_BAD_FORMAT` proved the 3-step chain (`tool_format` ×2 → `blocked_fallback` → `ok`, 70 characters). New: **N59** — a terminal error with different wording can bypass the fallback when a blocked tool exists.
 
 | Item | Treatment | Verification |
 |---|---|---|
 | N59 wording-dependent fallback | Fixed. The blocked-turn arm also fires when the turn already recorded a `tool_format` retry (`format_retries > 0`), even if the terminal error is not `空响应` or a tool-format message; it still writes the answer, records `blocked_fallback` with the original error and finishes `ok`. A malformed call with no blocked tool still fails | Fixture `N58_MIXED_ERR` (denied read, two malformed calls, then `finish=length`); test `blocked_turn_survives_wording_change_after_format_retries` asserts the escape `tool.error`, two `tool_format` retries, a `blocked_fallback` carrying `finish=length`, a non-empty answer and `ok`; Wine end-to-end passes both N58 and N59 fixtures |
-| rc.4.10H report and data | Archived; report index now **23 reports** | Report and fifteen-row `data/windows-handoff-rc.4.10H.csv` |
+| rc.4.11 report and data | Archived; report index now **24 reports** | Report and twelve-row `data/windows-handoff-rc.4.11.csv` |
+| rc.4.10H report and data | Archived | Report and fifteen-row `data/windows-handoff-rc.4.10H.csv` |
 
 Linux full suite: **233 items, 232 passed, 1 ignored** (`local_web_search_tool_via_kernel`, needs public network). Distribution: 90 lib, 38 plugin ×2, 5 kernel, 6 TUI, 4 WebUI ×2, 2 golden, 46 integration (45 passed, 1 ignored). Release bench (3 runs): kernel **2,587,600 B**; warm P50 **1.236 / 1.252 / 1.242 ms**, P90 **1.392 / 1.281 / 1.437 ms**; cold P50 **5.428 / 5.483 / 5.428 ms**; RSS **1,792 / 1,920 / 1,792 KiB**; write P95 **5.899 / 5.999 / 7.642 µs**; assemble P95 **0.164 / 0.140 / 0.152 ms**; RPC P95 **0.047 / 0.048 / 0.043 ms**; all eight gates true under `reliability:"medium"`, both labels `advisory`.
 
 Windows x64 cross-compiled **10 exes**; kernel **2,329,088 B**; imports are system DLLs only. Wine 6.0.3 with the temporary stub (not shipped): `version` prints `FeatherAgent 1.2.1-rc.4.11 (contract 1.0)`; `doctor` passes; `serve ready: 1.2.1-rc.4.11`; `chat` returns `status=ok`; both fixtures print two `tool_format` retries, `blocked_fallback` and a written answer, finishing `ok`. Bench **6/8**: warm P50 **235.7 / 240.1 / 241.3 ms**, cold **1,042.8 / 1,047.9 / 1,045.5 ms** over the Wine limits; RSS **9,600 KiB**; write P95 **7,070.5 / 6,977.3 / 7,014.4 µs**; `boot_gate_status:"fail"` (raw false), `write_gate_status:"pass"`, `reliability:"high"`. Wine is not a Windows baseline.
 
-Not verified: the unclassified 1/82 sample, N59 on real hardware, TUI/WebUI, proxy, high-DPI, network drives, 24 h runs, multiple real providers, the full exam set and macOS/arm64.
+Not verified: the unclassified 1/82 sample from rc.4.10H, TUI/WebUI, proxy, high-DPI, network drives, 24 h runs, multiple real providers, the full exam set and macOS/arm64.
 
 ## v1.2.1-rc.4.10H summary (historical, released)
 

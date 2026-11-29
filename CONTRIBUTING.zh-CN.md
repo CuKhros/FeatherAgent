@@ -35,12 +35,12 @@ cargo test --test integration local_web_search_tool_via_kernel -- --ignored
 - 一个提交解决一个主题，说明「现象 → 根因 → 修复 → 验证」；
 - 不提交 `target/`、`dist/`、`runtime/`、`data/`、`workspace/`、日志或任何密钥；
 - 修改版本时同时更新 `Cargo.toml` 与全部 `plugins/*/plugin.json`，再跑 `scripts/version-check.sh`；
-- 修改 Windows 资源或图标时，确认 5 个 exe 均有 `.rsrc` 且不依赖 MinGW 运行时 DLL；
+- 修改 Windows 资源或图标时，确认 10 个 exe 均有 `.rsrc` 且不依赖 MinGW 运行时 DLL；
 - 新增平台相关代码必须同时通过 Linux 与 Windows 交叉编译。
 
 ## 分支与审阅
 
-`main` 由仓库拥有者维护。外部贡献者请从自己的 fork 开分支并通过 Pull Request 提交；在分支保护不可用的私有仓库阶段，由拥有者手工执行同等规则：至少一次审阅、CI 通过、对话解决后再合并。
+`main` 与 `version121-IV` 都由仓库拥有者维护，且都已开启分支保护：外部贡献者必须从自己的 fork 开分支并通过 Pull Request 提交（至少一次批准、Code Owner 审阅、对话解决），只有拥有者可以直接推送。`main` 继续推进新版本；`version121-IV` 是 1.2.1-IV 正式补丁线，这个已发布版本的问题修在该分支，不再进 `main`。合并前请在已提交的干净树上运行 `scripts/ci.sh`。
 
 ## 许可证
 

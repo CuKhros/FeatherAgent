@@ -4,6 +4,7 @@
 >
 > History: v0.1 → v0.3 (review revisions) → v1.0 (baseline) → **v1.1**
 >
+> **Document status:** this is the **v1.1 design baseline** (2026-11-21). The implementation has since added provider plugins, `review-gate`, tool plugins, WebUI/TUI settings, the English binary editions and the 1.2.1-IV hardening line. For current behavior, use the [README](../README.md), [Verification Report](Verification-Report.md) and [Troubleshooting Guide](Troubleshooting.md); this document is kept for design rationale, not as a current feature list.
 > This English edition mirrors the structure of the full Chinese design and summarizes its decisions. The Chinese edition ([FeatherAgent架构设计文档-v1.1.zh-CN.md](FeatherAgent架构设计文档-v1.1.zh-CN.md)) remains the detailed reference for tables and rationale.
 
 ## Revision notes (v1.0 → v1.1)
@@ -243,7 +244,7 @@ Session list, project workspaces, chat, context panel, settings, plugin manageme
 
 ## 8. Distribution
 
-Three artifacts: `featheragent-core` (kernel + TUI + plugins), `featheragent-webui` (assets + bridge), and `featheragent-plugins` (factory plugins). Windows ships five exes in one zip. Linux ships three tar.gz files. Both include README/LICENSE; Windows also includes security/contributing/conduct/changelog.
+Three artifacts: `featheragent-core` (kernel + TUI + plugins), `featheragent-webui` (assets + bridge), and `featheragent-plugins` (factory plugins). Windows ships ten exes in one zip (five Chinese, five English `-en`). Linux ships three tar.gz files. Both include README/LICENSE; Windows also includes security/contributing/conduct/changelog.
 
 ## 9. Evaluation and regression
 

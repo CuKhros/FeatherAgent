@@ -1,7 +1,8 @@
 # FeatherAgent 1.2.1-rc.4.11 · Windows x64 开源候选版测试说明
 
 > 被测包：`FeatherAgent-1.2.1-rc.4.11-windows-x64.zip`
-> 基线：rc.4.A 真机交接报告（S1–S3 全过；N51 新暴露）
+> 基线：rc.4.11 真机交接（两个夹具全过；8/8 取样 `ok`；N60 属后端卡死信号）
+> 排查：回合结束却没有 `chat.finished` 时，先看[排查手册](排查手册.zh-CN.md)——`state=idle` + 180 秒超时是后端卡死信号（N60），不是内核缺陷。
 > 说明：v1.2.1-rc.4.11 加固 rc.4.10H 复测暴露的 **N59**。82 次真机取样里约 14 次出现畸形工具调用，除 1 次外全部恢复为 `ok`；剩下那次以 `finish=tool_calls`、零正文、无 `blocked_fallback` 收场，事件明细未保存。第三次尝试可能换一种措辞失败（例如 `finish=length` 截断），旧兜底只认 `空响应` 与格式错误文案，会漏掉。现在只要本回合记录过 `tool_format` 重试，兜底同样触发：给出文字说明、`model.retry(reason:"blocked_fallback", error=…)` 与 `status:"ok"`。没有受阻工具的纯畸形调用仍按设计判 `failed`。**Windows 结论仍以你的真机复测为准。**
 >
 > rc.4.10H 说明：v1.2.1-rc.4.10H 修 rc.4.F 复测暴露的 **N58**。5 次里有 1 次，模型在越界读被拒后用两次畸形工具调用作答，以 `finish=tool_calls`、零正文收场；旧兜底只匹配“没有工具调用”的回复，因此整轮 failed。现在只要回合里有受阻工具，工具格式错误也走文字兜底，附 `model.retry(reason:"blocked_fallback", error=…)` 与 `status:"ok"`。没有受阻工具的纯畸形调用仍判 failed。支撑本版的 rc.4.F 复测：新口径 N55 4/5（第 1 次即 N58）、N57 零越界文件、N54/N53/N51/N48/N50/N42 全过。**Windows 结论仍以你的真机复测为准。**

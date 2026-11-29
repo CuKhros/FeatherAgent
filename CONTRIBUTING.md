@@ -35,12 +35,12 @@ cargo test --test integration local_web_search_tool_via_kernel -- --ignored
 - One topic per commit; explain **symptom → root cause → fix → verification**.
 - Never commit `target/`, `dist/`, `runtime/`, `data/`, `workspace/`, logs, or any secret.
 - When changing the version, update `Cargo.toml` and all `plugins/*/plugin.json`, then run `scripts/version-check.sh`.
-- When changing Windows resources or icons, confirm all five exes contain `.rsrc` and do not depend on MinGW runtime DLLs.
+- When changing Windows resources or icons, confirm all ten exes contain `.rsrc` and do not depend on MinGW runtime DLLs.
 - New platform-specific code must pass both Linux and Windows cross-compilation.
 
 ## Branches and review
 
-`main` is maintained by the repository owner. External contributors should fork the repository, create a branch, and open a Pull Request. While branch protection is unavailable on a private repository, the owner applies the same rules manually: at least one review, CI green, and all conversations resolved before merge.
+`main` and `version121-IV` are maintained by the repository owner and both are protected: external contributors must fork and open a Pull Request (one approval, Code Owner review, conversations resolved), and only the owner can push directly. `main` continues new development; `version121-IV` is the official 1.2.1-IV patch line, and fixes for that released line go there rather than to `main`. Before merging, run `scripts/ci.sh` on the committed tree.
 
 ## License
 

@@ -21,7 +21,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: For example v1.2.0-rc.1
+      description: Output of `featheragent version`, for example FeatherAgent 1.2.1-rc.4.11 (contract 1.0) on the 1.2.1-IV line
     validations:
       required: true
   - type: textarea
@@ -44,8 +44,18 @@ body:
     validations:
       required: true
   - type: textarea
+    id: environment
+    attributes:
+      label: Environment readout
+      description: Paste the `diagnostics` object from `featheragent bench --json` (platform, reliability, boot/write gate status and raw values), or state OS build, CPU/RAM and antivirus if bench cannot run.
+      render: text
+    validations:
+      required: true
+  - type: textarea
     id: logs
     attributes:
-      label: Redacted logs
-      description: Remove tokens, usernames, private paths, and API keys before pasting.
+      label: Full event log
+      description: Redirect `chat` stdout to a file and attach it. Remove tokens, usernames, private paths, and API keys before pasting.
       render: text
+    validations:
+      required: true

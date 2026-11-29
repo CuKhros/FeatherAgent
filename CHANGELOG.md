@@ -1,6 +1,6 @@
 # Changelog
 
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.11` is the current public release candidate and does not replace a stable release.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.11` is the hardware-verified build behind the **1.2.1-IV** official line (`version121-IV` branch, release `ov1.2.1-IV`); its version string is intentionally unchanged, so the shipped binaries are exactly the ones tested on Windows.
 
 ## [1.2.1-rc.4.11] - 2026-11-29
 
@@ -9,10 +9,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); version
 
 ### Added
 - Provider-mock fixture `N58_MIXED_ERR` (denied read, two malformed calls, then a `finish=length` error); integration test `blocked_turn_survives_wording_change_after_format_retries`.
-- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.10H.md` and `data/windows-handoff-rc.4.10H.csv`; the report index is now 23 reports.
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.11.md` and `data/windows-handoff-rc.4.11.csv`; the report index is now 24 reports.
+- `docs/Troubleshooting.md` and `docs/排查手册.zh-CN.md`, including N60.
 
 ### Documentation
-- rc.4.10H retest: 82 samples — ~14 malformed-call runs, 12–13 recovered to `ok` (the full N58 shape at 662 characters), 1 unclassified failure; the mock fixture proves the 3-step chain.
+- rc.4.11 hardware handoff: both fixtures pass, 8/8 real samples `ok` with 4 `tool.error` recoveries; one Ollama stall documented as N60. The unclassified 1/82 sample from rc.4.10H did not recur.
 - Linux suite: 233 items, 232 passed, 1 ignored; release bench 8/8, kernel 2,587,600 B. Wine 6/8 with both N58 and N59 fixtures passing end to end.
 
 ## [1.2.1-rc.4.10H] - 2026-11-29

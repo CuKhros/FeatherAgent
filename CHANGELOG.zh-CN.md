@@ -1,6 +1,6 @@
 # Changelog
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.11` 是当前公开仓库候选版，尚未替代稳定版。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.11` 是 **1.2.1-IV** 正式线（`version121-IV` 分支，Release `ov1.2.1-IV`）背后的真机验证构建；版本串刻意保持不变，确保发布的二进制就是 Windows 上测过的那一份。
 
 ## [1.2.1-rc.4.11] - 2026-11-29
 
@@ -9,10 +9,11 @@
 
 ### 新增
 - provider-mock 夹具 `N58_MIXED_ERR`（越界读、两次畸形调用、再以 `finish=length` 失败）；集成测试 `blocked_turn_survives_wording_change_after_format_retries`。
-- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.10H.md` 与 `data/windows-handoff-rc.4.10H.csv`；报告索引现为 23 份。
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.11.md` 与 `data/windows-handoff-rc.4.11.csv`；报告索引现为 24 份。
+- `docs/Troubleshooting.md` 与 `docs/排查手册.zh-CN.md`，含 N60。
 
 ### 文档
-- rc.4.10H 复测：82 次取样——约 14 次畸形调用、12～13 次恢复为 `ok`（完整 N58 形态 662 字），1 次未定性失败；mock 夹具确证三步链。
+- rc.4.11 真机交接：两个夹具全过，8/8 取样 `ok`，4 次 `tool.error` 全部恢复；一次 Ollama 卡死记为 N60。rc.4.10H 遗留的 1/82 未定性样本未复现。
 - Linux 全量 233 项、232 通过、1 ignored；release bench 8/8，内核 2,587,600 B。Wine 6/8，N58 与 N59 两个夹具端到端通过。
 
 ## [1.2.1-rc.4.10H] - 2026-11-29

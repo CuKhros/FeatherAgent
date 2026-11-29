@@ -1,0 +1,109 @@
+# FeatherAgent Troubleshooting Guide
+
+> Applies to the **1.2.1-IV** official line on the `version121-IV` branch. That line ships the hardware-verified build `1.2.1-rc.4.11` unchanged, so `version` still reports `1.2.1-rc.4.11`. Chinese: [排查手册](排查手册.zh-CN.md).
+>
+> Purpose: separate a FeatherAgent defect from an environment problem with the smallest possible amount of evidence. When a report is filed with the three items in §1, most cases can be located without a reproduction.
+
+## 1. Before filing an issue: three required items
+
+1. **Version** — the exact output of `featheragent version` (for example `FeatherAgent 1.2.1-rc.4.11 (contract 1.0)` on the 1.2.1-IV line).
+2. **Environment readout** — `featheragent bench --json`, at least the `diagnostics` object: `platform`, `reliability`, `boot_gate_status` / `write_gate_status`, and the raw values. On a machine where bench cannot run, state the OS build, CPU/RAM, and whether a real-time antivirus is active.
+3. **The failing turn's full event log** — redirect `chat` stdout to a file and attach it. For TUI/WebUI, export the session JSONL from `data/sessions/<session>/` (or the workspace's `.featheagent` directory when the session is project-scoped).
+
+Never attach API keys, tokens, private paths, or an unredacted home directory listing.
+
+## 2. First triage: is the kernel actually up?
+
+| Symptom | Meaning | Action |
+|---|---|---|
+| `serve` prints `serve ready: <version>` and writes `runtime/ipc/ready` | Kernel is up | Continue with §3 |
+| `chat` reports `内核未就绪：未发现 .../ready` or "kernel not ready (starting)" | `serve` is still registering plugins, or was started with a different `--root` | Wait for `[init]` lines to finish; confirm both commands use the same root |
+| First launch takes 1–2 minutes on Windows | Real-time antivirus scanning the plugin binaries | Wait; add an exclusion for the install root if policy allows |
+| `serve` exits immediately with a port/pipe error | Another kernel owns the same runtime directory | Stop the old process or use a different `--root` |
+
+## 3. Signal table
+
+| Signal in the event log | What it means | Is it a defect? |
+|---|---|---|
+| `state=idle`, **no `chat.finished`**, client exits after 180 s | The kernel is waiting for the model backend; the backend never answered | **No — check the provider first (N60)** |
+| `tool.error` → `model.retry(reason:"blocked_fallback")` → `model.message` → `chat.finished(status:"ok")` | A blocked tool (path escape or missing permission) was explained in prose | No, this is the designed blocked-turn path |
+| `failed` + `finish:"tool_calls"` + zero-length answer **and a denied tool in the same turn** | The N58/N59 family: a malformed tool call escaped the fallback | **Yes — attach the full log** |
+| `failed` + two `model.retry(reason:"empty_tool_name")` + a third empty-name call | N48 circuit breaker stopped a loop of nameless tool calls | No, by design |
+| `finish:"length"` or `truncated:true` | The reply hit `max_output` (`Config.max_output`, default 2048) | No; raise the cap if the task needs it |
+| `model.retry(reason:"tool_format")` once or twice, then `ok` | The model emitted a malformed tool call and recovered after the correction prompt | No |
+| `model.retry(reason:"empty")` once or twice, then `ok` | Empty response retried at a higher temperature | No |
+| `plugin.degraded` or `provider 崩溃` | The provider plugin crashed or was restarted after repeated failures | Usually environment/provider; report with the plugin log |
+| `路径越界：不允许访问项目工作区外的路径` | `tool.fs.read` / `write` / `list` refused a path outside the workspace | No; grant the tool or move the file into the workspace |
+| `未获授权（not_allowed）` | The tool is not in `--allow` / Settings permissions | No; authorize the tool if intended |
+| `bench` shows `boot_gate_status:"advisory"` | Gate passed but the host reliability is medium/low | No; `advisory` is not a failure |
+| `bench` shows `cold_spawn` red only on a busy machine | `cold_spawn_limit_ms` is 250 ms on Windows; load spikes can exceed it | No; rerun on an idle machine before reporting |
+| Wine bench 6/8 | Wine adds process/DLL overhead; Windows thresholds do not apply | No; Wine is not a Windows baseline |
+
+## 4. The 180-second / idle signature (N60)
+
+This is the most common false alarm. The pattern is:
+
+```text
+stderr: session <id> state=idle
+error: 180s 内未收到 chat.finished
+exit=1
+```
+
+The session is idle because the kernel is blocked on the model call; no `chat.finished` can be emitted until the provider answers or the request times out. The kernel is not hung in its own code.
+
+Check the backend directly:
+
+```bash
+# Ollama reachable and responsive?
+curl -s http://127.0.0.1:11434/api/tags
+# Time a minimal generation (replace the model name)
+time curl -s http://127.0.0.1:11434/api/generate \
+  -d '{"model":"qwen3.5:4b","prompt":"hi","stream":false}'
+```
+
+If `/api/generate` does not return, restart the backend (Ollama service or the OpenAI-compatible server), then rerun the same prompt. In the rc.4.11 retest, three consecutive 180 s timeouts and a kernel restart did not help; after restarting Ollama the same prompt passed 8/8.
+
+Only file an issue if the backend answers quickly **and** the kernel still never emits `chat.finished`.
+
+## 5. Capturing evidence
+
+Windows PowerShell:
+
+```powershell
+.\featheragent.exe version | Tee-Object -FilePath version.txt
+.\featheragent.exe bench --json | Out-File -Encoding utf8 bench.json
+.\featheragent.exe chat --root . --session diag --text "..." *> chat.log
+```
+
+Linux:
+
+```bash
+./featheragent version | tee version.txt
+./featheragent bench --json > bench.json
+./featheragent chat --root . --session diag --text "..." > chat.log 2>&1
+```
+
+Attach `version.txt`, `bench.json`, and `chat.log`. `bench.json` alone usually identifies platform-specific gate questions; `chat.log` alone usually identifies model-loop questions.
+
+## 6. FAQ
+
+**Q: The client says 180 s without `chat.finished`, but `serve` is running. Is the kernel dead?**
+A: Check the backend first (§4). `state=idle` + no `chat.finished` is the signature of a stuck model call, not a kernel deadlock.
+
+**Q: `bench` shows a red gate on Windows. Is the build broken?**
+A: Look at `diagnostics`: `boot_gate_status:"fail"` means the raw gate is false; `advisory` means the gate passed but the host is not trusted. A single red `cold_spawn` on a loaded machine is an environment result — rerun idle. Wine numbers are never a Windows conclusion.
+
+**Q: The model answers with `无法完成这次访问：…` instead of reading my file.**
+A: The file is outside the workspace or the tool is not authorized. Move it into the workspace, or grant `tool.fs.read` / `tool.fs.write`.
+
+**Q: A turn ends `failed`, but the answer area is empty.**
+A: Check whether the same turn contains a denied tool. If yes, this is the N58/N59 class and should not happen on the 1.2.1-IV line — attach the log. If no blocked tool exists, the failure is the documented model-format path (N48/N59 boundary).
+
+**Q: Can I run the official version and main side by side?**
+A: Yes. `version121-IV` is the official patch line; `main` continues new development. They are separate branches/worktrees and separate build outputs.
+
+## 7. What not to report
+
+- Unsupported platforms (macOS, arm64, Windows x86) — no artifacts exist.
+- The by-design `failed` path with malformed calls and **no** blocked tool, unless it also loses a user-visible answer after a blocked tool.
+- Bench numbers measured under Wine, in a VM, or while another build is running, presented as Windows results.
