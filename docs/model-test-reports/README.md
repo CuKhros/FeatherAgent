@@ -74,6 +74,7 @@ Nineteen reports are preserved in their original Chinese wording. Local Windows 
 | [`data/windows-handoff-rc.4.D.csv`](data/windows-handoff-rc.4.D.csv) | Ten rc.4.D rows: N54 (two branches), N53, N51/N48/N50/N42, small-b, and the N55/N56 findings |
 | [`data/windows-handoff-rc.4.E.csv`](data/windows-handoff-rc.4.E.csv) | Twelve rc.4.E rows: version, three N55 runs, N57 write and disk checks, N54/N53, N51/N48/N50/N42, and the N57b checklist finding |
 | [`data/windows-handoff-rc.4.F.csv`](data/windows-handoff-rc.4.F.csv) | Fifteen rc.4.F rows: version, five N55 runs, N57 write and disk checks, N54/N53, N51/N48/N50/N42, and the N58 finding |
+| [`data/windows-handoff-rc.4.10H.csv`](data/windows-handoff-rc.4.10H.csv) | Sixteen rc.4.10H rows: version, five N55 runs, the N58 malformed-call check, N57 write and disk checks, N54/N53, N51/N48/N50/N42 |
 
 ## Caveats
 
