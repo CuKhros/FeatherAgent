@@ -1,8 +1,8 @@
-# FeatherAgent 1.2.1-rc.4.B · Windows x64 Test Guide
+# FeatherAgent 1.2.1-rc.4.C · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.4.B-windows-x64.zip`
+> Package under test: `FeatherAgent-1.2.1-rc.4.C-windows-x64.zip`
 > Baseline: rc.4.A real-hardware handoff report (S1–S3 pass; N51 new)
-> Note: v1.2.1-rc.4.B fixes N51. `tool.fs.list` now returns `root:"workspace"` alongside its root-relative `path` (`.` is the root; `sub` is a child), so a model can reconstruct `workspace/sub` without exposing the host install path. The result field is additive; path resolution is unchanged. The rc.4.A real-hardware retest confirmed N47 (one `tool.fs.list` call, `count=2`), N48 (2 `empty_tool_name` retries then failed) and N50 (9B reads before answering); N52's redundant follow-up questions are observation-only. The rc.4.9 N43–N45, rc.4.8 N40–N42 and rc.4.7 N37/N38 fixes remain in force. The package still contains ten exes (five Chinese + five `-en`). **Windows conclusions must come from your real-hardware retest**; Wine 6.0.3 is only a startup/protocol smoke test, and cold-spawn/RSS/write-gate under Wine are not Windows conclusions.
+> Note: v1.2.1-rc.4.C documents N53: `boot_gate_status` / `write_gate_status` are three-state advisory labels (`pass` / `advisory` / `fail`), not a fourth gate; no threshold or computation changed. The rc.4.B real-hardware retest passed all five checks: N51 `root:"workspace"` + `path:"."` (count=2), N48 exactly two `empty_tool_name` retries then failed, N50 9B reads before answering, S4 `platform:"windows"` with 8/8 gates, and N42 5/5 clean force-kills. small-a was 10.0/20 bare vs 18.0/20 FeatherAgent in 346 s vs 120 s. N52 dropped to one follow-up and stays observation-only. See “Gate status semantics (N53)” below. The rc.4.9 N43–N45, rc.4.8 N40–N42 and rc.4.7 N37/N38 fixes remain in force. The package still contains ten exes (five Chinese + five `-en`). **Windows conclusions must come from your real-hardware retest**; Wine 6.0.3 is only a startup/protocol smoke test, and cold-spawn/RSS/write-gate under Wine are not Windows conclusions.
 >
 > rc.4.6 note: the rc.4.6 product fixes and structural refactor are described in its own section below; it also removes five structural debts found by a code audit. N32: Windows path backslashes in judge output no longer break JSON (parse standard JSON first, then repair only string-local invalid escapes, and send evidence paths with forward slashes). N33: the hard-coded 512 output cap becomes `Config.max_output` (default 2048), sent as `num_predict`/`max_tokens`; `finish=length` fails a review role and retries. N34: `bench --json` `gates` is boolean-only, with status/raw/thresholds moved to `diagnostics`. N35: `reliability` takes the worse of memory and CPU. The rc.4.5 N29–N31 fixes, rc.4.4 N23–N27, TUI top clamping and all earlier fixes remain in force. The package still contains ten exes (five Chinese + five `-en`). **Windows conclusions must come from your real-hardware retest**; Wine 6.0.3 is only a startup/protocol smoke test, and cold-spawn/RSS/write-gate under Wine are not Windows conclusions.
 
@@ -11,7 +11,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.4.B\
+D:\FeatherAgent-1.2.1-rc.4.C\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -22,10 +22,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.4.B`, then continue.
+Wait for `serve ready: 1.2.1-rc.4.C`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.4.B
+cd D:\FeatherAgent-1.2.1-rc.4.C
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -152,6 +152,18 @@ R1 checks (kernel stopped, release build):
 - `metrics.cold_spawn_ms_p50` is present and `gates.cold_spawn_lt_250ms` is true. Cold spawn is real `serve` process startup, not the in-process number.
 - Run bench 3 times; the warm result should stay under 100 ms without the 130–175 ms outliers from the old gate.
 
+### Gate status semantics (N53)
+
+`diagnostics.boot_gate_status` and `diagnostics.write_gate_status` are **three-state advisory labels**, not a fourth boolean gate:
+
+| Value | Meaning | `gates` boolean |
+|---|---|---|
+| `pass` | Reliability is `high` and the raw reading is inside the strict threshold | `true` |
+| `advisory` | The reading is not trusted (boot: reliability medium/low/unknown), or the Windows write gate is in its edge/untrusted margin; the raw reading may be outside the strict threshold but is not a hard failure | effective `true` |
+| `fail` | Reliability is `high` and the raw reading is outside the allowed margin | `false` |
+
+`boot_gate_raw` / `write_gate_raw` always preserve the raw threshold result. A run can therefore show `boot_gate_status:"advisory"` together with `gates.boot_lt_100ms:true`: warm boot was under 100 ms, but the environment reading was medium/low, so the label is advisory rather than pass. Do not infer a failure from `advisory`, and do not infer `pass` from a `true` gate alone.
+
 Q1/Q2 checks:
 
 - After `/stop`, the TUI status bar shows `cancelled` (source and binary verified; `findstr /C:"cancelled" .\featheragent-tui.exe`).
@@ -211,7 +223,16 @@ v1.2.1-rc.4 regression checks:
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
 
-v1.2.1-rc.4.B regression checks:
+v1.2.1-rc.4.C regression checks:
+
+1. **N53: gate status semantics.** Run `bench --json` and read `diagnostics.boot_gate_status` / `diagnostics.write_gate_status`. Each must be one of `pass`, `advisory`, `fail`. If `boot_gate_status` is `advisory` while `gates.boot_lt_100ms` is `true`, confirm `boot_gate_raw` and `reliability` explain it; that is the documented three-state behavior, not a failed gate. `gates` must remain boolean-only.
+2. **N51 regression.** Run the S1 prompt; `tool.fs.list` must still return `root:"workspace"`, root `path:"."`, and `count`.
+3. **N48/N50 regression.** The S2 provider-mock empty-name scenario must still produce exactly two `empty_tool_name` retries then failed; 9B S3 must read before reporting the missing file.
+4. **N42 regression.** Repeat 5/5 client force-kills; each new session must get one `chat.finished(ok)`.
+5. **small-a regression.** Record bare vs FeatherAgent score and time; rc.4.B measured 10.0/20 vs 18.0/20 and 346 s vs 120 s. This is a reference, not a fixed threshold.
+6. **rc.4.B and earlier regressions.** Keep the rc.4.B N51/N47/N48/N50 checks and the rc.4.9/rc.4.8/rc.4.7 checks below.
+
+v1.2.1-rc.4.B regression checks (historical):
 
 1. **N51: list root is explicit.** Run the S1 prompt “list every file under the workspace directory”. The `tool.fs.list` result must contain `root:"workspace"`, `path:"."` for the root listing, `count`, `entries` and `truncated:false`. The model should be able to say `workspace/t1.txt` or `workspace/sub` without guessing the install path. A subdirectory listing must keep `root:"workspace"` and put the child in `path`.
 2. **N47/N48/N50 regression.** Rerun the rc.4.A S1/S2/S3 checks below: one real `tool.fs.list` call with `t1.txt`, two `empty_tool_name` retries then failed, and 9B `tool.fs.read` before reporting the missing file. The rc.4.A report already passed all three on real hardware; this run confirms the additive `root` field did not disturb them.
@@ -339,13 +360,13 @@ v1.2.1 additional checks:
 - N14: 4B models can drift on multi-task long flows; use a ≥7B exec model and repeat the test baseline. Single 4B runs are observational.
 - Old `<workspace_root>/<session>/` empty directories are not auto-cleaned; delete manually after confirming they are empty.
 - WebUI Markdown/icons were verified in a real Linux browser; TUI Markdown is unit-tested only and still needs PTY confirmation.
-- Wine smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.4.B (contract 1.0)`; `doctor` passes; three `bench --json` runs complete. Warm P50 **226.580 / 222.323 / 221.568 ms**; cold spawn **989.941 / 965.016 / 977.008 ms**; RSS **18,560 / 18,560 / 18,560 KiB**; write P95 **6,528.1 / 6,479.6 / 6,470.6 µs**. Five of eight gates pass: `boot_lt_100ms`, `cold_spawn_lt_250ms` and `rss_le_15mb` are red because Wine's process overhead is much slower, while write and the remaining gates pass; `diagnostics.platform:"windows"`, `write_gate_status:"pass"`, `write_gate_raw:true`; `gates` is all boolean, `reliability:"high"` (`mem=19%,cpu=0% / 2% / 0%`). `serve` + `chat` returned `status=ok`. The stub was in the test directory only and is **not** in the package. Wine remains a smoke test, not a Windows conclusion.
+- Wine smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.4.C (contract 1.0)`; `doctor` passes; three `bench --json` runs complete. Warm P50 **77.177 / 73.772 / 76.558 ms**; cold spawn **358.702 / 350.566 / 350.047 ms**; RSS **18,560 / 18,688 / 18,688 KiB**; write P95 **4,740.9 / 4,625.7 / 4,726.0 µs**. Six of eight gates pass: `cold_spawn_lt_250ms` and `rss_le_15mb` are red because Wine's process overhead is much slower, while boot, write and the remaining gates pass; `diagnostics.platform:"windows"`, `boot_gate_status:"pass"`, `write_gate_status:"pass"`, `write_gate_raw:true`; `gates` is all boolean, `reliability:"high"` (`mem=19%,cpu=0%` on all three). `serve` + `chat` returned `status=ok`. The stub was in the test directory only and is **not** in the package. Wine remains a smoke test, not a Windows conclusion.
 - Still untested: high-DPI/Chinese rendering, real Ollama 7B/4B metrics, proxy environments, network/sync drives, 24h soak.
 
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.4.B-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.4.C-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, and `CHANGELOG.md`.

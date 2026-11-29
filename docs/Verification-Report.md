@@ -1,10 +1,25 @@
-# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.4.B)
+# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.4.C)
 
-> Date: 2026-11-29 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.4.B` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
+> Date: 2026-11-29 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.4.C` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
 >
 > Principle: **no number without a measurement**. Every number below comes from a real local run. Uncovered items are listed in §8; inference is never presented as measurement.
 
-## v1.2.1-rc.4.B summary (current candidate)
+## v1.2.1-rc.4.C summary (current candidate)
+
+The rc.4.B Windows retest passed all five handoff checks and the added N42 recheck: S1 `tool.fs.list` returned `root:"workspace"`, `path:"."`, `count=2`; S2 produced exactly two `empty_tool_name` retries then failed; S3's 9B read before reporting the missing file (one follow-up, N52 observation); S4 returned `platform:"windows"` with 8/8 boolean gates; N42 was 5/5 clean; small-a scored 18.0/20 vs 10.0/20 bare in 120 s vs 346 s. The only new item is N53: `boot_gate_status:"advisory"` can coexist with `gates.boot_lt_100ms:true`, which needed a three-state definition.
+
+| Item | Treatment | Verification |
+|---|---|---|
+| N53 gate status wording | Documentation only. `diagnostics.boot_gate_status` / `write_gate_status` are three-state advisory labels: `pass` = reliability high and raw within threshold; `fail` = reliability high and raw outside margin; `advisory` = reading not trusted (boot) or Windows write edge margin, not a hard failure. `*_gate_raw` keeps the raw result; `gates` remains boolean-only | Bilingual Windows guides, README and verification report; no code, threshold or computation change. The rc.4.B Windows bench observed `boot_gate_status:"advisory"` with `boot_lt_100ms:true`, confirming the wording case |
+| rc.4.B report and data archived | S1–S4, N42 and small-a rows; N52 dropped to one follow-up and stays observation-only | Report under `docs/model-test-reports/reports/`; new `data/windows-handoff-rc.4.B.csv` with 6 rows; report index **18 reports** |
+
+Linux full suite: **223 items, 222 passed, 1 ignored** (`local_web_search_tool_via_kernel`, needs public network). Breakdown: 89 lib, 35 plugin ×2, 5 kernel, 6 TUI, 4 WebUI ×2, 2 golden, 43 integration (42 passed, 1 ignored). `cargo fmt`, version consistency, generated-source consistency and the English Web bundle check pass; `scripts/ci.sh` passes. Release bench (3 consecutive runs): kernel **2,583,904 B (2.46 MiB)**; warm P50 **1.194 / 1.178 / 1.183 ms**, P90 **1.198 / 1.186 / 1.260 ms**; cold spawn P50 **3.086 / 1.819 / 1.829 ms**; RSS **3,328 / 3,456 / 3,456 KiB**; write P95 **2.604 / 2.604 / 2.714 µs**; assemble P95 **0.124 / 0.131 / 0.125 ms**; RPC P95 **0.028 / 0.029 / 0.026 ms**; all eight boolean gates true, `diagnostics.platform:"linux"`, `boot_gate_status:"pass"`, `write_gate_status:"pass"`, `write_gate_raw:true`; `reliability` is high on all three (`mem=17%,cpu=69%`), with `boot_gate_trusted=true`.
+
+Windows x64 cross-compiled **10 exes**; kernel exe **2,324,992 B (2.22 MiB)**; objdump imports are system DLLs only (advapi32, api-ms-win-core-synch, bcrypt, bcryptprimitives, kernel32, msvcrt, ntdll, user32, ws2_32), with no libgcc/libwinpthread/libstdc++. Wine 6.0.3 with a temporary `bcryptprimitives` stub (not shipped): `version` prints `FeatherAgent 1.2.1-rc.4.C (contract 1.0)`; `doctor` passes; three `bench --json` runs complete. Warm P50 **77.177 / 73.772 / 76.558 ms**; cold **358.702 / 350.566 / 350.047 ms**; RSS **18,560 / 18,688 / 18,688 KiB**; write P95 **4,740.9 / 4,625.7 / 4,726.0 µs**; 6 of 8 gates pass, with `cold_spawn_lt_250ms` and `rss_le_15mb` red under Wine while boot, write and the rest pass; `platform:"windows"`, `boot_gate_status:"pass"`, `write_gate_status:"pass"`, `write_gate_raw:true`; `gates` is all boolean, `reliability:"high"` (`mem=19%,cpu=0%` on all three). `serve` + `chat` returned `status=ok`. The stub is not shipped and Wine is not a Windows baseline. The Windows zip bytes and SHA-256 are in the release notes.
+
+Not verified: N53 is documentation-only, so there is no behavioral claim beyond the existing N9 labeling; Windows real-hardware threshold values under sustained load; TUI/WebUI feel, proxy, high-DPI, network-drive/24h, macOS/arm64. Wine remains a startup/protocol smoke test, not a Windows conclusion.
+
+## v1.2.1-rc.4.B summary (historical, released)
 
 The rc.4.A real-hardware retest (Windows 11, Ollama 0.32.9, RTX 5060 Laptop; `qwen3.5:4b` for S1 and `qwen3.5:9b-q4_K_M` for S3) confirmed N47/N48/N50 but exposed N51: `tool.fs.list` returned `path:"."` without saying which root `.` denoted. This release adds an additive `root:"workspace"` field; `path` remains root-relative and path resolution and permissions are unchanged. N52 (two redundant follow-up questions from the 9B) is observation-only.
 

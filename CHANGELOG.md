@@ -1,6 +1,19 @@
 # Changelog
 
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.B` is the current public release candidate and does not replace a stable release.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.C` is the current public release candidate and does not replace a stable release.
+
+## [1.2.1-rc.4.C] - 2026-11-29
+
+### Changed
+- N53: `diagnostics.boot_gate_status` / `write_gate_status` are now explicitly documented as three-state advisory labels (`pass` / `advisory` / `fail`): `pass` = reliability high and raw within threshold, `fail` = reliability high and raw outside margin, `advisory` = reading not trusted (boot) or Windows write edge margin and not a hard failure. `*_gate_raw` keeps the raw result; `gates` remains boolean-only. No threshold, computation or wire change.
+
+### Added
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.B.md` and `data/windows-handoff-rc.4.B.csv`; the report index is now 18 reports.
+
+### Documentation
+- rc.4.B real-hardware retest: N51/N48/N50 and S4 8/8 passed; N42 5/5 clean; small-a 18.0/20 vs 10.0/20 in 120 s vs 346 s; N52 dropped to one follow-up and stays observation-only.
+- Linux suite: 223 items, 222 passed, 1 ignored; `scripts/ci.sh` passes.
+- Added bilingual rc.4.C change notes; README, Windows guide, verification report and wire-format version now target rc.4.C.
 
 ## [1.2.1-rc.4.B] - 2026-11-29
 

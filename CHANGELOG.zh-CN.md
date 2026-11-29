@@ -1,6 +1,19 @@
 # Changelog
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.B` 是当前公开仓库候选版，尚未替代稳定版。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.C` 是当前公开仓库候选版，尚未替代稳定版。
+
+## [1.2.1-rc.4.C] - 2026-11-29
+
+### 变更
+- N53：`diagnostics.boot_gate_status` / `write_gate_status` 明确为三态建议标签（`pass` / `advisory` / `fail`）：`pass` 表示可信且原始读数在阈值内，`fail` 表示可信但原始读数超出余量，`advisory` 表示读数不可信（启动门禁）或 Windows 写入边缘余量，不作硬失败。`*_gate_raw` 保留原始结果，`gates` 仍只含布尔。未改阈值、计算或 wire。
+
+### 新增
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.B.md` 与 `data/windows-handoff-rc.4.B.csv`；报告索引现为 18 份。
+
+### 文档
+- rc.4.B 真机复测：N51/N48/N50 与 S4 8/8 全过；N42 5/5 干净；small-a 18.0/20 对 10.0/20，120s 对 346s；N52 降为 1 个反问且仅观察。
+- Linux 全量 223 项、222 通过、1 ignored；`scripts/ci.sh` 通过。
+- 新增 rc.4.C 中英变更说明；README、Windows 指南、验证报告与 Wire Format 适用版本改为 rc.4.C。
 
 ## [1.2.1-rc.4.B] - 2026-11-29
 

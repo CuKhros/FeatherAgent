@@ -43,8 +43,9 @@ Reports that only contain build/UI defect checklists are intentionally excluded.
 | [v1.2.1-rc.4.8](reports/Windows真机复测报告-v1.2.1-rc.4.8.md) | Targeted ML02/ML10: N40 3/3, N41 4/4 by content; N42 5/5 clean; N43/N44/N45 exposed; ML10 length span 140–3514 | Confirms formula, step and stale-turn fixes; isolates judge empty evidence, malformed XML tail and self-reversal |
 | [v1.2.1-rc.4.9](reports/Windows真机复测报告-v1.2.1-rc.4.9.md) | Tool mini-paper across eight models (6 tasks / 18 points): `qwen3.5:4b` 17/18 (91 s) first, coder and vl 15/18, 9B 14/18, `qwen2.5:7b` 7/18, R1 series and `qwen3:4b` 0/18; 0/8 used `tool.fs.list`; N43 2/2 with no degradation and N44 2/2 kept the body | First multi-model tool-capability comparison; exposes directory-tool discoverability and the missing empty-name circuit breaker |
 | [v1.2.1-rc.4.A](reports/Windows真机复测报告-v1.2.1-rc.4.A.md) | Handoff S1–S3 all pass: N47 one `tool.fs.list` call (count=2), N48 two `empty_tool_name` retries then failed, N50 9B reads before answering; S4 small-c 9.5 vs 12.0, 276 s vs 60 s; exposes N51 path wording | Confirms N47/N48/N50 on Windows real hardware; N52 is observation only |
+| [v1.2.1-rc.4.B](reports/Windows真机复测报告-v1.2.1-rc.4.B.md) | Checklist 5/5: N51 `root="workspace"`, path="."; N48 two retries then failed; 9B read before reporting missing; bench `platform="windows"` 8/8; N42 5/5; small-a 18.0/20 vs 10.0/20, 120 s vs 346 s; only N53 gate-status wording remains | Confirms rc.4.B has no functional regression; N52 dropped to one follow-up as model variance |
 
-Seventeen reports are preserved in their original Chinese wording. Local Windows usernames were replaced before publication. Commands, ports, model names, and event traces are unchanged.
+Eighteen reports are preserved in their original Chinese wording. Local Windows usernames were replaced before publication. Commands, ports, model names, and event traces are unchanged.
 
 ## Exam papers
 
@@ -64,6 +65,7 @@ Seventeen reports are preserved in their original Chinese wording. Local Windows
 | [`data/tool-small-rc.4.9.csv`](data/tool-small-rc.4.9.csv) | Per-task scores, latency and T3 tool choice for the eight-model rc.4.9 tool mini-paper |
 | [`data/review-and-xml-rc.4.9-targeted.csv`](data/review-and-xml-rc.4.9-targeted.csv) | Targeted rc.4.9 rows for N43 empty evidence and N44 malformed XML tail |
 | [`data/windows-handoff-rc.4.A.csv`](data/windows-handoff-rc.4.A.csv) | Four rc.4.A Windows-handoff rows (S1–S4), including the empty-name breaker and the small-c regression |
+| [`data/windows-handoff-rc.4.B.csv`](data/windows-handoff-rc.4.B.csv) | Six rc.4.B Windows-handoff rows: S1–S5, bench and the N42 kill cycle |
 
 ## Caveats
 

@@ -43,8 +43,9 @@
 | [v1.2.1-rc.4.8](reports/Windows真机复测报告-v1.2.1-rc.4.8.md) | ML02/ML10 定向：N40 3/3、N41 按内容 4/4；N42 5/5 干净；暴露 N43/N44/N45；ML10 长度跨度 140–3514 | 确认公式、分步与残留 turn 修复；分离 judge 空 evidence、畸形 XML 尾与自我推翻 |
 | [v1.2.1-rc.4.9](reports/Windows真机复测报告-v1.2.1-rc.4.9.md) | 8 模型工具小卷（6 题 / 18 分）：`qwen3.5:4b` 17/18（91s）第一，coder 与 vl 15/18，9B 14/18，`qwen2.5:7b` 7/18，R1 系列与 `qwen3:4b` 0/18；8/8 无人使用 `tool.fs.list`；N43 2/2 未降级、N44 2/2 正文保留 | 首份多模型工具能力横评；暴露列目录工具可发现性与空名调用熔断缺失 |
 | [v1.2.1-rc.4.A](reports/Windows真机复测报告-v1.2.1-rc.4.A.md) | 真机交接 S1–S3 全过：N47 一次调用 `tool.fs.list`（count=2）、N48 2 次 `empty_tool_name` 后熔断、N50 9B 先 read；S4 small-c 9.5 vs 12.0，276s vs 60s；暴露 N51 路径表述 | 确认 N47/N48/N50 在 Windows 真机生效；N52 仅观察 |
+| [v1.2.1-rc.4.B](reports/Windows真机复测报告-v1.2.1-rc.4.B.md) | 清单五项全过：N51 `root="workspace"`、path="."；N48 2 次 retry 后 failed；9B 先 read 后报缺失；bench `platform="windows"` 8/8；N42 5/5；small-a 18.0/20 vs 10.0/20，120s vs 346s；仅 N53 门禁三态文档待明确 | 确认 rc.4.B 无功能回归；N52 降为 1 个反问，属模型波动 |
 
-共 17 份报告保留原始中文表述。公开前已替换本机 Windows 用户名；命令、端口、模型名和事件记录都未改动。
+共 18 份报告保留原始中文表述。公开前已替换本机 Windows 用户名；命令、端口、模型名和事件记录都未改动。
 
 ## 试卷库
 
@@ -64,6 +65,7 @@
 | [`data/tool-small-rc.4.9.csv`](data/tool-small-rc.4.9.csv) | rc.4.9 的 8 模型工具小卷逐题得分、耗时与 T3 实际选型 |
 | [`data/review-and-xml-rc.4.9-targeted.csv`](data/review-and-xml-rc.4.9-targeted.csv) | rc.4.9 的 N43 空 evidence 与 N44 畸形 XML 尾定向行 |
 | [`data/windows-handoff-rc.4.A.csv`](data/windows-handoff-rc.4.A.csv) | rc.4.A 真机交接 S1–S4 四行，含空名熔断与 small-c 回归 |
+| [`data/windows-handoff-rc.4.B.csv`](data/windows-handoff-rc.4.B.csv) | rc.4.B 真机交接 S1–S5、bench 与 N42 强杀六行 |
 
 ## 读数据时要注意
 

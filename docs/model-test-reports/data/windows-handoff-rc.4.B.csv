@@ -1,0 +1,7 @@
+version,scenario,model,status,score,full_score,baseline_score,seconds,baseline_seconds,detail
+v1.2.1-rc.4.B,S1_N51,qwen3.5:4b,pass,,,,,,"tool.call=['tool.fs.list']; root='workspace'; path='.'; count=2; entries=[.featheagent,t1.txt]"
+v1.2.1-rc.4.B,S2_N48,provider-mock,pass,,,,,,"Exactly 2 empty_tool_name retries; no tool.call name=''; third failed with name-empty limit-3"
+v1.2.1-rc.4.B,S3_N50,qwen3.5:9b-q4_K_M,pass,,,,,,"tool.fs.read first; missing file reported; no fabricated content; one follow-up question"
+v1.2.1-rc.4.B,S4_bench,n/a,pass,,,,,,"platform='windows'; 8/8 gates; warm 46 ms; cold 181 ms; write P95 3,980 us; boot_gate_status=advisory"
+v1.2.1-rc.4.B,N42_kill,qwen3.5:4b,pass,,,,,,"5/5 kill exit=137 then new session ok; single chat.finished(ok) per new client"
+v1.2.1-rc.4.B,S5_small_a,qwen3.5:4b,pass,18.0,20,10.0,120,346,"FA 18/20 vs bare 10/20; FA 120 s vs 346 s; 0 empty responses vs bare multiple"
