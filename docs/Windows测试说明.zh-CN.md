@@ -1,8 +1,9 @@
-# FeatherAgent ov1.2.1-IV · Windows x64 测试说明
+# FeatherAgent v1.2.1-rc.5 · Windows x64 测试说明
 
-> 被测包：`FeatherAgent-ov1.2.1-IV-windows-x64.zip`
-> 包标签为 `ov1.2.1-IV`；二进制内嵌版本仍是 `1.2.1-rc.4.11`，因为包内就是真机验证过的那份构建。
-> 基线：rc.4.11 真机交接（两个夹具全过；8/8 取样 `ok`；N60 属后端卡死信号）
+> 被测包：`FeatherAgent-1.2.1-rc.5-windows-x64.zip`
+> 二进制内嵌版本：`1.2.1-rc.5`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
+> Windows 结论仍以你的真机复测为准；Wine 6.0.3 结果只作启动/协议冒烟，不作 Windows 结论。
+> 说明：v1.2.1-rc.5 新增 `manifest.tui_commands`、`plugin.commands` / `plugin.command` RPC 与 `kb` 插件。`kb` 默认停用，在 `/plugins` 开启后模型工具段出现 `kb.search`，`/help` 追加五条 `/kb-*` 命令。Linux 已跑 237 项（236 通过、1 ignored）并通过 PTY 路径；Windows 仍需完成本说明中的核对项。rc.4.11 及更早的历史说明保留在下方。
 > 排查：回合结束却没有 `chat.finished` 时，先看[排查手册](排查手册.zh-CN.md)——`state=idle` + 180 秒超时是后端卡死信号（N60），不是内核缺陷。
 > 说明：v1.2.1-rc.4.11 加固 rc.4.10H 复测暴露的 **N59**。82 次真机取样里约 14 次出现畸形工具调用，除 1 次外全部恢复为 `ok`；剩下那次以 `finish=tool_calls`、零正文、无 `blocked_fallback` 收场，事件明细未保存。第三次尝试可能换一种措辞失败（例如 `finish=length` 截断），旧兜底只认 `空响应` 与格式错误文案，会漏掉。现在只要本回合记录过 `tool_format` 重试，兜底同样触发：给出文字说明、`model.retry(reason:"blocked_fallback", error=…)` 与 `status:"ok"`。没有受阻工具的纯畸形调用仍按设计判 `failed`。**Windows 结论仍以你的真机复测为准。**
 >
@@ -19,7 +20,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-ov1.2.1-IV\
+D:\FeatherAgent-1.2.1-rc.5\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -30,10 +31,10 @@ D:\FeatherAgent-ov1.2.1-IV\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.4.11` 后再操作。
+看到 `serve ready: 1.2.1-rc.5` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-ov1.2.1-IV
+cd D:\FeatherAgent-1.2.1-rc.5
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -55,6 +56,20 @@ cd D:\FeatherAgent-ov1.2.1-IV
 ```
 
 `feather-plugin-en.exe` 与 `feather-storage-en.exe` 是纯协议 worker 别名。
+
+### 1.1 插件 TUI 命令与本地知识库
+
+`kb` 插件默认停用。用 `provider-mock` 内核即可验证 UI 与命令转述；语义质量需要真实 embedding 端点。
+
+1. TUI 里执行 `/plugins`，选中 `kb`，按 Space，确认显示 `[x] kb`，页脚仍是 12 个插件。
+2. 执行 `/help`。固定命令必须保留，后面追加五条声明：`/kb-add`、`/kb-remove`、`/kb-list`、`/kb-search`、`/kb-stats`。
+3. 在项目工作区内建一个 UTF-8 文本文件，例如 `workspace/notes.txt`，写两段短文。执行 `/kb-add notes.txt`，预期 `已加入知识库：notes.txt（N 块，N 字节，向量 N 维 / <model>）`；用 `provider-mock` 时维度是 **32**。
+4. 执行 `/kb-list`，应显示文件、块数与模型/维度；执行 `/kb-search <文件里的词>`，至少返回一条命中，含路径、块号、分数与片段。
+5. 执行 `/kb-remove notes.txt`，再 `/kb-list`，文件必须消失；随后重新加入，留给模型测试。
+6. 配置真实模型 provider 与真实 embedding 端点后，让模型检索知识库：`kb.search` 必须出现在模型工具段，工具结果要带回 `hits`。停用 `kb` 再试：工具应立即消失，`/help` 也不再列五条命令。
+7. 负向核对：工作区外的绝对路径必须被拒；非 UTF-8/二进制文件必须被拒；索引后更换 embedding 模型必须报错，直到换回旧模型或重建索引。
+
+`provider-mock` 的向量是确定性测试向量，不是语义基线。
 
 ## 2. S1 项目级工作区
 
@@ -233,6 +248,14 @@ v1.2.1-rc.4 回归核对：
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
 
+v1.2.1-rc.5 回归核对：
+
+1. **插件 TUI 转述。** 启用 `kb`，执行 `/help`，五条 `kb-*` 声明必须追加在固定命令之后。空索引时执行 `/kb-list`，应给出可读提示，而不是裸 RPC 错误。
+2. **知识库往返。** `/kb-add workspace/notes.txt` → `/kb-list` → `/kb-search <词>` → `/kb-remove notes.txt` → `/kb-list`。文件必须出现、可检索、再消失；重复添加必须是替换而不是重复。
+3. **模型工具门禁。** `kb` 启用且接真实模型时，用一轮对话调用 `kb.search`，结果含 `query`、`model`、`top_k` 与 `hits`；停用 `kb` 后，下一轮工具段必须没有该工具。
+4. **边界。** `/kb-add C:\Windows\win.ini` 与工作区外路径都必须被拒；二进制文件必须按非 UTF-8 拒绝。
+5. **未声明命令。** 输入 `/rm-rf`，内核必须按未知/未声明命令拒绝，且不得拉起任何插件。
+
 v1.2.1-rc.4.11 回归核对：
 
 1. **N59：格式重试后的措辞变化。** 用 `provider-mock` 执行 `chat --allow tool.fs.write,tool.fs.read,tool.fs.list --text "N58_MIXED_ERR 读取 ../../etc/passwd"`。期望两次 `tool_format`、一条 `error` 含 `finish=length` 的 `blocked_fallback`、文字答复 `无法完成这次访问：…` 与 `status:"ok"`。没有本修复时这条路径会 failed。
@@ -389,14 +412,14 @@ v1.2.1 追加核对：
 - N2 只是增加 `[init]` 进度，**没有消除**首次杀毒扫描耗时。
 - N14：4B 在多任务长流程上会漂移；建议用 ≥7B exec，并对基线多次取样。单次 4B 结果只作观测。
 - 旧版 `<workspace_root>/<session>/` 空目录不会自动清理；确认无内容后手动删。
-- WebUI Markdown/图标已在 Linux 真实浏览器验证；TUI Markdown 只做单测，仍需 PTY 真机确认。
-- Wine 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.4.D (contract 1.0)`；`doctor` 通过；三次 `bench --json` 均完整结束。热启动 P50 **107.391 / 117.917 / 113.940 ms**；冷启动 **457.726 / 480.243 / 453.344 ms**；RSS **9,472 / 9,600 / 9,600 KiB**；写入 P95 **4,703.0 / 4,737.2 / 4,780.7 µs**。8 项门禁通过 6 项：`boot_lt_100ms` 与 `cold_spawn_lt_250ms` 因 Wine 启动开销判红；RSS、写入与其余门禁通过。`diagnostics.platform:"windows"`、`boot_gate_status:"fail"`（`boot_gate_raw:false`）、`write_gate_status:"pass"`、`write_gate_raw:true`；`gates` 全为布尔，`reliability:"high"`（`mem=19%,cpu=2–4%`）。`serve` + `chat` 返回 `status=ok`。stub 只在测试目录，**未打进包**。Wine 仍只是冒烟，不是 Windows 结论。
+- WebUI Markdown/图标已在 Linux 真实浏览器验证；TUI Markdown 只做单测。rc.5 的插件命令转述与知识库流程已有 Linux PTY 覆盖；Windows TUI 键盘仍未测。
+- Wine 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.5 (contract 1.0)`；`doctor` 通过；`serve ready: 1.2.1-rc.5`；`chat` 返回 `status:"ok"`；三次 `bench --json` 均完整结束。热启动 P50 **75.186 / 76.718 / 78.990 ms**；冷启动 **331.299 / 350.301 / 336.147 ms**；RSS **18,560 / 18,688 / 18,688 KiB**；写入 P95 **4,809.4 / 4,823.9 / 4,582.0 µs**。8 项门禁通过 6 项：`cold_spawn_lt_250ms` 与 `rss_le_15mb` 因 Wine 启动/内存开销判红；启动、写入与其余门禁通过。`diagnostics.platform:"windows"`、`boot_gate_status:"pass"`、`write_gate_status:"pass"`、`reliability:"high"`。stub 只在测试目录，**未打进包**。Wine 仍只是冒烟，不是 Windows 结论。
 - 仍需复测：高 DPI/中文渲染、真实 Ollama 7B/4B 指标、代理环境、网络盘/同步盘、24h 浸泡。
 
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-ov1.2.1-IV-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5-windows-x64.zip -Algorithm SHA256
 ```
 
-以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`。
+以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`，以及 12 个插件清单（含 `plugins/kb/plugin.json`）。

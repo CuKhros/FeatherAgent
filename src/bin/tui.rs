@@ -1047,7 +1047,25 @@ impl App {
                     .iter()
                     .any(|f| f.get("options_source").and_then(|x| x.as_str()) == Some("models"));
                 let (models, model_hint) = if wants_models {
-                    match self.conn.client.call("provider.models", json!({})) {
+                    // 插件页可能配置的是独立向量端点：把本页的 provider/base_url/api_key
+                    // 一起传给内核，避免模型下拉永远只列全局聊天模型。
+                    let mut model_req = serde_json::Map::new();
+                    for key in ["provider", "base_url", "model", "api_key"] {
+                        if let Some(i) = fields
+                            .iter()
+                            .position(|f| f.get("key").and_then(|x| x.as_str()) == Some(key))
+                        {
+                            let value = text.get(i).cloned().unwrap_or_default();
+                            if !value.trim().is_empty() {
+                                model_req.insert(key.into(), json!(value.trim()));
+                            }
+                        }
+                    }
+                    match self
+                        .conn
+                        .client
+                        .call("provider.models", Value::Object(model_req))
+                    {
                         Ok(mv) => {
                             let list: Vec<String> = mv
                                 .get("models")
@@ -1625,19 +1643,22 @@ impl App {
             }
             "workspace" | "project" => {
                 if arg.is_empty() {
-                    self.status = "用法: /workspace <项目名>；项目位于 workspace_root 下一层".into();
+                    self.status =
+                        "用法: /workspace <项目名>；项目位于 workspace_root 下一层".into();
                 } else {
                     match self
                         .conn
                         .client
                         .call("workspace.create", json!({"name": arg}))
                     {
-                        Ok(v) => self.status = format!(
-                            "已创建项目 {}（{}）；/new <会话> {} 可绑定",
-                            v["name"].as_str().unwrap_or(arg),
-                            v["path"].as_str().unwrap_or(""),
-                            arg
-                        ),
+                        Ok(v) => {
+                            self.status = format!(
+                                "已创建项目 {}（{}）；/new <会话> {} 可绑定",
+                                v["name"].as_str().unwrap_or(arg),
+                                v["path"].as_str().unwrap_or(""),
+                                arg
+                            )
+                        }
                         Err(e) => self.status = format!("创建项目失败: {e}"),
                     }
                 }
@@ -1651,7 +1672,11 @@ impl App {
                             format!(
                                 "{}  {}",
                                 w["name"].as_str().unwrap_or("?"),
-                                if w["has_agent"].as_bool().unwrap_or(false) { "(.featheagent)" } else { "" }
+                                if w["has_agent"].as_bool().unwrap_or(false) {
+                                    "(.featheagent)"
+                                } else {
+                                    ""
+                                }
                             )
                         })
                         .collect::<Vec<_>>()
@@ -1688,7 +1713,9 @@ impl App {
             "stop" | "cancel" => {
                 if let Some(id) = &self.session {
                     match self.conn.client.call("chat.stop", json!({"session": id})) {
-                        Ok(_) => self.status = "已紧急停止；已生成内容与上下文已保存在会话日志".into(),
+                        Ok(_) => {
+                            self.status = "已紧急停止；已生成内容与上下文已保存在会话日志".into()
+                        }
                         Err(e) => self.status = format!("停止失败: {e}"),
                     }
                 }
@@ -1698,7 +1725,11 @@ impl App {
                     self.status = "先 /new 或 /use".into();
                     return;
                 };
-                let text = if rest.is_empty() { arg.to_string() } else { format!("{arg} {rest}") };
+                let text = if rest.is_empty() {
+                    arg.to_string()
+                } else {
+                    format!("{arg} {rest}")
+                };
                 if text.trim().is_empty() {
                     self.status = "用法: /steer <插入给模型的引导>".into();
                     return;
@@ -1720,7 +1751,11 @@ impl App {
                     self.status = "先 /new 或 /use".into();
                     return;
                 };
-                match self.conn.client.call("context.compact", json!({"session": id})) {
+                match self
+                    .conn
+                    .client
+                    .call("context.compact", json!({"session": id}))
+                {
                     Ok(v) => {
                         self.messages.push((
                             "系统".into(),
@@ -1741,11 +1776,44 @@ impl App {
                 self.status = "插件管理：Space 启停，r 刷新，Esc 返回".into();
             }
             "clear" => self.messages.clear(),
-            "help" => self.messages.push((
-                "系统".into(),
-                "/new [id] [项目] /workspace <项目> /workspaces /use <id> /fork [id]\n/stop /steer <引导> /compact /settings /plugins /clear /quit\n@<路径> 添加附件；运行中直接输入文本=插入引导；/stop=紧急停止并保存上下文".into(),
-            )),
-            _ => self.status = format!("未知命令 /{name}"),
+            "help" => {
+                let mut text = "/new [id] [项目] /workspace <项目> /workspaces /use <id> /fork [id]\n/stop /steer <引导> /compact /settings /plugins /clear /quit\n@<路径> 添加附件；运行中直接输入文本=插入引导；/stop=紧急停止并保存上下文".to_string();
+                // 插件命令由插件声明、内核转述；TUI 只把 usage/description 原样列出。
+                if let Ok(v) = self.conn.client.call("plugin.commands", json!({})) {
+                    for c in v["commands"].as_array().into_iter().flatten() {
+                        let usage = c["usage"].as_str().unwrap_or("");
+                        let description = c["description"].as_str().unwrap_or("");
+                        if !usage.is_empty() {
+                            text.push_str(&format!("\n{usage}  {description}"));
+                        }
+                    }
+                }
+                self.messages.push(("系统".into(), text));
+            }
+            _ => {
+                // 固定命令未命中时交给内核：只有已启用插件声明过的命令才会被执行。
+                let raw_args = cmd.trim_start().strip_prefix(name).unwrap_or("").trim();
+                let params = json!({
+                    "command": name,
+                    "args": raw_args,
+                    "session": self.session,
+                });
+                match self.conn.client.call("plugin.command", params) {
+                    Ok(v) => {
+                        let text = v
+                            .pointer("/result/text")
+                            .and_then(|x| x.as_str())
+                            .map(|s| s.to_string())
+                            .unwrap_or_else(|| {
+                                serde_json::to_string_pretty(&v["result"])
+                                    .unwrap_or_else(|_| v["result"].to_string())
+                            });
+                        self.messages.push(("系统".into(), text));
+                        self.status.clear();
+                    }
+                    Err(e) => self.status = format!("/{name}: {e}"),
+                }
+            }
         }
     }
 

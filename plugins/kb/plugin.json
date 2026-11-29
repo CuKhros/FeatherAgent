@@ -1,0 +1,117 @@
+{
+  "manifest": {
+    "name": "kb",
+    "version": "1.2.1-rc.5",
+    "api": ">=1.0 <2.0",
+    "capabilities": [
+      "kb.search",
+      "kb.index"
+    ],
+    "permissions": [
+      "fs:read",
+      "net:local"
+    ],
+    "category": "knowledge",
+    "tui_commands": [
+      {
+        "name": "kb-add",
+        "usage": "/kb-add <工作区内路径>",
+        "description": "把 UTF-8 文本文件切块并写入本地向量知识库"
+      },
+      {
+        "name": "kb-remove",
+        "usage": "/kb-remove <相对路径或文件名>",
+        "description": "从知识库删除一个文件及其全部向量块"
+      },
+      {
+        "name": "kb-list",
+        "usage": "/kb-list",
+        "description": "列出知识库内的文件、块数与当前向量模型"
+      },
+      {
+        "name": "kb-search",
+        "usage": "/kb-search <关键词>",
+        "description": "按当前向量模型检索知识库并显示命中片段"
+      },
+      {
+        "name": "kb-stats",
+        "usage": "/kb-stats",
+        "description": "查看知识库规模、向量维度与索引文件位置"
+      }
+    ],
+    "settings": {
+      "title": "本地知识库 kb",
+      "description": "本地向量知识库。必须选择一个专用的 embedding 模型；文件只允许来自当前项目工作区。",
+      "fields": [
+        {
+          "key": "provider",
+          "label": "向量 Provider 插件",
+          "type": "string",
+          "default": "provider-ollama",
+          "placeholder": "provider-ollama",
+          "description": "负责 embedding 的 provider 插件名；provider-mock 使用确定性向量，仅用于测试。"
+        },
+        {
+          "key": "model",
+          "label": "向量模型",
+          "type": "string",
+          "default": "nomic-embed-text",
+          "placeholder": "nomic-embed-text",
+          "options_source": "models",
+          "allow_custom": true,
+          "description": "专用 embedding 模型，不能用聊天模型代替。"
+        },
+        {
+          "key": "base_url",
+          "label": "向量服务 Base URL",
+          "type": "string",
+          "default": "",
+          "placeholder": "留空跟随全局 provider",
+          "description": "Ollama 默认 http://127.0.0.1:11434；OpenAI 兼容服务填写含 /v1 的根地址，如 http://127.0.0.1:8080/v1。"
+        },
+        {
+          "key": "top_k",
+          "label": "默认检索条数",
+          "type": "int",
+          "default": 5,
+          "min": 1,
+          "max": 20,
+          "step": 1
+        },
+        {
+          "key": "chunk_chars",
+          "label": "分块字符数",
+          "type": "int",
+          "default": 1200,
+          "min": 200,
+          "max": 8000,
+          "step": 100
+        },
+        {
+          "key": "overlap",
+          "label": "块间重叠字符数",
+          "type": "int",
+          "default": 200,
+          "min": 0,
+          "max": 1000,
+          "step": 50
+        },
+        {
+          "key": "min_score",
+          "label": "最低相似度",
+          "type": "number",
+          "default": 0,
+          "min": 0,
+          "max": 1,
+          "step": 0.01,
+          "description": "低于该余弦相似度的片段不返回；0 表示不过滤。"
+        }
+      ]
+    }
+  },
+  "program": "../../feather-plugin",
+  "args": [
+    "kb"
+  ],
+  "enabled": false
+}

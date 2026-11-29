@@ -1,6 +1,22 @@
 # Changelog
 
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.11` is the hardware-verified build behind the **1.2.1-IV** official line (`version121-IV` branch, release `ov1.2.1-IV`); its version string is intentionally unchanged, so the shipped binaries are exactly the ones tested on Windows. Release assets use the `ov1.2.1-IV` label while the embedded build version stays `1.2.1-rc.4.11`.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
+
+## [1.2.1-rc.5] - 2026-11-29
+
+### Added
+- Plugin manifests can declare extra TUI commands via `manifest.tui_commands` (`name`, `usage`, `description`). Declarations are sanitized, deduplicated and persisted with the registry entry.
+- Kernel RPCs `plugin.commands` (enabled plugins only) and `plugin.command`; the latter resolves the single declared owner, starts it on demand and relays `{command,args,workspace,data,install_root,settings}` to the plugin method `tui.command`.
+- Built-in `kb` plugin (disabled by default): a local vector knowledge base with its own JSON index under `data/knowledge-base/index.json`, dedicated embedding model setting, model/dimension pinning, workspace-contained UTF-8 text files, character-based chunking and cosine retrieval.
+- TUI commands `/kb-add`, `/kb-remove`, `/kb-list`, `/kb-search`, `/kb-stats`; `/help` now appends every enabled plugin's declared usage and description, and unmatched slash commands are forwarded to the kernel.
+- `kb.search` model tool, present only while `kb` is enabled.
+
+### Changed
+- TUI plugin model dropdowns now pass the form's provider/base URL/key to `provider.models`, so a plugin with its own vector endpoint lists that endpoint's models instead of only the global chat models.
+- Plugin count is now 12.
+
+### Documentation
+- `docs/v1.2.1-rc.5-Changes.md`, `docs/v1.2.1-rc.5-变更说明.zh-CN.md`, Wire Format (bilingual) and README/plugin lists.
 
 ## [1.2.1-rc.4.11] - 2026-11-29
 

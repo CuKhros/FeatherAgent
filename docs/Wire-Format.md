@@ -170,6 +170,8 @@ On Windows, Python can use `open(r'\\.\pipe\featheragent-...', 'r+b', buffering=
 | `plugin.enable` / `plugin.disable` | enable/disable plugin | `name` |
 | `plugin.install` | install plugin | `path` (absolute directory containing `plugin.json`) |
 | `plugin.settings` | read a plugin's declared settings schema and values | `name` |
+| `plugin.commands` | list TUI commands declared by enabled plugins | none |
+| `plugin.command` | relay a TUI slash command to the plugin that declared it | `command`, `args` (string), optional `plugin`, optional `session`/`workspace` |
 | `file.attach` / `file.prepare` | upload or resolve a local attachment; returns the model-facing path | `path`, or `name` + `data_base64` |
 
 Full parameter details live in `src/server/mod.rs::dispatch`; this document locks down the **transport** so third parties do not get stuck on framing. Tool calls have no standalone RPC: the model/session triggers them through `chat.send`, and results return as events. `model.message.finish` may be `tool_calls`, followed by `tool.call` / `tool.result`. Business errors (path escape/missing args/file not found) are `tool.error`; only plugin crash/timeout/IO are `tool.failed`; three consecutive technical failures emit `tool.degraded`. Providers must put structured tool calls into the `done` event, not just concatenated text.
@@ -263,6 +265,17 @@ Plugin management is entirely RPC; do not edit `data/plugins/registry.json`:
 - A plugin that declares no settings still appears in `plugin.list`; `plugin.settings` returns a business error (“plugin X declares no settings”). Frontends should fall back to the manifest summary plus the enable toggle.
 - Writes go through `config.set` with the expanded paths (`<root>.<key>`). The kernel validates type/range/enum and rejects undeclared keys under `plugin_settings.<name>`; first write to a declared path creates missing parents. Frontends must not hard-code plugin field names — render from `plugin.settings`.
 - `registry[]` entries carry `settings` (the same schema) so a sidebar can be built before any plugin process starts.
+- `manifest.tui_commands` (optional, v1.2.1-rc.5) declares extra TUI slash commands: `name` (no `/`, ASCII letters/digits/`-`/`_` only), `usage`, `description`. Declarations are sanitized and deduplicated at install/scan time and persisted in `registry[]`. The TUI lists them through `plugin.commands`, which returns only **enabled** plugins, and sends unmatched slash commands through `plugin.command`; the kernel finds exactly one declared owner, starts it on demand and calls the plugin method `tui.command` with `{command,args,workspace,data,install_root,settings}`. The plugin returns `{text?,...}`; `result.text` is displayed verbatim. Fixed built-in commands always win; duplicate declarations across plugins are rejected unless `plugin` names the owner. Unknown commands are not forwarded.
+
+Example:
+
+```json
+{"method":"plugin.commands","params":{}}
+// → {"commands":[{"plugin":"kb","name":"kb-add","usage":"/kb-add <path>","description":"..."}]}
+
+{"method":"plugin.command","params":{"command":"kb-list","session":"s1"}}
+// → {"ok":true,"plugin":"kb","command":"kb-list","result":{"text":"...","files":[...]}}
+```
 
 ### 5.4 Tool error events
 
@@ -362,6 +375,7 @@ A local file inside the install root returns `copied:false` and its canonical pa
 - 1.2.1-rc.4.9: no new frame, endpoint, event kind, or error code. `review.warn` keeps its event kind; its payload now additively carries `source`, `kind`, `model` and `retry` (all optional to old clients). The provider plugin stream now carries `text` and optional `warn` in `done`; this is internal kernel/plugin protocol, not a front-end wire field. `review.verdict` fields are unchanged. N43 and N45 are parser/prompt behavior, not wire changes.
 - 1.2.1-rc.4.8: no new frame, endpoint, event kind, or error code. `chat.send` now returns `run` (u64) beside `session`, `accepted` and `turn`; `chat.finished.payload` adds `run` (u64). Both are additive. Clients that subscribe to a shared event stream should ignore `chat.finished` whose `run` is not their own; otherwise a force-killed old turn can surface as their `stopped` result. `session.create` may now cancel an old same-session holder owned by another connection before taking over; this is a behavior correction, not a new method.
 - 1.2.1-rc.4.7: no new frame, endpoint, event kind, or error code. A `permission_denied` `tool.result` now carries `hint` (string) telling the model not to retry the same tool and to finish in prose; old clients can ignore it. Judge evidence acceptance is semantic only: 6 CJK characters, 3 English words, or 10 ASCII alphanumeric characters; `review.verdict` fields are unchanged. The math-derivation requirement is system-prompt text, not a wire change.
+- 1.2.1-rc.5: adds `plugin.commands` and `plugin.command` RPCs, the optional `manifest.tui_commands` field, and the plugin-side `tui.command` method; all additive. Adds the built-in `kb` plugin (disabled by default) and `kb.search` tool. `kb.search` is only in the model tool list while `kb` is enabled; its result is `{query,model,top_k,hits:[{path,chunk,score,text}]}`. The index belongs to the plugin (`data/knowledge-base/index.json`), not the kernel. No frame, endpoint, event kind, or error code changed.
 - 1.2.1-rc.4.6: no new frame, endpoint, event kind, or error code. `model.message` adds `truncated: bool` (true when the provider finish reason is `length`); old clients can ignore it. `config.get` / `config.set` accept the new `max_output` field (default 2048), which is additive. `review.verdict` is unchanged. `bench --json` is a CLI diagnostic, not a wire method: its `gates` object is now boolean-only, and `platform`, `write_gate_status`, `write_gate_raw`, thresholds and `reliability` moved to `diagnostics`; scripts must migrate their reads.
 - 1.2.1-rc.4.5: no new frame, endpoint, event kind, or error code. `review.verdict` keeps its fields; write-file tasks simply produce judge-only rubric items. `bench --json` keeps its shape and adds `write_gate_status` / `write_gate_raw` inside `gates`.
 - 1.2.1-rc.4.4: no new frame, endpoint, event kind, or error code. The write-task review now feeds the judge `tool.fs.write` success plus file content inside the existing review payload; bench stop/join and temp-dir cleanup are internal, and `chat_scroll` clamping is TUI-local. `review.verdict` fields (`pass`/`failed`/`items`/`evidence`/`attempts`/`votes`/`artifacts`) are unchanged. `bench --json` shape is unchanged; failures now return explicit `bench:boot_stop` / `bench:rpc_stop` text in `error`.

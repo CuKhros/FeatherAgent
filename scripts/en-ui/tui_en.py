@@ -123,7 +123,6 @@ EN = [
 "Summary cards {cards}",
 "New session {id}",
 "Cannot connect to kernel {socket:?}: {e}\nStart `featheragent serve` first",
-"Unknown command /{name}",
 "Not configured",
 "Local models: {}; ←/→ select",
 "Permission request",

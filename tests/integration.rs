@@ -2492,3 +2492,104 @@ fn review_gate_empty_evidence_retries_and_approves() {
         "重试产出合规 evidence 后应 approved: {seen:?}"
     );
 }
+
+/// v1.2.1-rc.5：插件声明 TUI 命令 → 内核转述 → 知识库插件执行；
+/// 启用后 kb.search 进入模型工具段并可端到端调用。
+#[test]
+fn plugin_tui_commands_and_local_knowledge_base() {
+    let (h, conn) = start("kb-plugin", |cfg| {
+        cfg.plugin_settings.insert(
+            "kb".into(),
+            json!({"provider": "provider-mock", "model": "mock-embed", "top_k": 3, "min_score": 0.99}),
+        );
+    });
+    // 1) 内置清单登记了 TUI 命令，但默认不启用。
+    let list = conn.client.call("plugin.list", json!({})).unwrap();
+    let kb = list["registry"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "kb")
+        .expect("kb 必须作为内置插件登记");
+    assert_eq!(kb["enabled"], false);
+    let declared = kb["tui_commands"].as_array().unwrap();
+    assert_eq!(declared.len(), 5);
+    assert!(declared.iter().any(|c| c["name"] == "kb-add"));
+
+    // 2) 未启用时不向 TUI 暴露任何 kb 命令。
+    let cmds = conn.client.call("plugin.commands", json!({})).unwrap();
+    assert!(!cmds["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c["plugin"] == "kb"));
+
+    conn.client
+        .call("plugin.enable", json!({"name": "kb"}))
+        .unwrap();
+    let cmds = conn.client.call("plugin.commands", json!({})).unwrap();
+    assert!(cmds["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c["name"] == "kb-add" && c["plugin"] == "kb"));
+
+    // 3) TUI 命令由内核转述给 kb 插件：增 / 列 / 查。
+    conn.client
+        .call("session.create", json!({"id": "skb"}))
+        .unwrap();
+    let ws = h.kernel.paths.workspace.join("default");
+    std::fs::create_dir_all(ws.join("kb")).unwrap();
+    std::fs::write(
+        ws.join("kb").join("notes.md"),
+        "FeatherAgent 本地知识库测试标记 KNOWLEDGE_MARKER\n插件命令由内核转述。",
+    )
+    .unwrap();
+
+    let added = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-add", "args": "kb/notes.md", "session": "skb"}),
+        )
+        .unwrap();
+    assert_eq!(added["plugin"], "kb");
+    assert!(added["result"]["text"]
+        .as_str()
+        .unwrap()
+        .contains("notes.md"));
+
+    let listed = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-list", "args": "", "session": "skb"}),
+        )
+        .unwrap();
+    assert!(listed["result"]["text"]
+        .as_str()
+        .unwrap()
+        .contains("kb/notes.md"));
+
+    let searched = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-search", "args": "FeatherAgent 本地知识库测试标记 KNOWLEDGE_MARKER\n插件命令由内核转述。", "session": "skb"}),
+        )
+        .unwrap();
+    assert_eq!(searched["result"]["hits"].as_array().unwrap().len(), 1);
+
+    // 4) 未声明的命令不能被任意转发。
+    let denied = conn
+        .client
+        .call("plugin.command", json!({"command": "rm-rf", "args": "/"}))
+        .unwrap_err();
+    assert!(denied.contains("没有启用的插件声明命令"), "{denied}");
+
+    // 5) 模型工具段：启用后 kb.search 可执行，结果回注给模型。
+    let seen = send_and_wait(&conn, "skb", "KB_SEARCH_TEST", Duration::from_secs(20));
+    let text = last_model_text(&seen);
+    assert!(text.contains("KB_TOOL_RESULT"), "{text}");
+    assert!(text.contains("\"hits\""), "{text}");
+}

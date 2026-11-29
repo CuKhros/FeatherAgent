@@ -896,6 +896,99 @@ fn dispatch(
             }
             Ok(json!({"ok": true, "enabled": on, "plugin": entry}))
         }
+        "plugin.commands" => {
+            // 只列已启用插件的命令；TUI 不认识任何具体命令，按声明展示。
+            let commands: Vec<Value> = kernel
+                .registry
+                .tui_commands()
+                .into_iter()
+                .map(|(plugin, name, c)| {
+                    json!({
+                        "plugin": plugin,
+                        "name": name,
+                        "usage": c.usage,
+                        "description": c.description,
+                    })
+                })
+                .collect();
+            Ok(json!({"commands": commands}))
+        }
+        "plugin.command" => {
+            let command = params
+                .get("command")
+                .and_then(|x| x.as_str())
+                .map(|s| s.trim().trim_start_matches('/'))
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| invalid("command required"))?;
+            let args = params.get("args").and_then(|x| x.as_str()).unwrap_or("");
+            let wanted_plugin = params.get("plugin").and_then(|x| x.as_str());
+            let declared = kernel.registry.tui_commands();
+            let matches: Vec<_> = declared
+                .iter()
+                .filter(|(plugin, name, _)| {
+                    name == command && wanted_plugin.map(|p| p == plugin).unwrap_or(true)
+                })
+                .cloned()
+                .collect();
+            if matches.is_empty() {
+                return Err((
+                    rpc::ERR_METHOD_NOT_FOUND,
+                    format!("没有启用的插件声明命令 /{command}"),
+                ));
+            }
+            if matches.len() > 1 {
+                let owners: Vec<String> = matches.iter().map(|(p, _, _)| p.clone()).collect();
+                return Err((
+                    rpc::ERR_INVALID_PARAMS,
+                    format!(
+                        "命令 /{command} 被多个插件声明（{}），请指定 plugin",
+                        owners.join(", ")
+                    ),
+                ));
+            }
+            let (plugin, _, command_decl) = &matches[0];
+            // 会话工作区：命令里的相对路径按当前项目解析；无会话时退回安装根 workspace。
+            let workspace = if let Some(ws) = params.get("workspace").and_then(|x| x.as_str()) {
+                ws.to_string()
+            } else if let Some(id) = params.get("session").and_then(|x| x.as_str()) {
+                let s = kernel.session(id);
+                let ws = s.workspace.read().clone();
+                kernel
+                    .workspace_path(&ws)
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_else(|_| kernel.paths.workspace.to_string_lossy().into_owned())
+            } else {
+                kernel.paths.workspace.to_string_lossy().into_owned()
+            };
+            let settings = if plugin == "kb" {
+                kernel.kb_settings()
+            } else {
+                kernel.plugin_settings(plugin)
+            };
+            let proc = kernel
+                .plugins
+                .get(plugin)
+                .map_err(|e| (rpc::ERR_INTERNAL, format!("插件 {plugin} 未就绪: {e}")))?;
+            let result = proc
+                .call(
+                    "tui.command",
+                    json!({
+                        "command": command_decl.name,
+                        "args": args,
+                        "workspace": workspace,
+                        "data": kernel.paths.data,
+                        "install_root": kernel.paths.install_root,
+                        "settings": settings,
+                    }),
+                )
+                .map_err(|e| (rpc::ERR_INTERNAL, format!("插件 {plugin} 执行失败: {e}")))?;
+            Ok(json!({
+                "ok": true,
+                "plugin": plugin,
+                "command": command_decl.name,
+                "result": result,
+            }))
+        }
         "plugin.install" => {
             let path = params
                 .get("path")

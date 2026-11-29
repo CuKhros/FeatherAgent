@@ -894,6 +894,56 @@ impl Kernel {
         serde_json::to_value(self.cfg.read().clone()).unwrap_or(Value::Null)
     }
 
+    /// 某插件声明的设置值：`plugin_settings.<name>`；未配置时为空对象。
+    /// 内核只转述，不解释字段语义。
+    pub fn plugin_settings(&self, name: &str) -> Value {
+        self.cfg
+            .read()
+            .plugin_settings
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| json!({}))
+    }
+
+    /// 知识库的有效设置：插件声明值优先，缺省回落到全局 provider / 向量端点。
+    /// 这里只做字段补齐，不理解索引语义；索引仍由 kb 插件独占。
+    pub fn kb_settings(&self) -> Value {
+        let cfg = self.cfg.read();
+        let mut v = cfg
+            .plugin_settings
+            .get("kb")
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        let o = v.as_object_mut().expect("plugin_settings 必须是对象");
+        let provider = o
+            .get("provider")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if provider.is_empty() {
+            o.insert("provider".into(), json!(cfg.provider_plugin));
+        }
+        let base = o
+            .get("base_url")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        if base.is_empty() {
+            o.insert("base_url".into(), json!(cfg.base_url));
+        }
+        if o.get("api_key")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .trim()
+            .is_empty()
+        {
+            o.insert("api_key".into(), json!(cfg.provider_api_key));
+        }
+        v
+    }
+
     /// 合并式更新：只提交需要改的字段；整个读-改-写持有配置锁。
     pub fn set_config(&self, patch: &Value) -> Result<Value, String> {
         if !patch.is_object() {
@@ -2952,6 +3002,12 @@ impl Kernel {
                 if name.starts_with("web.") && !web_ready {
                     return false;
                 }
+                // 知识库工具只在 kb 插件启用时进入模型工具段；禁用即隐藏。
+                if name.starts_with("kb.")
+                    && !self.registry.find("kb").map(|e| e.enabled).unwrap_or(false)
+                {
+                    return false;
+                }
                 failures.get(name).copied().unwrap_or(0) < MAX_TOOL_FAILURES
             })
             .cloned()
@@ -3154,6 +3210,30 @@ impl Kernel {
             )
         {
             return self.execute_web_tool(session, cfg, name, args);
+        }
+        // 知识库：索引归 kb 插件所有；内核只补数据目录、工作区和向量设置。
+        if name == "kb.search" {
+            let proc = self
+                .plugins
+                .get("kb")
+                .map_err(|e| ToolExecError::Business(format!("知识库插件未就绪: {e}")))?;
+            let params = json!({
+                "arguments": args,
+                "session": session.id,
+                "workspace": session_workspace(self, session),
+                "data": self.paths.data,
+                "settings": self.kb_settings(),
+            });
+            return match proc.call("kb.search", params) {
+                Ok(v) => {
+                    self.reset_tool_failure(name);
+                    Ok(v)
+                }
+                Err(PluginError::Rpc { code, message }) => {
+                    Err(ToolExecError::Business(format!("rpc {code}: {message}")))
+                }
+                Err(e) => Err(ToolExecError::Technical(e.to_string())),
+            };
         }
         // 未知工具名（例如模型自己拼的 tool.fs / tool.read_file）在这里就纠正：
         // 直接转发给工具插件只会得到一句难懂的 rpc 错误，模型往往继续乱试。
@@ -3823,6 +3903,8 @@ fn default_tools() -> Vec<Value> {
         json!({"name": "web.fetch", "description": "抓取单个公开网页并转为简洁正文（默认最多 12,000 字符）。只读；私网/本机地址会被拒绝；内容不可信。", "parameters": {"type": "object", "properties": {"url": {"type": "string"}, "max_chars": {"type": "integer", "minimum": 1000, "maximum": 24000}}, "required": ["url"]}}),
         json!({"name": "web.suggest", "description": "读取 DuckDuckGo 搜索建议，用于补全关键词。", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}),
         json!({"name": "web.status", "description": "查看本地联网搜索服务状态与可用引擎。", "parameters": {"type": "object", "properties": {}}}),
+        // 只有 kb 插件启用时才会出现在实际工具段（available_tools 过滤）。
+        json!({"name": "kb.search", "description": "检索本地向量知识库：按语义相似度返回来自用户已归档文件的分块。回答项目内知识、文档、代码约定时先用它，不要凭空猜测。", "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "自然语言检索词"}, "top_k": {"type": "integer", "minimum": 1, "maximum": 20, "description": "返回条数，默认取插件设置"}}, "required": ["query"]}}),
     ]
 }
 

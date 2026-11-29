@@ -171,6 +171,8 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 | `plugin.list` | 插件清单 | 无 |
 | `plugin.enable` / `plugin.disable` | 启停插件 | `name` |
 | `plugin.settings` | 读取插件自述的设置 schema 与当前值 | `name` |
+| `plugin.commands` | 列出已启用插件声明的 TUI 命令 | 无 |
+| `plugin.command` | 把 TUI 斜杠命令转述给声明它的插件 | `command`、`args`（字符串），可选 `plugin`、`session`/`workspace` |
 | `file.attach` / `file.prepare` | 上传或解析本地附件，返回模型应使用的路径 | `path`，或 `name` + `data_base64` |
 | `plugin.install` | 安装插件 | `path`（含 `plugin.json` 的目录绝对路径） |
 
@@ -265,6 +267,17 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 - 未声明设置项的插件仍会出现在 `plugin.list`；`plugin.settings` 对它返回业务错误（“插件 X 未声明设置项”），前端应回退到清单摘要 + 启用开关。
 - 写入走 `config.set`，路径为展开后的 `<root>.<key>`；内核校验类型/区间/枚举，并拒绝 `plugin_settings.<name>` 下未声明的键；首次写声明路径会自动补父级。前端不得硬编码任何插件的字段名，一律按 `plugin.settings` 渲染。
 - `registry[]` 条目自带 `settings`（同一份 schema），因此侧边栏可以在插件进程启动前就建好。
+- `manifest.tui_commands`（可选，v1.2.1-rc.5）声明额外 TUI 斜杠命令：`name`（不带 `/`，只允许 ASCII 字母数字与 `-`/`_`）、`usage`、`description`。安装/扫描时内核会清洗并去重，随 `registry[]` 持久化。TUI 通过 `plugin.commands` 获取**已启用**插件的命令；固定命令未命中时，它把整条斜杠命令交给 `plugin.command`，内核找到唯一声明者、按需拉起进程，并调用插件方法 `tui.command`，参数为 `{command,args,workspace,data,install_root,settings}`。插件返回 `{text?,...}`，`result.text` 原样显示。内置固定命令优先；多个插件声明同名命令时必须用 `plugin` 指定，否则拒绝执行；未声明的命令不会被转发。
+
+示例：
+
+```json
+{"method":"plugin.commands","params":{}}
+// → {"commands":[{"plugin":"kb","name":"kb-add","usage":"/kb-add <路径>","description":"..."}]}
+
+{"method":"plugin.command","params":{"command":"kb-list","session":"s1"}}
+// → {"ok":true,"plugin":"kb","command":"kb-list","result":{"text":"...","files":[...]}}
+```
 
 ### 5.4 工具错误事件
 
@@ -363,6 +376,7 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 - 1.2.1-rc.4.9：没有新增帧、端点、事件类型或错误码。`review.warn` 仍是既有事件，payload 增量携带 `source`、`kind`、`model`、`retry`（旧客户端可忽略）。provider 插件的流式 `done` 现在带完整 `text` 与可选 `warn`；这是内核与内置插件之间的协议，不是前端 wire 字段。`review.verdict` 字段不变；N43 与 N45 是解析/提示词行为，不是 wire 变更。
 - 1.2.1-rc.4.8：没有新增帧、端点、事件类型或错误码。`chat.send` 返回值在 `session`、`accepted`、`turn` 之外新增 `run`（u64）；`chat.finished.payload` 新增 `run`（u64），都是增量。订阅共享事件流的客户端应忽略 `run` 不是自己那次 `chat.send` 的 `chat.finished`；否则被强杀的旧回合可能被当成自己的 `stopped` 结果。`session.create` 现在可能先取消同会话旧 holder（属于其他连接）再接管；这是行为修正，不是新方法。
 - 1.2.1-rc.4.7：没有新增帧、端点、事件类型或错误码。`permission_denied` 的 `tool.result` 新增 `hint` 字符串，提示模型不要重复调用同一工具、改用文字完成；旧客户端可忽略。judge evidence 的接受条件只是语义调整（6 个汉字 / 3 个英文词 / 10 个 ASCII 字母数字字符），`review.verdict` 字段不变。数学推导要求是系统提示文本，不是 wire 变更。
+- 1.2.1-rc.5：新增 `plugin.commands`、`plugin.command` 两个 RPC、可选 `manifest.tui_commands` 字段与插件侧 `tui.command` 方法，均为增量。新增内置 `kb` 插件（默认停用）与 `kb.search` 工具；只有 `kb` 启用时该工具才进入模型工具段，结果形如 `{query,model,top_k,hits:[{path,chunk,score,text}]}`。索引归插件所有（`data/knowledge-base/index.json`），不由内核持有。帧、端点、事件类型与错误码均未变化。
 - 1.2.1-rc.4.6：没有新增帧、端点、事件类型或错误码。`model.message` 增加 `truncated: bool`（provider 结束原因为 `length` 时为 true），旧客户端可忽略。`config.get` / `config.set` 接受新增的 `max_output` 字段（默认 2048），属增量。`review.verdict` 字段不变。`bench --json` 是 CLI 诊断输出，不是 wire 方法：`gates` 现在只含布尔判定项，`platform`、`write_gate_status`、`write_gate_raw`、阈值与 `reliability` 移到 `diagnostics`；脚本需迁移读取位置。
 - 1.2.1-rc.4.5：没有新增帧、端点、事件类型或错误码。`review.verdict` 字段不变，写文件任务只是产出 judge-only 判据。`bench --json` 结构不变，`gates` 内新增 `write_gate_status` / `write_gate_raw`。
 - 1.2.1-rc.4.4：没有新增帧、端点、事件类型或错误码。写文件任务的 review 证据在既有载荷内增加 `tool.fs.write` 成功记录与文件正文；bench 停止/join 与临时目录清理属内部改动，`chat_scroll` 夹紧属 TUI 本地状态。`review.verdict` 的 `pass`/`failed`/`items`/`evidence`/`attempts`/`votes`/`artifacts` 字段不变。`bench --json` 结构不变，失败时 `error` 会返回明确的 `bench:boot_stop` / `bench:rpc_stop` 文本。

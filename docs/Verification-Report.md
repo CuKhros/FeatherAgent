@@ -1,8 +1,25 @@
-# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.4.11)
+# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.5)
 
-> Date: 2026-11-29 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.4.11` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
+> Date: 2026-11-29 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.5` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
 >
 > Principle: **no number without a measurement**. Every number below comes from a real local run. Uncovered items are listed in §8; inference is never presented as measurement.
+
+## v1.2.1-rc.5 summary (main branch candidate)
+
+rc.5 adds two capabilities on `main`: plugins can declare their own TUI commands, and a built-in local vector knowledge base (`kb`) can be enabled per install. The kernel now exposes `plugin.commands` / `plugin.command`; the TUI forwards unmatched slash commands, and `/help` appends every enabled plugin's declared usage. `kb` stores its own JSON index under `data/knowledge-base/`, requires a dedicated embedding model, and exposes `kb-add`, `kb-remove`, `kb-list`, `kb-search`, `kb-stats` through the same relay. While `kb` is enabled, `kb.search` is injected into the model tool section; disabling the plugin removes it.
+
+| Item | Treatment | Verification |
+|---|---|---|
+| Plugin-declared TUI commands | `PluginManifest.tui_commands` (`name`/`usage`/`description`), sanitized and persisted in the registry, with `plugin.commands` and `plugin.command` RPCs. The kernel resolves exactly one enabled owner, starts it on demand, and calls `tui.command` with `{command,args,workspace,data,install_root,settings}` | Integration test `plugin_tui_commands_and_local_knowledge_base`; PTY run on the packaged Linux build: `/help` lists all five `kb-*` commands, `/kb-add`, `/kb-list`, `/kb-search` execute through the kernel |
+| Built-in `kb` plugin | Own `data/knowledge-base/index.json`; dedicated provider/model; character-based chunking with overlap; workspace boundary; 8 MiB/file, 4,000 chunks/file, 20,000 chunks total; model and dimension pinned in the index | 4 unit tests (plus 3 original KB tests); integration test covers add/list/search and model `kb.search`; PTY add/list/search on the packaged build returned 32-dim vectors, 1 file/1 chunk and 1 hit |
+| Model tool gating | `kb.search` is defined in `default_tools()` but filtered from `available_tools()` unless `registry.find("kb").enabled`; disabling hides it immediately without changing the session's locked tool set | Integration test asserts the tool is absent while disabled, present after `plugin.enable`, and executes end to end; `KB_SEARCH_TEST` mock fixture returns the tool result to the model |
+| Unmatched commands | The TUI keeps its fixed `/new`, `/settings`, ... commands; anything else is forwarded as a slash command, and unknown commands are rejected by the kernel when no enabled plugin declares them | Integration test sends undeclared `/rm-rf` and gets a parameter/method error; PTY `kb` path exercises the forwarding branch |
+
+Linux full suite: **237 items, 236 passed, 1 ignored** (`local_web_search_tool_via_kernel`, needs public network). Distribution: 94 lib, 38 plugin ×2, 5 kernel, 6 TUI, 4 WebUI ×2, 2 golden, 46 integration (45 passed, 1 ignored). `cargo clippy --all-targets --locked -- -D warnings` passes; version consistency reports `1.2.1-rc.5` across Cargo, the lock file, 12 plugins and both WebUI bundles. Release bench (3 consecutive runs): kernel **2,616,264 B**; warm P50 **1.212 / 1.197 / 1.203 ms**, P90 **1.242 / 1.231 / 1.972 ms**; cold P50 **3.024 / 3.064 / 3.024 ms**; RSS **3,456 / 3,584 / 3,584 KiB**; write P95 **2.584 / 2.613 / 4.127 µs**; assemble P95 **0.134 / 0.147 / 0.159 ms**; RPC P95 **0.073 / 0.065 / 0.028 ms**; all eight gates true, `platform:"linux"`, `reliability:"high"`, `boot_gate_status:"pass"`, `write_gate_status:"pass"`.
+
+Windows x64 cross-compiled **10 exes**; kernel **2,358,784 B**; `objdump -p` imports are system DLLs only (advapi32, api-ms-win-core-synch, bcrypt, bcryptprimitives, kernel32, msvcrt, ntdll, ws2_32), with no libgcc/libwinpthread/libstdc++. Wine 6.0.3 with a temporary `bcryptprimitives` stub (not shipped): `version` prints `FeatherAgent 1.2.1-rc.5 (contract 1.0)`; `doctor` passes; `serve ready: 1.2.1-rc.5`; `chat` returns `status=ok`; three `bench --json` runs complete. Warm P50 **75.186 / 76.718 / 78.990 ms**; cold **331.299 / 350.301 / 336.147 ms**; RSS **18,560 / 18,688 / 18,688 KiB**; write P95 **4,809.4 / 4,823.9 / 4,582.0 µs**; 6 of 8 gates pass, with `cold_spawn_lt_250ms` and `rss_le_15mb` red under Wine; `platform:"windows"`, `boot_gate_status:"pass"`, `write_gate_status:"pass"`, `reliability:"high"`. Wine is not a Windows baseline.
+
+Not verified: real Ollama/OpenAI-compatible embedding endpoints (only `provider-mock` was exercised), Windows real hardware, Windows TUI keyboard, WebUI knowledge-base page, large-index memory/load behaviour, 24 h soak, multiple real providers, the full exam set and macOS/arm64.
 
 ## v1.2.1-rc.4.11 summary (1.2.1-IV official line)
 

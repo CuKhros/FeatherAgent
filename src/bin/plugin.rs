@@ -1,7 +1,7 @@
 //! `feather-plugin`：出厂插件多合一二进制（provider / tool / loop）。
 //!
 //! 用法：`feather-plugin <role>`，role ∈ {mock, ollama, llamacpp, ninfer,
-//! lmstudio, vllm, openai, tool, search, review-gate}。
+//! lmstudio, vllm, openai, tool, search, review-gate, kb}。
 //! 传输：stdio + 长度前缀 msgpack 帧。所有输出只走 stdout 的帧，日志走 stderr。
 
 use std::collections::{BTreeMap, HashSet};
@@ -170,6 +170,12 @@ fn manifest(role: &str) -> PluginManifest {
             vec!["net:public"],
             "search",
         ),
+        "kb" => (
+            "kb",
+            vec!["kb.search", "kb.index"],
+            vec!["fs:read", "net:local"],
+            "knowledge",
+        ),
         _ => (role, vec![], vec![], "tool"),
     };
     PluginManifest {
@@ -182,6 +188,9 @@ fn manifest(role: &str) -> PluginManifest {
         // 设置项的唯一声明处是 plugins/<name>/plugin.json：内核在安装时读取并转述给前端，
         // 握手不重复声明，避免两处漂移。
         settings: None,
+        // TUI 命令的唯一声明处是 plugins/<name>/plugin.json；由内核登记并转述，
+        // 握手不重复声明，避免两处漂移。
+        tui_commands: Vec::new(),
     }
 }
 
@@ -207,6 +216,7 @@ fn handle(
         "review-gate" => review_gate_plugin(method, params),
         "tool" => tools(method, params),
         "search" => search_plugin(method, params),
+        "kb" => kb_plugin(method, params),
         _ => Err(format!("unknown role {role}")),
     };
     match res {
@@ -229,6 +239,46 @@ fn search_plugin(method: &str, params: &Value) -> Result<Value, String> {
         "suggest" => featheragent::local_search::suggest(params),
         "embed" => Ok(json!({"vector": [], "dim": 0, "model": "local-search"})),
         _ => Err(format!("search: 未知方法 {method}")),
+    }
+}
+
+/// 本地知识库：索引与嵌入都在插件内完成，内核只转述命令和工具调用。
+fn kb_plugin(method: &str, params: &Value) -> Result<Value, String> {
+    match method {
+        "probe" | "status" => Ok(json!({
+            "name": "kb",
+            "capabilities": ["kb.search", "kb.index"],
+            "index": featheragent::kb::index_path(
+                Path::new(params.get("data").and_then(|x| x.as_str()).unwrap_or("."))
+            ).to_string_lossy(),
+        })),
+        "tui.command" => featheragent::kb::tui_command(params),
+        "kb.search" => {
+            let data = Path::new(
+                params
+                    .get("data")
+                    .and_then(|x| x.as_str())
+                    .ok_or_else(|| "缺少 data 路径".to_string())?,
+            );
+            let args = params.get("arguments").cloned().unwrap_or(json!({}));
+            let query = args.get("query").and_then(|x| x.as_str()).unwrap_or("");
+            let settings = featheragent::kb::Settings::from_value(
+                &params.get("settings").cloned().unwrap_or(json!({})),
+            );
+            let top_k = args
+                .get("top_k")
+                .and_then(|x| x.as_u64())
+                .map(|n| n as usize)
+                .unwrap_or(settings.top_k);
+            featheragent::kb::search(data, query, top_k, &settings)
+        }
+        "kb.list" => featheragent::kb::list_files(Path::new(
+            params.get("data").and_then(|x| x.as_str()).unwrap_or("."),
+        )),
+        "kb.stats" => featheragent::kb::stats(Path::new(
+            params.get("data").and_then(|x| x.as_str()).unwrap_or("."),
+        )),
+        _ => Err(format!("kb: 未知方法 {method}")),
     }
 }
 
@@ -259,6 +309,23 @@ fn provider_mock(method: &str, params: &Value, io: &Arc<Io>, id: u64) -> Result<
                 .and_then(|m| m.get("content").and_then(|c| c.as_str()))
                 .unwrap_or("")
                 .to_string();
+            if last_user.contains("KB_SEARCH_TEST") {
+                // 知识库工具端到端夹具：第一轮调 kb.search，第二轮把工具结果原样带回。
+                let last_tool = messages
+                    .iter()
+                    .rev()
+                    .find(|m| m.get("role").and_then(|r| r.as_str()) == Some("tool"))
+                    .and_then(|m| m.get("content").and_then(|c| c.as_str()))
+                    .unwrap_or("");
+                if last_tool.is_empty() {
+                    return Ok((
+                        json!({"name":"kb.search","arguments":{"query":"本地知识库","top_k":3}})
+                            .to_string(),
+                        0,
+                    ));
+                }
+                return Ok((format!("KB_TOOL_RESULT:{last_tool}"), 0));
+            }
             if last_user.contains("EMPTY_TOOL_NAME") {
                 // N48 夹具：每轮都返回空名调用，验证内核拦截、纠正与熔断。
                 return Ok((json!({"name":"","arguments":{}}).to_string(), 0));

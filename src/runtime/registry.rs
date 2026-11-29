@@ -9,7 +9,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::proto::types::{PluginManifest, SettingsSchema};
+use crate::proto::types::{PluginManifest, SettingsSchema, TuiCommand};
 use crate::proto::Codec;
 use crate::runtime::plugin::PluginSpec;
 
@@ -31,19 +31,61 @@ pub struct Entry {
     /// 插件自述的设置项（`plugin.json` 的 `manifest.settings`），内核原样转述给前端。
     #[serde(default)]
     pub settings: Option<SettingsSchema>,
+    /// 插件自述的 TUI 命令（`manifest.tui_commands`），仅供 TUI 发现与转发。
+    #[serde(default)]
+    pub tui_commands: Vec<TuiCommand>,
 }
 
 fn yes() -> bool {
     true
 }
 
-/// 读取插件目录里 `plugin.json` 的 `manifest.settings`；没有或解析失败返回 None。
-fn read_settings(dir: &Path) -> Option<SettingsSchema> {
-    let v: Value = serde_json::from_slice(&std::fs::read(dir.join("plugin.json")).ok()?).ok()?;
-    v.get("manifest")?
+/// 清理插件声明的 TUI 命令：去掉前导 `/`、限制命令名字符集、同名去重。
+/// 非法声明被丢弃而不是让整个插件安装失败；TUI 只转发合法命令。
+fn clean_commands(commands: Vec<TuiCommand>) -> Vec<TuiCommand> {
+    let mut out: Vec<TuiCommand> = Vec::new();
+    for mut c in commands {
+        c.name = c.name.trim().trim_start_matches('/').trim().to_string();
+        if c.name.is_empty()
+            || !c
+                .name
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
+        {
+            continue;
+        }
+        if out.iter().any(|x| x.name == c.name) {
+            continue;
+        }
+        c.usage = c.usage.trim().to_string();
+        c.description = c.description.trim().to_string();
+        out.push(c);
+    }
+    out
+}
+
+/// 读取插件目录里 `plugin.json` 的声明（设置项 + TUI 命令）；解析失败返回空。
+fn read_declaration(dir: &Path) -> (Option<SettingsSchema>, Vec<TuiCommand>) {
+    let Some(v) = std::fs::read(dir.join("plugin.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+    else {
+        return (None, Vec::new());
+    };
+    let Some(m) = v.get("manifest") else {
+        return (None, Vec::new());
+    };
+    let settings = m
         .get("settings")
         .cloned()
+        .and_then(|s| serde_json::from_value(s).ok());
+    let commands = m
+        .get("tui_commands")
+        .cloned()
         .and_then(|s| serde_json::from_value(s).ok())
+        .map(clean_commands)
+        .unwrap_or_default();
+    (settings, commands)
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -104,6 +146,7 @@ impl Registry {
             blake3: String::new(),
             signature: None,
             settings: None,
+            tui_commands: Vec::new(),
         };
         if manifest_path.exists() {
             let v: Value = serde_json::from_slice(&std::fs::read(&manifest_path)?)?;
@@ -114,6 +157,7 @@ impl Registry {
                 entry.name = m.name;
                 entry.category = m.category;
                 entry.settings = m.settings;
+                entry.tui_commands = clean_commands(m.tui_commands);
             }
             if let Some(p) = v.get("program").and_then(|p| p.as_str()) {
                 #[allow(unused_mut)]
@@ -135,6 +179,10 @@ impl Registry {
                     .iter()
                     .filter_map(|x| x.as_str().map(|s| s.to_string()))
                     .collect();
+            }
+            // 可选：内置插件首次登记时是否默认启用；缺省 true 保持旧行为。
+            if let Some(on) = v.get("enabled").and_then(|x| x.as_bool()) {
+                entry.enabled = on;
             }
             entry.signature = v
                 .get("signature")
@@ -196,10 +244,14 @@ impl Registry {
                     .map(|s| s.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 if let Some(cur) = existing.iter().find(|n| n.name == name) {
-                    if cur.settings.is_none() {
-                        if let Some(s) = read_settings(&p) {
-                            self.update_settings(&name, s);
-                        }
+                    let (settings, commands) = read_declaration(&p);
+                    let settings = if cur.settings.is_none() {
+                        settings
+                    } else {
+                        None
+                    };
+                    if settings.is_some() || cur.tui_commands != commands {
+                        self.update_declaration(&name, settings, Some(commands));
                     }
                     continue;
                 }
@@ -212,19 +264,52 @@ impl Registry {
         Ok(installed)
     }
 
-    /// 更新某个插件的设置声明；无变化时不写盘。
-    pub fn update_settings(&self, name: &str, settings: SettingsSchema) {
+    /// 更新某个插件的声明（设置项 / TUI 命令）；两者都可单独更新，无变化时不写盘。
+    pub fn update_declaration(
+        &self,
+        name: &str,
+        settings: Option<SettingsSchema>,
+        commands: Option<Vec<TuiCommand>>,
+    ) {
         let mut f = self.inner.lock();
         let mut changed = false;
         for p in f.plugins.iter_mut() {
-            if p.name == name && p.settings.as_ref() != Some(&settings) {
-                p.settings = Some(settings.clone());
-                changed = true;
+            if p.name != name {
+                continue;
+            }
+            if let Some(s) = &settings {
+                if p.settings.as_ref() != Some(s) {
+                    p.settings = Some(s.clone());
+                    changed = true;
+                }
+            }
+            if let Some(c) = &commands {
+                if &p.tui_commands != c {
+                    p.tui_commands = c.clone();
+                    changed = true;
+                }
             }
         }
         if changed {
             let _ = self.save(&f);
         }
+    }
+
+    /// 兼容旧调用：只更新设置声明。
+    pub fn update_settings(&self, name: &str, settings: SettingsSchema) {
+        self.update_declaration(name, Some(settings), None);
+    }
+
+    /// 已启用插件的 TUI 命令集合（命令名 → 插件名 + 用法说明）。
+    pub fn tui_commands(&self) -> Vec<(String, String, TuiCommand)> {
+        let mut out = Vec::new();
+        for p in self.inner.lock().plugins.iter().filter(|p| p.enabled) {
+            for c in &p.tui_commands {
+                out.push((p.name.clone(), c.name.clone(), c.clone()));
+            }
+        }
+        out.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
+        out
     }
 
     pub fn find(&self, name: &str) -> Option<Entry> {

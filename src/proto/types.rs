@@ -258,6 +258,20 @@ pub struct PluginManifest {
     /// 插件自述的设置项；内核只转述与校验，不解释语义（§4.6）。
     #[serde(default)]
     pub settings: Option<SettingsSchema>,
+    /// 插件自述的 TUI 命令；TUI 只做发现与转发，命令语义在插件内。
+    #[serde(default)]
+    pub tui_commands: Vec<TuiCommand>,
+}
+
+/// 插件声明的一条 TUI 斜杠命令。`name` 不带 `/`，如 `kb-add`。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct TuiCommand {
+    pub name: String,
+    /// 简短用法，如 `/kb-add <工作区内路径>`；由 TUI 原样展示。
+    #[serde(default)]
+    pub usage: String,
+    #[serde(default)]
+    pub description: String,
 }
 
 /// 插件声明的设置分组：由插件在 `plugin.json` 里自述，内核原样转述给任意前端。

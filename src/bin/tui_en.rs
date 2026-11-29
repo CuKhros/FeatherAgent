@@ -1066,7 +1066,25 @@ impl App {
                     .iter()
                     .any(|f| f.get("options_source").and_then(|x| x.as_str()) == Some("models"));
                 let (models, model_hint) = if wants_models {
-                    match self.conn.client.call("provider.models", json!({})) {
+                    // 插件页可能配置的是独立向量端点：把本页的 provider/base_url/api_key
+                    // 一起传给内核，避免模型下拉永远只列全局聊天模型。
+                    let mut model_req = serde_json::Map::new();
+                    for key in ["provider", "base_url", "model", "api_key"] {
+                        if let Some(i) = fields
+                            .iter()
+                            .position(|f| f.get("key").and_then(|x| x.as_str()) == Some(key))
+                        {
+                            let value = text.get(i).cloned().unwrap_or_default();
+                            if !value.trim().is_empty() {
+                                model_req.insert(key.into(), json!(value.trim()));
+                            }
+                        }
+                    }
+                    match self
+                        .conn
+                        .client
+                        .call("provider.models", Value::Object(model_req))
+                    {
                         Ok(mv) => {
                             let list: Vec<String> = mv
                                 .get("models")
@@ -1649,19 +1667,23 @@ impl App {
             }
             "workspace" | "project" => {
                 if arg.is_empty() {
-                    self.status = "Usage: /workspace <project>; projects live one level under workspace_root".into();
+                    self.status =
+                        "Usage: /workspace <project>; projects live one level under workspace_root"
+                            .into();
                 } else {
                     match self
                         .conn
                         .client
                         .call("workspace.create", json!({"name": arg}))
                     {
-                        Ok(v) => self.status = format!(
-                            "Created project {} ({}); /new <session> {} can bind",
-                            v["name"].as_str().unwrap_or(arg),
-                            v["path"].as_str().unwrap_or(""),
-                            arg
-                        ),
+                        Ok(v) => {
+                            self.status = format!(
+                                "Created project {} ({}); /new <session> {} can bind",
+                                v["name"].as_str().unwrap_or(arg),
+                                v["path"].as_str().unwrap_or(""),
+                                arg
+                            )
+                        }
                         Err(e) => self.status = format!("Project creation failed: {e}"),
                     }
                 }
@@ -1675,14 +1697,21 @@ impl App {
                             format!(
                                 "{}  {}",
                                 w["name"].as_str().unwrap_or("?"),
-                                if w["has_agent"].as_bool().unwrap_or(false) { "(.featheagent)" } else { "" }
+                                if w["has_agent"].as_bool().unwrap_or(false) {
+                                    "(.featheagent)"
+                                } else {
+                                    ""
+                                }
                             )
                         })
                         .collect::<Vec<_>>()
                         .join("\n");
                     self.messages.push((
                         "System".into(),
-                        format!("Project container {}\n{text}", v["root"].as_str().unwrap_or("")),
+                        format!(
+                            "Project container {}\n{text}",
+                            v["root"].as_str().unwrap_or("")
+                        ),
                     ));
                 }
                 Err(e) => self.status = format!("Failed to read project: {e}"),
@@ -1712,7 +1741,9 @@ impl App {
             "stop" | "cancel" => {
                 if let Some(id) = &self.session {
                     match self.conn.client.call("chat.stop", json!({"session": id})) {
-                        Ok(_) => self.status = "Emergency stop complete; generated content and context are saved in the session log".into(),
+                        Ok(_) => {
+                            self.status = "Emergency stop complete; generated content and context are saved in the session log".into()
+                        }
                         Err(e) => self.status = format!("Stop failed: {e}"),
                     }
                 }
@@ -1722,7 +1753,11 @@ impl App {
                     self.status = "Use /new or /use first".into();
                     return;
                 };
-                let text = if rest.is_empty() { arg.to_string() } else { format!("{arg} {rest}") };
+                let text = if rest.is_empty() {
+                    arg.to_string()
+                } else {
+                    format!("{arg} {rest}")
+                };
                 if text.trim().is_empty() {
                     self.status = "Usage: /steer <guidance inserted into the model context>".into();
                     return;
@@ -1744,7 +1779,11 @@ impl App {
                     self.status = "Use /new or /use first".into();
                     return;
                 };
-                match self.conn.client.call("context.compact", json!({"session": id})) {
+                match self
+                    .conn
+                    .client
+                    .call("context.compact", json!({"session": id}))
+                {
                     Ok(v) => {
                         self.messages.push((
                             "System".into(),
@@ -1753,7 +1792,8 @@ impl App {
                                 v["compacted_events"], v["summary_chars"], v["covers_until_seq"]
                             ),
                         ));
-                        self.status = "Compaction complete; original text remains in the session log".into();
+                        self.status =
+                            "Compaction complete; original text remains in the session log".into();
                         self.refresh_ctx();
                     }
                     Err(e) => self.status = format!("Compaction failed: {e}"),
@@ -1765,11 +1805,44 @@ impl App {
                 self.status = "Plugin management: Space toggles, r refreshes, Esc back".into();
             }
             "clear" => self.messages.clear(),
-            "help" => self.messages.push((
-                "System".into(),
-                "/new [id] [project] /workspace <project> /workspaces /use <id> /fork [id]\\n/stop /steer <guidance> /compact /settings /plugins /clear /quit\\n@<path> add attachment; typing during a run = steer; /stop = emergency stop and save context".into(),
-            )),
-            _ => self.status = format!("Unknown command /{name}"),
+            "help" => {
+                let mut text = "/new [id] [project] /workspace <project> /workspaces /use <id> /fork [id]\\n/stop /steer <guidance> /compact /settings /plugins /clear /quit\\n@<path> add attachment; typing during a run = steer; /stop = emergency stop and save context".to_string();
+                // 插件命令由插件声明、内核转述；TUI 只把 usage/description 原样列出。
+                if let Ok(v) = self.conn.client.call("plugin.commands", json!({})) {
+                    for c in v["commands"].as_array().into_iter().flatten() {
+                        let usage = c["usage"].as_str().unwrap_or("");
+                        let description = c["description"].as_str().unwrap_or("");
+                        if !usage.is_empty() {
+                            text.push_str(&format!("\n{usage}  {description}"));
+                        }
+                    }
+                }
+                self.messages.push(("System".into(), text));
+            }
+            _ => {
+                // 固定命令未命中时交给内核：只有已启用插件声明过的命令才会被执行。
+                let raw_args = cmd.trim_start().strip_prefix(name).unwrap_or("").trim();
+                let params = json!({
+                    "command": name,
+                    "args": raw_args,
+                    "session": self.session,
+                });
+                match self.conn.client.call("plugin.command", params) {
+                    Ok(v) => {
+                        let text = v
+                            .pointer("/result/text")
+                            .and_then(|x| x.as_str())
+                            .map(|s| s.to_string())
+                            .unwrap_or_else(|| {
+                                serde_json::to_string_pretty(&v["result"])
+                                    .unwrap_or_else(|_| v["result"].to_string())
+                            });
+                        self.messages.push(("System".into(), text));
+                        self.status.clear();
+                    }
+                    Err(e) => self.status = format!("/{name}: {e}"),
+                }
+            }
         }
     }
 

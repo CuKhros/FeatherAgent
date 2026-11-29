@@ -1,6 +1,22 @@
 # Changelog
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.11` 是 **1.2.1-IV** 正式线（`version121-IV` 分支，Release `ov1.2.1-IV`）背后的真机验证构建；版本串刻意保持不变，确保发布的二进制就是 Windows 上测过的那一份。 Release 资产使用 `ov1.2.1-IV` 标签，二进制内嵌版本仍为 `1.2.1-rc.4.11`。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
+
+## [1.2.1-rc.5] - 2026-11-29
+
+### 新增
+- 插件清单可用 `manifest.tui_commands`（`name`、`usage`、`description`）声明额外 TUI 命令；声明经清洗、去重后随注册表持久化。
+- 内核新增 `plugin.commands`（仅已启用插件）与 `plugin.command`；后者找到唯一声明者、按需拉起进程，并把 `{command,args,workspace,data,install_root,settings}` 转给插件方法 `tui.command`。
+- 内置 `kb` 插件（默认停用）：本地向量知识库，自有 JSON 索引位于 `data/knowledge-base/index.json`；必须选择专用 embedding 模型，索引固定模型与维度；只收工作区内 UTF-8 文本，按字符分块并做余弦检索。
+- TUI 命令 `/kb-add`、`/kb-remove`、`/kb-list`、`/kb-search`、`/kb-stats`；`/help` 追加所有已启用插件的命令用法与说明，未命中的斜杠命令转交内核。
+- 模型工具 `kb.search`，仅在 `kb` 启用时出现。
+
+### 变更
+- TUI 插件页的模型下拉会把表单里的 provider/Base URL/Key 一并传给 `provider.models`，独立向量端点也能列出自己的模型，而不是只列全局聊天模型。
+- 插件总数变为 12 个。
+
+### 文档
+- `docs/v1.2.1-rc.5-Changes.md`、`docs/v1.2.1-rc.5-变更说明.zh-CN.md`、中英 Wire Format 与 README/插件清单。
 
 ## [1.2.1-rc.4.11] - 2026-11-29
 
