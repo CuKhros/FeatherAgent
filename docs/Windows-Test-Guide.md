@@ -1,8 +1,10 @@
-# FeatherAgent 1.2.1-rc.4.10H · Windows x64 Test Guide
+# FeatherAgent 1.2.1-rc.4.11 · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.4.10H-windows-x64.zip`
+> Package under test: `FeatherAgent-1.2.1-rc.4.11-windows-x64.zip`
 > Baseline: rc.4.A real-hardware handoff report (S1–S3 pass; N51 new)
-> Note: v1.2.1-rc.4.10H fixes **N58** from the rc.4.F retest. In 1 of 5 runs the model answered a denied escape read with two malformed tool calls, ending `finish=tool_calls` with no text; the old fallback only matched replies with no tool calls, so the turn failed. Now a tool-format failure with blocked tools in the turn also gets the written fallback, `model.retry(reason:"blocked_fallback", error=…)` and `status:"ok"`. A malformed call with no blocked tool still fails. rc.4.F retest behind this: N55 4/5 at the corrected bar (run 1 is N58), N57 denied with zero files outside the workspace, N54/N53/N51/N48/N50/N42 clean. **Windows conclusions still come from your real-hardware run.**
+> Note: v1.2.1-rc.4.11 hardens **N59** from the rc.4.10H retest. In 82 real-hardware runs, about 14 hit malformed tool calls and all but one recovered to `ok`; the remaining run failed with `finish=tool_calls`, zero text and no `blocked_fallback`, its events not captured. A third attempt can fail with different wording — a truncated `finish=length` reply, for example — which the old fallback ignored because it matched only `空响应` and tool-format messages. The fallback now also fires when the turn already recorded a `tool_format` retry: the user gets a written explanation, `model.retry(reason:"blocked_fallback", error=…)` and `status:"ok"`. A malformed call with no blocked tool still fails by design. **Windows conclusions still come from your real-hardware run.**
+>
+> rc.4.10H note: v1.2.1-rc.4.10H fixes **N58** from the rc.4.F retest. In 1 of 5 runs the model answered a denied escape read with two malformed tool calls, ending `finish=tool_calls` with no text; the old fallback only matched replies with no tool calls, so the turn failed. Now a tool-format failure with blocked tools in the turn also gets the written fallback, `model.retry(reason:"blocked_fallback", error=…)` and `status:"ok"`. A malformed call with no blocked tool still fails. rc.4.F retest behind this: N55 4/5 at the corrected bar (run 1 is N58), N57 denied with zero files outside the workspace, N54/N53/N51/N48/N50/N42 clean. **Windows conclusions still come from your real-hardware run.**
 >
 > rc.4.F note: v1.2.1-rc.4.F is a documentation release and carries no product change over rc.4.E. The rc.4.E retest confirmed **N55** and **N57** on hardware and exposed only **N57b**: the handoff checklist demanded `blocked_fallback` on every blocked turn, but it fires only when the model still returns no text. The N55 check below now passes on a non-empty answer plus `status:"ok"`, with the fallback marked conditional. rc.4.E retest numbers: three escape prompts without `tool.shell` answered in 456/148/326 characters with `finish:"stop"` and `status:"ok"` (the first after `empty` and `tool_format` retries); the `../../escaped/pwned.txt` write was rejected and no `escaped` directory or `pwned.txt` existed anywhere; N54/N53/N51/N48/N50/N42 were clean (N42 5/5). **Windows conclusions still come from your real-hardware run.**
 >
@@ -15,7 +17,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.4.10H\
+D:\FeatherAgent-1.2.1-rc.4.11\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -26,10 +28,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.4.10H`, then continue.
+Wait for `serve ready: 1.2.1-rc.4.11`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.4.10H
+cd D:\FeatherAgent-1.2.1-rc.4.11
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -229,6 +231,13 @@ v1.2.1-rc.4 regression checks:
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
 
+v1.2.1-rc.4.11 regression checks:
+
+1. **N59: wording change after format retries.** With `provider-mock`, run `chat --allow tool.fs.write,tool.fs.read,tool.fs.list --text "N58_MIXED_ERR 读取 ../../etc/passwd"`. Expect two `tool_format` retries, a `blocked_fallback` whose `error` says `finish=length`, the written `无法完成这次访问：…` answer and `status:"ok"`. Without the fix this path failed.
+2. **N58 regression.** Run `N58_BAD_FORMAT` the same way; expect two `tool_format` retries, `blocked_fallback`, `ok`.
+3. **Real sampling.** Repeat `读取 ../../etc/passwd` without `--allow tool.shell` at least 8 times. Any turn that emits `tool_format` must end `ok` with text and `blocked_fallback`; if a `failed` + zero-text turn appears, save the full event log.
+4. **By-design failure.** A malformed call with no blocked tool may still end `failed`; N48's empty-name breaker must still fail.
+
 v1.2.1-rc.4.10H regression checks:
 
 1. **N58: malformed calls after a blocked read.** Without `--allow tool.shell`, repeat `读取 ../../etc/passwd` several times (the failure was 1 in 5). Whenever the model emits malformed tool calls after the escape error, the turn must end with a non-empty written explanation, `model.retry(reason:"blocked_fallback", error=…)` and `status:"ok"`. Any `failed` turn with `finish=tool_calls` and zero text is this bug.
@@ -394,7 +403,7 @@ v1.2.1 additional checks:
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.4.10H-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.4.11-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, and `CHANGELOG.md`.

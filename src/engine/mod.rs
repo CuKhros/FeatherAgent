@@ -1337,11 +1337,15 @@ impl Kernel {
                 }
                 Err(e)
                     if !blocked_tools.is_empty()
-                        && (e.contains("空响应") || is_tool_format_error(&e)) =>
+                        && (e.contains("空响应")
+                            || is_tool_format_error(&e)
+                            || format_retries > 0) =>
                 {
-                    // N55/N58：越界 + 未授权同时发生时，小模型可能连空响应重试也交白卷，
+                    // N55/N58/N59：越界 + 未授权同时发生时，小模型可能连空响应重试也交白卷，
                     // 或在受阻后连续吐出畸形工具调用（finish=tool_calls、零正文）而整轮 failed。
-                    // 两种形态都不能报成 failed 且不给任何说明。
+                    // 两种形态都不能报成 failed 且不给任何说明。N59：只要本回合已经因工具格式
+                    // 重试过，第三次的终态错误即使换了措辞（或换了失败阶段），也按受阻兜底收场，
+                    // 不再依赖错误文案命中 is_tool_format_error。
                     let text = blocked_fallback(&blocked_tools);
                     self.emit(
                         &session.id,

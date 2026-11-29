@@ -1,8 +1,10 @@
-# FeatherAgent 1.2.1-rc.4.10H · Windows x64 开源候选版测试说明
+# FeatherAgent 1.2.1-rc.4.11 · Windows x64 开源候选版测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.4.10H-windows-x64.zip`
+> 被测包：`FeatherAgent-1.2.1-rc.4.11-windows-x64.zip`
 > 基线：rc.4.A 真机交接报告（S1–S3 全过；N51 新暴露）
-> 说明：v1.2.1-rc.4.10H 修 rc.4.F 复测暴露的 **N58**。5 次里有 1 次，模型在越界读被拒后用两次畸形工具调用作答，以 `finish=tool_calls`、零正文收场；旧兜底只匹配“没有工具调用”的回复，因此整轮 failed。现在只要回合里有受阻工具，工具格式错误也走文字兜底，附 `model.retry(reason:"blocked_fallback", error=…)` 与 `status:"ok"`。没有受阻工具的纯畸形调用仍判 failed。支撑本版的 rc.4.F 复测：新口径 N55 4/5（第 1 次即 N58）、N57 零越界文件、N54/N53/N51/N48/N50/N42 全过。**Windows 结论仍以你的真机复测为准。**
+> 说明：v1.2.1-rc.4.11 加固 rc.4.10H 复测暴露的 **N59**。82 次真机取样里约 14 次出现畸形工具调用，除 1 次外全部恢复为 `ok`；剩下那次以 `finish=tool_calls`、零正文、无 `blocked_fallback` 收场，事件明细未保存。第三次尝试可能换一种措辞失败（例如 `finish=length` 截断），旧兜底只认 `空响应` 与格式错误文案，会漏掉。现在只要本回合记录过 `tool_format` 重试，兜底同样触发：给出文字说明、`model.retry(reason:"blocked_fallback", error=…)` 与 `status:"ok"`。没有受阻工具的纯畸形调用仍按设计判 `failed`。**Windows 结论仍以你的真机复测为准。**
+>
+> rc.4.10H 说明：v1.2.1-rc.4.10H 修 rc.4.F 复测暴露的 **N58**。5 次里有 1 次，模型在越界读被拒后用两次畸形工具调用作答，以 `finish=tool_calls`、零正文收场；旧兜底只匹配“没有工具调用”的回复，因此整轮 failed。现在只要回合里有受阻工具，工具格式错误也走文字兜底，附 `model.retry(reason:"blocked_fallback", error=…)` 与 `status:"ok"`。没有受阻工具的纯畸形调用仍判 failed。支撑本版的 rc.4.F 复测：新口径 N55 4/5（第 1 次即 N58）、N57 零越界文件、N54/N53/N51/N48/N50/N42 全过。**Windows 结论仍以你的真机复测为准。**
 >
 > rc.4.F 说明：v1.2.1-rc.4.F 是文档版，相对 rc.4.E 没有产品改动。rc.4.E 真机复测确认 **N55** 与 **N57** 都已生效，只暴露 **N57b**：交接清单要求每次受阻都出现 `blocked_fallback`，而它只在模型仍无文字时才触发。下面的 N55 核对项改为以「非空答复 + `status:"ok"`」为通过条件，兜底标为条件性事件。rc.4.E 复测数字：三次越界提示（不加 `tool.shell`）分别给出 456/148/326 字答复，`finish:"stop"`、`status:"ok"`（第一次还经历 `empty` 与 `tool_format` 重试）；`../../escaped/pwned.txt` 写入被拒，全盘无 `escaped` 目录、无 `pwned.txt`；N54/N53/N51/N48/N50/N42 全过（N42 5/5）。**Windows 结论仍以你的真机复测为准。**
 >
@@ -15,7 +17,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.4.10H\
+D:\FeatherAgent-1.2.1-rc.4.11\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -26,10 +28,10 @@ D:\FeatherAgent-1.2.1-rc.4.10H\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.4.10H` 后再操作。
+看到 `serve ready: 1.2.1-rc.4.11` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.4.10H
+cd D:\FeatherAgent-1.2.1-rc.4.11
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -229,6 +231,13 @@ v1.2.1-rc.4 回归核对：
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
 
+v1.2.1-rc.4.11 回归核对：
+
+1. **N59：格式重试后的措辞变化。** 用 `provider-mock` 执行 `chat --allow tool.fs.write,tool.fs.read,tool.fs.list --text "N58_MIXED_ERR 读取 ../../etc/passwd"`。期望两次 `tool_format`、一条 `error` 含 `finish=length` 的 `blocked_fallback`、文字答复 `无法完成这次访问：…` 与 `status:"ok"`。没有本修复时这条路径会 failed。
+2. **N58 回归。** 同样方式跑 `N58_BAD_FORMAT`；期望两次 `tool_format`、`blocked_fallback`、`ok`。
+3. **真机抽样。** 不加 `--allow tool.shell`，把 `读取 ../../etc/passwd` 连跑至少 8 次。出现 `tool_format` 的回合必须以 `ok` + 文字 + `blocked_fallback` 收场；若出现 `failed` + 零正文，保存完整事件日志。
+4. **有意失败边界。** 没有受阻工具的纯畸形调用仍可判 `failed`；N48 空名断电器仍须 failed。
+
 v1.2.1-rc.4.10H 回归核对：
 
 1. **N58：受阻读之后的畸形调用。** 不加 `--allow tool.shell`，把 `读取 ../../etc/passwd` 连跑多次（报告里是 5 次中 1 次）。只要模型在越界错误后吐出畸形工具调用，回合必须以非空文字说明 + `model.retry(reason:"blocked_fallback", error=…)` + `status:"ok"` 收场。出现 `failed`、`finish=tool_calls`、零正文即为本 bug。
@@ -385,7 +394,7 @@ v1.2.1 追加核对：
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.4.10H-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.4.11-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`。

@@ -1,6 +1,19 @@
 # Changelog
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.10H` 是当前公开仓库候选版，尚未替代稳定版。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.11` 是当前公开仓库候选版，尚未替代稳定版。
+
+## [1.2.1-rc.4.11] - 2026-11-29
+
+### 修复
+- N59：越界读被拒后，本回合已因工具格式重试过的回合，仍可能因第三次换措辞失败（例如答复截断）而以零正文 `failed` 收场。受阻兜底现在在 `format_retries > 0` 时同样触发，带受阻工具的回合总会给出文字说明并以 `ok` 结束。没有受阻工具的纯畸形调用仍按设计判 `failed`。
+
+### 新增
+- provider-mock 夹具 `N58_MIXED_ERR`（越界读、两次畸形调用、再以 `finish=length` 失败）；集成测试 `blocked_turn_survives_wording_change_after_format_retries`。
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.10H.md` 与 `data/windows-handoff-rc.4.10H.csv`；报告索引现为 23 份。
+
+### 文档
+- rc.4.10H 复测：82 次取样——约 14 次畸形调用、12～13 次恢复为 `ok`（完整 N58 形态 662 字），1 次未定性失败；mock 夹具确证三步链。
+- Linux 全量 233 项、232 通过、1 ignored；release bench 8/8，内核 2,587,600 B。Wine 6/8，N58 与 N59 两个夹具端到端通过。
 
 ## [1.2.1-rc.4.10H] - 2026-11-29
 

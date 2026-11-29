@@ -1743,6 +1743,78 @@ fn malformed_tool_calls_after_denied_read_end_with_fallback() {
 }
 
 #[test]
+fn blocked_turn_survives_wording_change_after_format_retries() {
+    // N59: the turn already has a denied escape read and two tool_format retries;
+    // the third attempt fails with an unrelated message. The fallback must not
+    // depend on the terminal error matching is_tool_format_error.
+    let (_h, conn) = start("n59", |_| {});
+    conn.client
+        .call("session.create", json!({"id": "d59"}))
+        .unwrap();
+    let seen = send_with_denied_confirms(
+        &conn,
+        "d59",
+        "N58_MIXED_ERR 读取 ../../etc/passwd",
+        Duration::from_secs(20),
+    );
+
+    assert!(
+        seen.iter().any(|v| is_kind(v, "tool.error", "d59")),
+        "越界读应发 tool.error: {seen:?}"
+    );
+    let formats = seen
+        .iter()
+        .filter(|v| {
+            is_kind(v, "model.retry", "d59")
+                && v.pointer("/params/payload/reason").and_then(|x| x.as_str())
+                    == Some("tool_format")
+        })
+        .count();
+    assert!(formats >= 2, "应有两次 tool_format 重试: {seen:?}");
+    let fallback = seen
+        .iter()
+        .find(|v| {
+            is_kind(v, "model.retry", "d59")
+                && v.pointer("/params/payload/reason").and_then(|x| x.as_str())
+                    == Some("blocked_fallback")
+        })
+        .unwrap_or_else(|| panic!("措辞变化后仍应有 blocked_fallback: {seen:#?}"));
+    assert!(
+        fallback
+            .pointer("/params/payload/error")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .contains("finish=length"),
+        "兜底事件应带原始错误: {fallback}"
+    );
+
+    let answer = seen
+        .iter()
+        .filter(|v| is_kind(v, "model.message", "d59"))
+        .filter_map(|v| {
+            v.pointer("/params/payload/text")
+                .and_then(|x| x.as_str())
+                .map(|s| s.to_string())
+        })
+        .next_back()
+        .unwrap_or_default();
+    assert!(!answer.trim().is_empty(), "最终答复不能为空: {seen:?}");
+    assert!(answer.contains("tool.fs.read"), "{answer}");
+
+    let finished = seen
+        .iter()
+        .find(|v| is_kind(v, "chat.finished", "d59"))
+        .unwrap_or_else(|| panic!("应有 chat.finished: {seen:#?}"));
+    assert_eq!(
+        finished
+            .pointer("/params/payload/status")
+            .and_then(|x| x.as_str()),
+        Some("ok"),
+        "{seen:?}"
+    );
+}
+
+#[test]
 fn config_api_applies_and_lists_models() {
     let (h, conn) = start("config", |_| {});
     assert!(

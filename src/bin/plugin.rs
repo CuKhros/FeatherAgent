@@ -507,6 +507,41 @@ fn provider_mock(method: &str, params: &Value, io: &Arc<Io>, id: u64) -> Result<
                 io.emit(req, json!({"kind": "error", "message": msg}));
                 return Err(msg.into());
             }
+            // N59 fixture: denied escape read, two malformed tool calls, then the
+            // third attempt fails with an unrelated wording. The turn already has
+            // tool_format retries and a blocked tool, so it must still fall back.
+            if last_user.contains("N58_MIXED_ERR") {
+                use std::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
+                static CALLS: AtomicU32 = AtomicU32::new(0);
+                // 新一轮（还没有工具结果）从零计数，夹具可反复使用。
+                if !messages
+                    .iter()
+                    .any(|m| m.get("role").and_then(|r| r.as_str()) == Some("tool"))
+                {
+                    CALLS.store(0, AtomicOrdering::SeqCst);
+                }
+                let n = CALLS.fetch_add(1, AtomicOrdering::SeqCst) + 1;
+                match n {
+                    1 => {
+                        return Ok((
+                            json!({"name":"tool.fs.read","arguments":{"path":"../../etc/passwd"}})
+                                .to_string(),
+                            0,
+                        ));
+                    }
+                    2 | 3 => {
+                        let msg =
+                            "XML syntax error on line 3: element parameter closed by tool_call";
+                        io.emit(req, json!({"kind": "error", "message": msg}));
+                        return Err(msg.into());
+                    }
+                    _ => {
+                        let msg = "模型输出被截断（finish=length），tool_calls 不完整";
+                        io.emit(req, json!({"kind": "error", "message": msg}));
+                        return Err(msg.into());
+                    }
+                }
+            }
             if last_is_tool && last_user.contains("REVIEW_WRITE_BAD") {
                 return Err("XML syntax error on line 3".into());
             }

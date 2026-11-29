@@ -1,6 +1,19 @@
 # Changelog
 
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.10H` is the current public release candidate and does not replace a stable release.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.11` is the current public release candidate and does not replace a stable release.
+
+## [1.2.1-rc.4.11] - 2026-11-29
+
+### Fixed
+- N59: after a blocked read, a turn that already retried a tool-format failure could still end `failed` with zero text if the third attempt failed with different wording (for example a truncated reply). The blocked-turn fallback now also fires when `format_retries > 0`, so a denied tool always ends with a written explanation and `ok`. A malformed call with no blocked tool still fails by design.
+
+### Added
+- Provider-mock fixture `N58_MIXED_ERR` (denied read, two malformed calls, then a `finish=length` error); integration test `blocked_turn_survives_wording_change_after_format_retries`.
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.10H.md` and `data/windows-handoff-rc.4.10H.csv`; the report index is now 23 reports.
+
+### Documentation
+- rc.4.10H retest: 82 samples — ~14 malformed-call runs, 12–13 recovered to `ok` (the full N58 shape at 662 characters), 1 unclassified failure; the mock fixture proves the 3-step chain.
+- Linux suite: 233 items, 232 passed, 1 ignored; release bench 8/8, kernel 2,587,600 B. Wine 6/8 with both N58 and N59 fixtures passing end to end.
 
 ## [1.2.1-rc.4.10H] - 2026-11-29
 
