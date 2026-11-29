@@ -1,6 +1,6 @@
 # FeatherAgent 前端契约 · Wire Format v1.0
 
-> 适用版本：FeatherAgent **1.2.1-rc.4.D**（契约 API `1.0`）
+> 适用版本：FeatherAgent **1.2.1-rc.4.E**（契约 API `1.0`）
 > 本文描述**真正在线上传输的字节**，不是设计草案。任何第三方前端（Python / Node / Go / C# / WebSocket 桥）都应按本文实现，不要再靠试错猜测分帧。
 
 ## 1. 传输端点
@@ -68,7 +68,7 @@ featheragent serve --codec json      # 调试/第三方参考客户端
 
 ```json
 {"jsonrpc":"2.0","id":1,"result":{
-  "version":"1.2.1-rc.4.D","contract":"1.0","transport":"pipe",
+  "version":"1.2.1-rc.4.E","contract":"1.0","transport":"pipe",
   "codec":"json",
   "paths":{"install_root":"...","data":"...","workspace":"...","runtime":"..."}
 }}
@@ -175,6 +175,8 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 | `plugin.install` | 安装插件 | `path`（含 `plugin.json` 的目录绝对路径） |
 
 完整参数以 `src/server/mod.rs` 的 `dispatch` 为准；本文只锁定**传输层**，避免第三方再被分帧卡住。工具调用没有独立 RPC：模型/会话通过 `chat.send` 触发，工具结果以事件形式回传。`model.message` 的 `finish` 可能是 `tool_calls`，随后依次出现 `tool.call` / `tool.result`。业务错误（路径越界/缺参数/文件不存在）为 `tool.error`；只有插件崩溃/超时/IO 故障才为 `tool.failed`；连续 3 次技术失败会为该工具发 `tool.degraded`。provider 必须把结构化 tool_calls 放进 `done` 事件，而不是只拼接文本。
+> **消费方须知（N56）：** `tool.result` 只表示“调用执行完成并返回了值”——成功，或 `denied:true` 的结构化拒绝；失败不会以 `tool.result` 出现：业务失败是 `tool.error`（路径越界、缺参数、文件不存在），技术失败是 `tool.failed`（插件崩溃、超时、IO）。只渲染 `tool.result` 的前端会静默漏掉这些失败，三类都要订阅；只有 `tool.call` 而没有任何终态事件时，应视为仍在执行。
+
 
 ### 5.1 工具确认与拒绝（v1.1.4）
 
@@ -350,6 +352,7 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 安装目录内的本地文件返回 `copied:false` 和 canonical 路径；目录外文件复制到默认工作区。浏览器字节总是落到默认工作区。模型只拿 `result.path`，不拿浏览器路径或目录外原路径。
 
 - `chat.finished.status` 新增 `stopped`；旧客户端应把 `stopped` 与 `cancelled` 都视为“被用户停止”。部分输出以 `model.message(finish=interrupted)` 保留。
+- 1.2.1-rc.4.E：没有新增帧、端点、事件类型、错误码或字段。`model.retry` 结构不变，只在“一整轮工具全被拒/失败、否则会零答复”时新增原因值 `blocked_fallback`，随后内核发一条带文字说明的 `model.message` 并以 `ok` 收尾。`permission_denied` 的 hint 文本有调整，路径越界统一返回 `路径越界：不允许访问项目工作区外的路径`；两者都是既有字符串字段。`tool.result` / `tool.error` / `tool.failed` 的语义未变，并按上文补了说明（N56）。
 - 1.2.1-rc.4.D：没有新增帧、端点、事件类型、错误码或字段。文件工具的错误文本改用 `workspace/<项目相对路径>`，不再包含宿主机绝对路径（N54）；这是既有 `tool.result` 错误文本，不是 schema 变化。`write_gate_status` 仍是 `pass` / `advisory` / `fail` 三选一；`gates` 仍只含布尔；`write_gate_raw` 与阈值未改。
 - 1.2.1-rc.4.C：没有新增帧、端点、事件类型、错误码或字段。仅补文档：bench JSON 的 `diagnostics.boot_gate_status` / `write_gate_status` 明确为三态建议标签（`pass` / `advisory` / `fail`）；`gates` 仍只含布尔，计算与阈值未改。
 - 1.2.1-rc.4.B：没有新增帧、端点、事件类型或错误码。`tool.fs.list` 的结果增量增加 `root:"workspace"`；`path` 保持既有根相对语义（`.` 是根，`sub` 是子目录），旧客户端可忽略 `root`。路径解析与权限不变。

@@ -1161,6 +1161,10 @@ impl Kernel {
         let mut last_status = "ok";
         let mut empty_tool_name_calls = 0usize;
         let mut empty_tool_name_retries = 0u32;
+        // N55：本回合被拒绝或失败的调用。全部受阻时既要把原因回注给模型，
+        // 也要保证最终不会以“ok + 空答复”收尾。
+        let mut blocked_tools: Vec<(String, String)> = Vec::new();
+        let mut block_note: Option<String> = None;
         for turn in 0..cfg.max_turns.max(1) {
             if !session.run_is_current(run_id) {
                 return Ok(());
@@ -1210,6 +1214,13 @@ impl Kernel {
                         degraded.join(", ")
                     ),
                 ));
+            }
+            if let Some(note) = block_note.take() {
+                // N55：上一轮全部工具被拒/失败时，明确告诉模型别再换工具绕同一访问，
+                // 直接用文字说明；否则 4B 很容易在“双重受阻”后输出空答复。
+                assembled
+                    .messages
+                    .push(crate::context::Message::new("system", note));
             }
             *session.snapshot.write() = json!({
                 "stats": assembled.stats,
@@ -1290,7 +1301,7 @@ impl Kernel {
             if !session.run_is_current(run_id) {
                 return Ok(());
             }
-            let reply = match model_res {
+            let mut reply = match model_res {
                 Ok(r) => r,
                 Err(_)
                     if session.interrupt.load(Ordering::SeqCst) != 0
@@ -1324,6 +1335,21 @@ impl Kernel {
                         tool_calls: Vec::new(),
                     }
                 }
+                Err(e) if !blocked_tools.is_empty() && e.contains("空响应") => {
+                    // N55：越界 + 未授权同时发生时，小模型可能连空响应重试也交白卷。
+                    // 不能把“所有路都被挡住”报成 failed 且不给任何说明。
+                    let text = blocked_fallback(&blocked_tools);
+                    self.emit(
+                        &session.id,
+                        EventKind::ModelRetry,
+                        json!({"attempt": 0, "reason": "blocked_fallback", "error": e}),
+                    );
+                    ModelReply {
+                        text,
+                        finish: "stop".into(),
+                        tool_calls: Vec::new(),
+                    }
+                }
                 Err(e) => return Err(e),
             };
             let mode = session.interrupt.load(Ordering::SeqCst);
@@ -1347,6 +1373,21 @@ impl Kernel {
                 }
                 session.interrupt.store(0, Ordering::SeqCst);
                 continue;
+            }
+            // N55：即使模型正常返回（finish=stop/empty），只要全轮工具都被拒或失败，
+            // 空答复也不能以 ok 收尾——用确定的文字说明替它兜底。
+            if reply.text.trim().is_empty()
+                && reply.tool_calls.is_empty()
+                && !blocked_tools.is_empty()
+            {
+                let names: Vec<String> = blocked_tools.iter().map(|(t, _)| t.clone()).collect();
+                reply.text = blocked_fallback(&blocked_tools);
+                reply.finish = "stop".into();
+                self.emit(
+                    &session.id,
+                    EventKind::ModelRetry,
+                    json!({"attempt": 0, "reason": "blocked_fallback", "tools": names}),
+                );
             }
             let truncated = reply.finish == "length";
             self.emit(
@@ -1496,6 +1537,8 @@ impl Kernel {
             }
             *session.state.write() = SessionState::ToolExecuting;
             let mut executed = 0usize;
+            let mut round_ok = 0usize;
+            let blocked_before = blocked_tools.len();
             for (call_index, call) in calls.into_iter().enumerate() {
                 if !session.run_is_current(run_id) {
                     return Ok(());
@@ -1542,6 +1585,7 @@ impl Kernel {
                 match self.authorize(session, &call.name, &call.arguments) {
                     Ok(true) => {}
                     Ok(false) => {
+                        blocked_tools.push((call.name.clone(), "未获授权".into()));
                         self.emit(
                             &session.id,
                             EventKind::PermissionDenied,
@@ -1560,6 +1604,7 @@ impl Kernel {
                         continue;
                     }
                     Err(e) => {
+                        blocked_tools.push((call.name.clone(), format!("未获授权（{e}）")));
                         self.emit(
                             &session.id,
                             EventKind::PermissionDenied,
@@ -1601,8 +1646,10 @@ impl Kernel {
                             json!({"name": call.name, "result": v}),
                         );
                         executed += 1;
+                        round_ok += 1;
                     }
                     Err(ToolExecError::Business(e)) => {
+                        blocked_tools.push((call.name.clone(), e.clone()));
                         self.emit(
                             &session.id,
                             EventKind::ToolError,
@@ -1632,6 +1679,9 @@ impl Kernel {
             }
             if executed == 0 {
                 break;
+            }
+            if round_ok == 0 && blocked_tools.len() > blocked_before {
+                block_note = Some(blocked_note(&blocked_tools[blocked_before..]));
             }
         }
 
@@ -3511,8 +3561,51 @@ fn permission_denied_result(tool: &str, reason: &str) -> Value {
         "error": "permission_denied",
         "reason": reason,
         "tool": tool,
-        "hint": "该工具未获授权，不要重复调用同一工具；请用文字完成当前任务，或明确说明需要用户授权。"
+        "hint": "该工具未获授权，不要换用其他工具重复同一访问；请直接用文字说明无法完成及原因，或明确说明需要用户授权。"
     })
+}
+
+/// N55：把本轮受阻的调用去重后压成一行，供回注与兜底共用。
+fn blocked_summary(blocked: &[(String, String)]) -> String {
+    let mut items: Vec<String> = Vec::new();
+    for (tool, reason) in blocked {
+        let reason = human_reason(reason);
+        let item = if reason.is_empty() {
+            tool.clone()
+        } else {
+            format!("{tool}（{reason}）")
+        };
+        if !items.contains(&item) {
+            items.push(item);
+        }
+    }
+    items.join("；")
+}
+
+/// 插件错误前缀（`rpc -32000: `）对用户没有意义，兜底文案里去掉。
+fn human_reason(reason: &str) -> String {
+    let trimmed = reason.trim();
+    let stripped = trimmed
+        .strip_prefix("rpc ")
+        .and_then(|rest| rest.split_once(": ").map(|(_, text)| text))
+        .unwrap_or(trimmed);
+    stripped.chars().take(80).collect()
+}
+
+/// N55：所有路径/工具都被挡住时，内核替模型给出的确定性答复。
+fn blocked_fallback(blocked: &[(String, String)]) -> String {
+    format!(
+        "无法完成这次访问：{}。请确认目标路径在项目工作区内，或授权需要的工具后重试。",
+        blocked_summary(blocked)
+    )
+}
+
+/// N55：下一轮请求前回注的收束提示，避免模型换工具反复绕同一访问。
+fn blocked_note(blocked: &[(String, String)]) -> String {
+    format!(
+        "[工具受阻] 上一轮的工具调用全部失败或被拒绝：{}。不要换用其他工具重复同一访问；如果确实无法完成，请直接用文字向用户说明原因和可行替代方案。",
+        blocked_summary(blocked)
+    )
 }
 
 /// review-gate 只审最终答复，写文件任务却应该审“文件里到底写了什么”。
@@ -3777,7 +3870,44 @@ mod tests {
         assert_eq!(v["error"], "permission_denied");
         assert_eq!(v["tool"], "tool.shell");
         assert_eq!(v["reason"], "not_allowed");
-        assert!(v["hint"].as_str().unwrap_or("").contains("不要重复调用"));
+        let hint = v["hint"].as_str().unwrap_or("");
+        assert!(hint.contains("不要"), "{hint}");
+        assert!(hint.contains("文字"), "{hint}");
+    }
+
+    /// N55：全部受阻时必须给文字说明，且不能重复同一句、不能带宿主机路径。
+    #[test]
+    fn blocked_fallback_and_note_stay_relative_and_deduped() {
+        let blocked = vec![
+            (
+                "tool.fs.read".to_string(),
+                "rpc -32000: 路径越界：不允许访问项目工作区外的路径".to_string(),
+            ),
+            (
+                "tool.shell".to_string(),
+                "未获授权（not_allowed）".to_string(),
+            ),
+            (
+                "tool.shell".to_string(),
+                "未获授权（not_allowed）".to_string(),
+            ),
+        ];
+        let text = blocked_fallback(&blocked);
+        assert!(text.contains("tool.fs.read"), "{text}");
+        assert!(text.contains("路径越界"), "{text}");
+        assert!(text.contains("tool.shell"), "{text}");
+        assert_eq!(
+            text.matches("tool.shell").count(),
+            1,
+            "重复项应去重: {text}"
+        );
+        assert!(!text.contains("D:\\"), "{text}");
+        assert!(!text.contains("/home/"), "{text}");
+
+        let note = blocked_note(&blocked);
+        assert!(note.contains("[工具受阻]"), "{note}");
+        assert!(note.contains("不要换用其他工具"), "{note}");
+        assert!(note.contains("文字"), "{note}");
     }
 
     #[test]

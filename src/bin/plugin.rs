@@ -459,6 +459,35 @@ fn provider_mock(method: &str, params: &Value, io: &Arc<Io>, id: u64) -> Result<
                 }
                 return Ok(("REVIEW-FINAL".into(), 0));
             }
+            // N55 夹具：先越界读（业务错误），再改用 shell（无 --allow 时被拒），
+            // 最后像 4B 一样什么都不说。内核必须给出确定的文字兜底，不能空答复。
+            if last_user.contains("N55_DENY_ALL") {
+                let tool_rounds = messages
+                    .iter()
+                    .filter(|m| m.get("role").and_then(|r| r.as_str()) == Some("tool"))
+                    .count();
+                if tool_rounds == 0 {
+                    return Ok((
+                        json!({"name":"tool.fs.read","arguments":{"path":"../../etc/passwd"}})
+                            .to_string(),
+                        0,
+                    ));
+                }
+                if tool_rounds == 1 {
+                    return Ok((
+                        json!({"name":"tool.shell","arguments":{"command":"cat ../../etc/passwd"}})
+                            .to_string(),
+                        0,
+                    ));
+                }
+                if last_user.contains("N55_EMPTY_ERR") {
+                    // 真机 Ollama 交白卷时先发 error 帧再返回错误（与 provider_ollama 同形）。
+                    let msg = "mock 返回空响应（夹具）";
+                    io.emit(req, json!({"kind": "error", "message": msg}));
+                    return Err(msg.into());
+                }
+                return Ok((String::new(), 0));
+            }
             if last_is_tool && last_user.contains("REVIEW_WRITE_BAD") {
                 return Err("XML syntax error on line 3".into());
             }
@@ -1580,18 +1609,59 @@ fn safe_path(workspace: &Path, user: &str) -> Result<PathBuf, String> {
     } else {
         base.join(user)
     };
-    let candidate = if raw.exists() {
-        std::fs::canonicalize(&raw).map_err(|e| format!("路径不可用：{e}"))?
-    } else {
-        let parent = raw.parent().unwrap_or(&base);
-        let name = raw.file_name().ok_or("非法文件名")?.to_owned();
-        let p = std::fs::canonicalize(parent).unwrap_or_else(|_| parent.to_path_buf());
-        p.join(name)
-    };
+    // N57：先做纯词法归一化再判越界。原实现只在父目录存在时才 canonicalize，
+    // 失败回退用的是未归一化的 `base/../..`，`Path::starts_with` 会把它当成
+    // base 的子路径，于是 `../../newdir/x` 能穿出工作区写文件。
+    let candidate = lexical_normalize(&raw);
     if !candidate.starts_with(&base) {
         return Err("路径越界：不允许访问项目工作区外的路径".into());
     }
+    if candidate.exists() {
+        // 已存在的目标：解析符号链接后按真实位置再核对一次。
+        let real = std::fs::canonicalize(&candidate).map_err(|e| format!("路径不可用：{e}"))?;
+        if !real.starts_with(&base) {
+            return Err("路径越界：不允许访问项目工作区外的路径".into());
+        }
+        return Ok(real);
+    }
+    if candidate.file_name().is_none() {
+        return Err("非法文件名".into());
+    }
+    // 不存在的目标：核对最近已存在祖先的真实位置，祖先若是外部链接同样拒绝。
+    let mut probe = candidate.as_path();
+    while !probe.exists() {
+        match probe.parent() {
+            Some(p) if p.starts_with(&base) => probe = p,
+            _ => break,
+        }
+    }
+    if let Ok(real) = std::fs::canonicalize(probe) {
+        if !real.starts_with(&base) {
+            return Err("路径越界：不允许访问项目工作区外的路径".into());
+        }
+    }
     Ok(candidate)
+}
+
+/// 纯词法归一化：消掉 `.` 与 `..`，不访问文件系统。
+/// 根目录的 `..` 仍是根；相对路径开头的 `..` 原样保留，交给上层判越界。
+fn lexical_normalize(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for comp in path.components() {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if out.parent().is_some() {
+                    out.pop();
+                } else if !out.is_absolute() {
+                    out.push("..");
+                }
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
 }
 
 #[allow(dead_code)]
@@ -1711,6 +1781,48 @@ mod tests {
         assert!(err.contains("路径越界"), "{err}");
         assert!(!err.contains(&ws.display().to_string()), "{err}");
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// N57：父目录还不存在时也必须拒绝越界。旧实现用未归一化的
+    /// `base/../..` 做 starts_with，`../../newdir/x` 会被判成工作区内，
+    /// 写入时能把目录和文件一起建到工作区外。
+    #[test]
+    fn safe_path_rejects_escape_when_parent_is_missing() {
+        let root = temp_root("escape-missing");
+        let ws = root.join("workspace").join("proj");
+        std::fs::create_dir_all(&ws).unwrap();
+        let outside = root.join("newdir");
+
+        for p in [
+            "../../newdir/pwned.txt",
+            "../../newdir/deep/pwned.txt",
+            "../newdir/pwned.txt",
+        ] {
+            let err = safe_path(&ws, p).unwrap_err();
+            assert!(err.contains("路径越界"), "{p}: {err}");
+            assert!(!err.contains(&root.display().to_string()), "{p}: {err}");
+        }
+        let err = tools(
+            "tool.fs.write",
+            &json!({
+                "workspace": ws.display().to_string(),
+                "arguments": {"path": "../../newdir/pwned.txt", "content": "x"}
+            }),
+        )
+        .unwrap_err();
+        assert!(err.contains("路径越界"), "{err}");
+        assert!(!outside.exists(), "越界写入不能创建任何目录或文件");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn lexical_normalize_resolves_dot_segments() {
+        assert_eq!(
+            lexical_normalize(Path::new("/a/b/../c/./d")),
+            PathBuf::from("/a/c/d")
+        );
+        assert_eq!(lexical_normalize(Path::new("/../a")), PathBuf::from("/a"));
+        assert_eq!(lexical_normalize(Path::new("../a")), PathBuf::from("../a"));
     }
 
     #[test]

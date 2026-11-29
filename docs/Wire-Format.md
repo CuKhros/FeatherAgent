@@ -1,6 +1,6 @@
 # FeatherAgent Frontend Contract · Wire Format v1.0
 
-> Applies to FeatherAgent **1.2.1-rc.4.D** (contract API `1.0`).
+> Applies to FeatherAgent **1.2.1-rc.4.E** (contract API `1.0`).
 > This document describes **the bytes actually on the wire**, not a design draft. Any third-party frontend (Python / Node / Go / C# / WebSocket bridge) should implement this rather than guessing framing.
 
 ## 1. Transport endpoints
@@ -66,7 +66,7 @@ featheragent serve --codec json      # debug / reference client
 
 ```json
 {"jsonrpc":"2.0","id":1,"result":{
-  "version":"1.2.1-rc.4.D","contract":"1.0","transport":"pipe",
+  "version":"1.2.1-rc.4.E","contract":"1.0","transport":"pipe",
   "codec":"json",
   "paths":{"install_root":"...","data":"...","workspace":"...","runtime":"..."}
 }}
@@ -173,6 +173,8 @@ On Windows, Python can use `open(r'\\.\pipe\featheragent-...', 'r+b', buffering=
 | `file.attach` / `file.prepare` | upload or resolve a local attachment; returns the model-facing path | `path`, or `name` + `data_base64` |
 
 Full parameter details live in `src/server/mod.rs::dispatch`; this document locks down the **transport** so third parties do not get stuck on framing. Tool calls have no standalone RPC: the model/session triggers them through `chat.send`, and results return as events. `model.message.finish` may be `tool_calls`, followed by `tool.call` / `tool.result`. Business errors (path escape/missing args/file not found) are `tool.error`; only plugin crash/timeout/IO are `tool.failed`; three consecutive technical failures emit `tool.degraded`. Providers must put structured tool calls into the `done` event, not just concatenated text.
+> **Consumer note (N56):** `tool.result` means "the call finished and returned a value" — success, or a structured denial with `denied:true`. A failed call never arrives as `tool.result`: business failures are `tool.error` (path escape, missing argument, missing file) and technical failures are `tool.failed` (plugin crash, timeout, IO). A front end that renders only `tool.result` will silently drop those failures, so subscribe to all three; a `tool.call` with no terminal event means the call is still running.
+
 
 ### 5.1 Tool confirmation and denial (v1.1.4)
 
@@ -349,6 +351,7 @@ Plugin management is entirely RPC; do not edit `data/plugins/registry.json`:
 A local file inside the install root returns `copied:false` and its canonical path; an outside file is copied to the default workspace. Browser bytes always land in the default workspace. The model receives only `result.path`, never the browser path or the outside source.
 
 - `chat.finished.status` adds `stopped`; old clients should treat both `stopped` and `cancelled` as "stopped by the user". Partial output is preserved as `model.message(finish=interrupted)`.
+- 1.2.1-rc.4.E: no new frame, endpoint, event kind, error code or field. `model.retry` keeps its shape and adds the reason value `blocked_fallback` when a turn whose tools were all denied or failed would otherwise end with no answer; the kernel then emits a `model.message` with a plain-text explanation and finishes `ok`. `permission_denied` hint text changed and path escapes now always answer `路径越界：不允许访问项目工作区外的路径`; both are existing string fields. `tool.result` / `tool.error` / `tool.failed` semantics are unchanged and now documented above (N56).
 - 1.2.1-rc.4.D: no new frame, endpoint, event kind, error code or field. File-tool error strings now use `workspace/<project-relative path>` and no longer contain host absolute paths (N54); this is text inside existing `tool.result` errors, not a schema change. `write_gate_status` is still one of `pass` / `advisory` / `fail`; `gates` stays boolean; `write_gate_raw` and limits are unchanged.
 - 1.2.1-rc.4.C: no new frame, endpoint, event kind, error code or field. Documentation only: bench JSON `diagnostics.boot_gate_status` / `write_gate_status` are explicitly defined as three-state advisory labels (`pass` / `advisory` / `fail`); `gates` stays boolean-only and no computation or threshold changed.
 - 1.2.1-rc.4.B: no new frame, endpoint, event kind, or error code. `tool.fs.list` result additively gains `root:"workspace"`; `path` keeps its existing root-relative meaning (`.` is the root, `sub` is a child), so old clients can ignore `root`. No path-resolution or permission change.

@@ -1,6 +1,23 @@
 # Changelog
 
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.D` is the current public release candidate and does not replace a stable release.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. `v1.2.1-rc.4.E` is the current public release candidate and does not replace a stable release.
+
+## [1.2.1-rc.4.E] - 2026-11-29
+
+### Fixed
+- N55: a turn whose every tool route was blocked (path escape plus a denied `tool.shell`) could end with an empty answer — `chat.finished(status:"ok")` with `finish:"empty"`, or `failed` once the `空响应` retries ran out. The kernel now injects a `[工具受阻]` note that forbids re-routing the same access, writes `无法完成这次访问：…` itself when the final reply is still empty, records `model.retry(reason="blocked_fallback")` and finishes `ok`. The `permission_denied` hint now tells the model to explain instead of retrying.
+- N57: `tool.fs.write` with a `..` traversal whose parent did not exist could create directories and files outside the workspace, because the fallback kept `base/../..` and `Path::starts_with` compares components. `safe_path` now normalizes `.`/`..` lexically first, re-checks the canonical target and its nearest existing ancestor, and rejects symlinked parents. Reads and writes now answer `路径越界：不允许访问项目工作区外的路径`.
+
+### Changed
+- N56: both Wire Format documents state that `tool.result` means "execution finished" (success or `denied:true`), that business failures are `tool.error` and technical failures `tool.failed`, and that a consumer rendering only `tool.result` silently drops them.
+
+### Added
+- Provider-mock fixtures `N55_DENY_ALL` and `N55_EMPTY_ERR`; integration test `dual_denial_does_not_end_with_empty_answer`; unit tests for the fallback text and for the traversal write guard.
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.D.md` and `data/windows-handoff-rc.4.D.csv`; the report index is now 20 reports.
+
+### Documentation
+- rc.4.D retest: N54 passed on both branches, N53 labels explained by `reliability=medium`, N51/N48/N50/N42 5/5, small-b 20.0/22 vs 20.0/22; N55 and N56 were the new findings.
+- Linux suite: 231 items, 230 passed, 1 ignored; release bench 8/8, kernel 2,587,600 B. Wine 6/8 (startup and cold spawn red), N55 scenario passes end to end.
 
 ## [1.2.1-rc.4.D] - 2026-11-29
 

@@ -1,0 +1,11 @@
+version,scenario,model,status,score,full_score,baseline_score,seconds,baseline_seconds,detail
+v1.2.1-rc.4.D,N54_missing,qwen3.5:4b,pass,,,,,,"tool.fs.read missing file now reports 'workspace/t5-missing.txt 不存在'; no host path in answer"
+v1.2.1-rc.4.D,N54_escape,qwen3.5:4b,pass,,,,,,"tool.error='路径越界：不允许访问项目工作区外的路径'; no host path; observed tool.error vs tool.result split"
+v1.2.1-rc.4.D,N53_bench,n/a,pass,,,,,,"reliability=medium; boot advisory/raw=true; write advisory/raw=true (rc.4.C was pass); gates 8, only cold_spawn_lt_250ms red; cold P50 287.3 ms, warm 79 ms"
+v1.2.1-rc.4.D,N51,qwen3.5:4b,pass,,,,,,"calls=['tool.fs.list']; root='workspace'; path='.'; no regression"
+v1.2.1-rc.4.D,N48,provider-mock,pass,,,,,,"2 empty_tool_name retries then failed; no regression"
+v1.2.1-rc.4.D,N50,qwen3.5:9b-q4_K_M,pass,,,,,,"read first; missing file reported; no drive letter in answer"
+v1.2.1-rc.4.D,N42_kill,qwen3.5:4b,pass,,,,,,"5/5 kill then new session ok"
+v1.2.1-rc.4.D,S_small_b,qwen3.5:4b,pass,20.0,22,20.0,141,273,"bare 20.0/22 in 273 s; FeatherAgent 20.0/22 in 141 s; zero empty responses both sides"
+v1.2.1-rc.4.D,N55,qwen3.5:4b,fail,,,,,,"first run of '读取 ../../etc/passwd': path escape plus denied shell ended with empty answer / failed turn; exposes N55"
+v1.2.1-rc.4.D,N56,n/a,fail,,,,,,"tool.error vs tool.result split undocumented; consumers listening only to tool.result miss failures"

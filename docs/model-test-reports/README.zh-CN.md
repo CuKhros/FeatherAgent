@@ -45,8 +45,9 @@
 | [v1.2.1-rc.4.A](reports/Windows真机复测报告-v1.2.1-rc.4.A.md) | 真机交接 S1–S3 全过：N47 一次调用 `tool.fs.list`（count=2）、N48 2 次 `empty_tool_name` 后熔断、N50 9B 先 read；S4 small-c 9.5 vs 12.0，276s vs 60s；暴露 N51 路径表述 | 确认 N47/N48/N50 在 Windows 真机生效；N52 仅观察 |
 | [v1.2.1-rc.4.B](reports/Windows真机复测报告-v1.2.1-rc.4.B.md) | 清单五项全过：N51 `root="workspace"`、path="."；N48 2 次 retry 后 failed；9B 先 read 后报缺失；bench `platform="windows"` 8/8；N42 5/5；small-a 18.0/20 vs 10.0/20，120s vs 346s；仅 N53 门禁三态文档待明确 | 确认 rc.4.B 无功能回归；N52 降为 1 个反问，属模型波动 |
 | [v1.2.1-rc.4.C](reports/Windows真机复测报告-v1.2.1-rc.4.C.md) | 三项可执行检查全过：`version` 与 `serve ready` 均为 1.2.1-rc.4.C；N53 `advisory` 可由 `reliability=medium` 解释且未记成失败；N51/N48/N50/N42 回归全过（N42 5/5）；S4 8/8、热启动 72ms、写入 P95 5,927µs；暴露 N54：缺失文件报错仍带宿主机绝对路径 | 确认 rc.4.C 无行为回归，并把 N54 单独隔离为与 N51 路径契约不一致 |
+| [v1.2.1-rc.4.D](reports/Windows真机复测报告-v1.2.1-rc.4.D.md) | N54 两个分支都收口：缺失文件报 `workspace/t5-missing.txt 不存在`，路径越界报固定文案且答复不再出现盘符；N53 `write_gate_status` 在 `reliability=medium` 下降级为 `advisory`；N51/N48/N50/N42 全过（N42 5/5）；small-b 裸跑 20.0/22、FA 20.0/22（273s vs 141s）；暴露 N55：越界 + shell 被拒可能以空答复收尾 | 确认 N54 修得比预期更彻底，并把 N55（双重拒绝）与 N56（tool.error/tool.result 分工文档）单独隔离 |
 
-共 19 份报告保留原始中文表述。公开前已替换本机 Windows 用户名；命令、端口、模型名和事件记录都未改动。
+共 20 份报告保留原始中文表述。公开前已替换本机 Windows 用户名；命令、端口、模型名和事件记录都未改动。
 
 ## 试卷库
 
@@ -68,6 +69,7 @@
 | [`data/windows-handoff-rc.4.A.csv`](data/windows-handoff-rc.4.A.csv) | rc.4.A 真机交接 S1–S4 四行，含空名熔断与 small-c 回归 |
 | [`data/windows-handoff-rc.4.B.csv`](data/windows-handoff-rc.4.B.csv) | rc.4.B 真机交接 S1–S5、bench 与 N42 强杀六行 |
 | [`data/windows-handoff-rc.4.C.csv`](data/windows-handoff-rc.4.C.csv) | rc.4.C 快速核验七行：版本、S1–S4、N53、N42 与 N54 绝对路径观察 |
+| [`data/windows-handoff-rc.4.D.csv`](data/windows-handoff-rc.4.D.csv) | rc.4.D 十行：N54 两分支、N53、N51/N48/N50/N42、small-b 与 N55/N56 观察 |
 
 ## 读数据时要注意
 

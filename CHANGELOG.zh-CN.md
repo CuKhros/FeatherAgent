@@ -1,6 +1,23 @@
 # Changelog
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.D` 是当前公开仓库候选版，尚未替代稳定版。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。`v1.2.1-rc.4.E` 是当前公开仓库候选版，尚未替代稳定版。
+
+## [1.2.1-rc.4.E] - 2026-11-29
+
+### 修复
+- N55：所有工具路线都被挡住（路径越界 + `tool.shell` 被拒）时，回合可能空答复——`chat.finished(status:"ok")` 配 `finish:"empty"`，或 `空响应` 重试耗尽后 `failed`。内核现在回注 `[工具受阻]` 提示、禁止换工具绕同一访问，最终仍无正文时由内核写出 `无法完成这次访问：…`，记 `model.retry(reason="blocked_fallback")` 并以 `ok` 收尾。`permission_denied` 的 hint 改为让模型直接说明原因。
+- N57：父目录不存在的 `..` 穿越能让 `tool.fs.write` 在工作区外建目录和文件——旧回退保留 `base/../..`，而 `Path::starts_with` 按组件比较会放行。`safe_path` 现在先做词法归一化，再复核 canonical 目标与最近已存在祖先，并拒绝符号链接父目录。读写均返回 `路径越界：不允许访问项目工作区外的路径`。
+
+### 变更
+- N56：两份 Wire Format 文档明确 `tool.result` 只代表“执行完成”（成功或 `denied:true`），业务失败是 `tool.error`、技术失败是 `tool.failed`；只渲染 `tool.result` 的消费方会静默漏掉这些失败。
+
+### 新增
+- provider-mock 夹具 `N55_DENY_ALL` 与 `N55_EMPTY_ERR`；集成测试 `dual_denial_does_not_end_with_empty_answer`；兜底文案与穿越写入守卫的单测。
+- `docs/model-test-reports/reports/Windows真机复测报告-v1.2.1-rc.4.D.md` 与 `data/windows-handoff-rc.4.D.csv`；报告索引现为 20 份。
+
+### 文档
+- rc.4.D 复测：N54 两个分支通过，N53 标签可由 `reliability=medium` 解释，N51/N48/N50/N42 5/5，small-b 20.0/22 对 20.0/22；新增 N55 与 N56。
+- Linux 全量 231 项、230 通过、1 ignored；release bench 8/8，内核 2,587,600 B。Wine 6/8（启动与冷启动红），N55 场景端到端通过。
 
 ## [1.2.1-rc.4.D] - 2026-11-29
 

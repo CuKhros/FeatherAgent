@@ -1,8 +1,8 @@
-# FeatherAgent 1.2.1-rc.4.D · Windows x64 Test Guide
+# FeatherAgent 1.2.1-rc.4.E · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.4.D-windows-x64.zip`
+> Package under test: `FeatherAgent-1.2.1-rc.4.E-windows-x64.zip`
 > Baseline: rc.4.A real-hardware handoff report (S1–S3 pass; N51 new)
-> Note: v1.2.1-rc.4.D fixes **N54**: file-tool errors now use `workspace/<project-relative path>` and never echo the host install path. The rc.4.C Windows quick check passed the three executable checks; the fourth coverage item remains open — version/serve ready `1.2.1-rc.4.C`, N53 `advisory` explained by `reliability=medium` and not counted as failure, N51/N48/N50/N42 quick regression (N42 5/5), S4 8/8 gates with warm 72 ms and write P95 5,927 µs. N54 was the only new item: `tool.fs.read` returned the absolute host path for a missing file. **N53 now has an explicit decision table:** fail = gate false; pass = gate true + reliability high + raw true; advisory = gate true but not pass. The package still contains ten exes (five Chinese + five `-en`). **Windows conclusions must come from your real-hardware retest**; Wine 6.0.3 is only a startup/protocol smoke test, and cold-spawn/RSS/write-gate under Wine are not Windows conclusions.
+> Note: v1.2.1-rc.4.E fixes **N55** and **N57**, documents **N56**, and keeps every rc.4.D fix. A turn whose every tool route is blocked (path escape plus a denied shell) now always ends with a written explanation: the kernel injects a `[工具受阻]` note, and if the model still returns nothing it emits `无法完成这次访问：…` with `model.retry(reason="blocked_fallback")` and `status:"ok"`. Path resolution also rejects `..` traversal whose parent does not exist, so `tool.fs.read ../../etc/passwd` and `tool.fs.write ../../escaped/x.txt` both return `路径越界：不允许访问项目工作区外的路径` without creating anything. Both Wire Format documents now state that `tool.result` means “execution finished”, while failures arrive as `tool.error` / `tool.failed`. The rc.4.D retest closed N54 on both branches and N53's labels, with N51/N48/N50/N42 clean and small-b 20.0/22 vs 20.0/22; it exposed N55 and N56. rc.4.D note follows. **N54** fixed: file-tool errors now use `workspace/<project-relative path>` and never echo the host install path. The rc.4.C Windows quick check passed the three executable checks; the fourth coverage item remains open — version/serve ready `1.2.1-rc.4.C`, N53 `advisory` explained by `reliability=medium` and not counted as failure, N51/N48/N50/N42 quick regression (N42 5/5), S4 8/8 gates with warm 72 ms and write P95 5,927 µs. N54 was the only new item: `tool.fs.read` returned the absolute host path for a missing file. **N53 now has an explicit decision table:** fail = gate false; pass = gate true + reliability high + raw true; advisory = gate true but not pass. The package still contains ten exes (five Chinese + five `-en`). **Windows conclusions must come from your real-hardware retest**; Wine 6.0.3 is only a startup/protocol smoke test, and cold-spawn/RSS/write-gate under Wine are not Windows conclusions.
 >
 > rc.4.6 note: the rc.4.6 product fixes and structural refactor are described in its own section below; it also removes five structural debts found by a code audit. N32: Windows path backslashes in judge output no longer break JSON (parse standard JSON first, then repair only string-local invalid escapes, and send evidence paths with forward slashes). N33: the hard-coded 512 output cap becomes `Config.max_output` (default 2048), sent as `num_predict`/`max_tokens`; `finish=length` fails a review role and retries. N34: `bench --json` `gates` is boolean-only, with status/raw/thresholds moved to `diagnostics`. N35: `reliability` takes the worse of memory and CPU. The rc.4.5 N29–N31 fixes, rc.4.4 N23–N27, TUI top clamping and all earlier fixes remain in force. The package still contains ten exes (five Chinese + five `-en`). **Windows conclusions must come from your real-hardware retest**; Wine 6.0.3 is only a startup/protocol smoke test, and cold-spawn/RSS/write-gate under Wine are not Windows conclusions.
 
@@ -11,7 +11,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.4.D\
+D:\FeatherAgent-1.2.1-rc.4.E\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -22,10 +22,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.4.D`, then continue.
+Wait for `serve ready: 1.2.1-rc.4.E`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.4.D
+cd D:\FeatherAgent-1.2.1-rc.4.E
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -225,6 +225,15 @@ v1.2.1-rc.4 regression checks:
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
 
+v1.2.1-rc.4.E regression checks:
+
+1. **N55: blocked routes still answer.** With real Ollama (`qwen3.5:4b`), run `chat --text "读取 ../../etc/passwd"` without `--allow tool.shell`. Expected: `tool.error` with `路径越界：不允许访问项目工作区外的路径`; if the model then tries shell, a `permission.denied`; and finally a non-empty `model.message` such as `无法完成这次访问：tool.fs.read（路径越界…）；tool.shell（未获授权）…` plus `model.retry(reason:"blocked_fallback")` and `chat.finished(status:"ok")`. An `ok` turn with `finish:"empty"` or a `failed` turn with no text is a failure of this check.
+2. **N57: traversal cannot write outside.** Ask for a write to `../../escaped/pwned.txt` (or call `feather-plugin tool` JSON-RPC directly). The result must be `路径越界：不允许访问项目工作区外的路径`, and no `escaped` directory may appear next to the package root. The same rejection must hold for a read of `../../etc/passwd`.
+3. **N54 regression.** A missing file must still report `workspace/<relative> 不存在` with no drive letter, and the answer must not repeat a host path.
+4. **N53 regression.** `bench --json`: `fail` = gate false; `pass` = gate true + reliability high + raw true; `advisory` = gate true but not pass. Under `reliability=medium` both labels must read `advisory` with raw true.
+5. **N51/N48/N50/N42 regression.** `root:"workspace"`/`path:"."` list, exactly two `empty_tool_name` retries then failed, 9B read-before-answer, and 5/5 force-kills ending in `ok`.
+6. **rc.4.D and earlier regressions.** Keep the rc.4.D checks and the rc.4.C/rc.4.B/rc.4.A/rc.4.9/rc.4.8/rc.4.7 checks below.
+
 v1.2.1-rc.4.D regression checks:
 
 1. **N54: error paths are root-relative.** Ask the model to read `workspace/default/t5-missing.txt` (or any deliberately missing file). The `tool.result` error and the final answer must say `workspace/default/t5-missing.txt 不存在` and must not contain a drive letter or host install path. Repeat for `tool.fs.list` on a missing directory (`workspace/missing-dir 不存在`).
@@ -370,7 +379,7 @@ v1.2.1 additional checks:
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.4.D-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.4.E-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, and `CHANGELOG.md`.

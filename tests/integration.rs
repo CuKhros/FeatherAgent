@@ -1528,6 +1528,155 @@ fn leading_slash_workspace_and_business_error_are_not_fatal() {
     );
 }
 
+/// 发送一条消息，期间对任何危险工具确认一律拒绝，收集到 chat.finished 为止。
+fn send_with_denied_confirms(
+    conn: &client::Connect,
+    session: &str,
+    text: &str,
+    timeout: Duration,
+) -> Vec<Value> {
+    conn.client
+        .call("chat.send", json!({"session": session, "text": text}))
+        .unwrap();
+    let deadline = Instant::now() + timeout;
+    let mut seen = Vec::new();
+    while Instant::now() < deadline {
+        match conn.events.recv_timeout(Duration::from_millis(200)) {
+            Ok(v) => {
+                if v.get("method").and_then(|m| m.as_str()) == Some("tool.confirm_request") {
+                    let tok = v
+                        .pointer("/params/token")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    let r = conn
+                        .client
+                        .call("tool.confirm", json!({"token": tok, "allow": false}))
+                        .unwrap();
+                    // 拒绝时 ok=false 是正常返回（门禁记为 Denied），只要不是 RPC 错误。
+                    assert!(r.get("ok").is_some(), "确认调用应返回布尔: {r}");
+                }
+                if is_kind(&v, "chat.finished", session) {
+                    seen.push(v);
+                    break;
+                }
+                seen.push(v);
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(_) => break,
+        }
+    }
+    seen
+}
+
+#[test]
+fn dual_denial_does_not_end_with_empty_answer() {
+    // N55：越界读 + shell 未授权，小模型随后交白卷。内核必须回注收束提示，
+    // 并在最终答复为空时给出确定的文字说明，不能以 ok + 空答复收尾。
+    let (_h, conn) = start("dual-deny", |_| {});
+    conn.client
+        .call("session.create", json!({"id": "d55"}))
+        .unwrap();
+    let seen = send_with_denied_confirms(
+        &conn,
+        "d55",
+        "N55_DENY_ALL 读取 ../../etc/passwd",
+        Duration::from_secs(20),
+    );
+
+    let tool_error = seen
+        .iter()
+        .find(|v| is_kind(v, "tool.error", "d55"))
+        .expect("越界读应发 tool.error");
+    let msg = tool_error
+        .pointer("/params/payload/error")
+        .and_then(|x| x.as_str())
+        .unwrap_or("");
+    assert!(msg.contains("路径越界"), "{msg}");
+    assert!(!msg.contains("/home/"), "不得回显宿主机路径: {msg}");
+    assert!(!msg.contains(".."), "越界错误不应回显穿越段: {msg}");
+
+    assert!(
+        seen.iter().any(|v| is_kind(v, "permission.denied", "d55")
+            && v.pointer("/params/payload/tool").and_then(|x| x.as_str()) == Some("tool.shell")),
+        "shell 应被拒绝: {seen:?}"
+    );
+
+    assert!(
+        seen.iter().any(|v| is_kind(v, "model.retry", "d55")
+            && v.pointer("/params/payload/reason").and_then(|x| x.as_str())
+                == Some("blocked_fallback")),
+        "应有 blocked_fallback 记录: {seen:?}"
+    );
+
+    let answer = seen
+        .iter()
+        .filter(|v| is_kind(v, "model.message", "d55"))
+        .filter_map(|v| {
+            v.pointer("/params/payload/text")
+                .and_then(|x| x.as_str())
+                .map(|s| s.to_string())
+        })
+        .next_back()
+        .unwrap_or_default();
+    assert!(!answer.trim().is_empty(), "最终答复不能为空: {seen:?}");
+    assert!(answer.contains("tool.fs.read"), "{answer}");
+    assert!(answer.contains("tool.shell"), "{answer}");
+    assert!(!answer.contains("/home/"), "{answer}");
+    assert!(
+        !answer.contains("rpc -32000"),
+        "兜底文案应去掉 RPC 前缀: {answer}"
+    );
+
+    let finished = seen
+        .iter()
+        .find(|v| is_kind(v, "chat.finished", "d55"))
+        .expect("应有 chat.finished");
+    assert_eq!(
+        finished
+            .pointer("/params/payload/status")
+            .and_then(|x| x.as_str()),
+        Some("ok")
+    );
+
+    // 同一场景换成 provider 直接报“空响应”（真机 Ollama 的失败形态），
+    // 重试耗尽后也不能整轮 failed 且无输出。
+    conn.client
+        .call("session.create", json!({"id": "d55e"}))
+        .unwrap();
+    let seen = send_with_denied_confirms(
+        &conn,
+        "d55e",
+        "N55_DENY_ALL N55_EMPTY_ERR 读取 ../../etc/passwd",
+        Duration::from_secs(20),
+    );
+    let answer = seen
+        .iter()
+        .filter(|v| is_kind(v, "model.message", "d55e"))
+        .filter_map(|v| {
+            v.pointer("/params/payload/text")
+                .and_then(|x| x.as_str())
+                .map(|s| s.to_string())
+        })
+        .next_back()
+        .unwrap_or_default();
+    assert!(
+        !answer.trim().is_empty(),
+        "空响应耗尽后仍需文字兜底: {seen:?}"
+    );
+    let finished = seen
+        .iter()
+        .find(|v| is_kind(v, "chat.finished", "d55e"))
+        .unwrap_or_else(|| panic!("应有 chat.finished: {seen:#?}"));
+    assert_eq!(
+        finished
+            .pointer("/params/payload/status")
+            .and_then(|x| x.as_str()),
+        Some("ok"),
+        "{seen:?}"
+    );
+}
+
 #[test]
 fn config_api_applies_and_lists_models() {
     let (h, conn) = start("config", |_| {});

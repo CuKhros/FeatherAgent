@@ -45,6 +45,7 @@ Reports that only contain build/UI defect checklists are intentionally excluded.
 | [v1.2.1-rc.4.A](reports/Windows真机复测报告-v1.2.1-rc.4.A.md) | Handoff S1–S3 all pass: N47 one `tool.fs.list` call (count=2), N48 two `empty_tool_name` retries then failed, N50 9B reads before answering; S4 small-c 9.5 vs 12.0, 276 s vs 60 s; exposes N51 path wording | Confirms N47/N48/N50 on Windows real hardware; N52 is observation only |
 | [v1.2.1-rc.4.B](reports/Windows真机复测报告-v1.2.1-rc.4.B.md) | Checklist 5/5: N51 `root="workspace"`, path="."; N48 two retries then failed; 9B read before reporting missing; bench `platform="windows"` 8/8; N42 5/5; small-a 18.0/20 vs 10.0/20, 120 s vs 346 s; only N53 gate-status wording remains | Confirms rc.4.B has no functional regression; N52 dropped to one follow-up as model variance |
 | [v1.2.1-rc.4.C](reports/Windows真机复测报告-v1.2.1-rc.4.C.md) | Executable checks 3/3 passed: version and serve ready both 1.2.1-rc.4.C; N53 `advisory` explained by `reliability=medium` and not counted as a failure; N51/N48/N50/N42 quick regression passed (N42 5/5); S4 8/8 gates, warm 72 ms, write P95 5,927 µs; N54 exposed: missing-file errors still contain the host absolute path | Confirms rc.4.C had no behavioral regression and isolates N54 as a path-contract inconsistency with N51 |
+| [v1.2.1-rc.4.D](reports/Windows真机复测报告-v1.2.1-rc.4.D.md) | N54 closed on both branches: missing file reports `workspace/t5-missing.txt 不存在`, path escape reports the fixed `路径越界` text, and the answer no longer repeats a drive letter; N53 `write_gate_status` now degrades to `advisory` under `reliability=medium`; N51/N48/N50/N42 all pass (N42 5/5); small-b 20.0/22 bare vs 20.0/22 FA (273 s vs 141 s); N55 exposed: escape + denied shell can end with an empty answer | Confirms N54 is fixed more thoroughly than expected, and isolates N55 (double denial) plus N56 (documentation of the tool.error/tool.result split) |
 
 Nineteen reports are preserved in their original Chinese wording. Local Windows usernames were replaced before publication. Commands, ports, model names, and event traces are unchanged.
 
@@ -68,6 +69,7 @@ Nineteen reports are preserved in their original Chinese wording. Local Windows 
 | [`data/windows-handoff-rc.4.A.csv`](data/windows-handoff-rc.4.A.csv) | Four rc.4.A Windows-handoff rows (S1–S4), including the empty-name breaker and the small-c regression |
 | [`data/windows-handoff-rc.4.B.csv`](data/windows-handoff-rc.4.B.csv) | Six rc.4.B Windows-handoff rows: S1–S5, bench and the N42 kill cycle |
 | [`data/windows-handoff-rc.4.C.csv`](data/windows-handoff-rc.4.C.csv) | Seven rc.4.C quick-check rows: version, S1–S4, N53, N42 and the N54 absolute-path observation |
+| [`data/windows-handoff-rc.4.D.csv`](data/windows-handoff-rc.4.D.csv) | Ten rc.4.D rows: N54 (two branches), N53, N51/N48/N50/N42, small-b, and the N55/N56 findings |
 
 ## Caveats
 
