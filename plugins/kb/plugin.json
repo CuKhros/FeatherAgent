@@ -1,7 +1,7 @@
 {
   "manifest": {
     "name": "kb",
-    "version": "1.2.1-rc.5",
+    "version": "1.2.1-rc.5.1",
     "api": ">=1.0 <2.0",
     "capabilities": [
       "kb.search",
@@ -105,6 +105,16 @@
           "max": 1,
           "step": 0.01,
           "description": "低于该余弦相似度的片段不返回；0 表示不过滤。"
+        },
+        {
+          "key": "timeout_secs",
+          "label": "等待向量模型最大时间（秒）",
+          "type": "int",
+          "default": 120,
+          "min": 5,
+          "max": 600,
+          "step": 5,
+          "description": "单次 embedding 请求的等待上限。首次加载 embeddinggemma-2 等大模型可能需 60–90 秒；超时提示会说明可能是冷加载。"
         }
       ]
     }

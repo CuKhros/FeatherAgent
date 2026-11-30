@@ -262,6 +262,11 @@ fn kb_plugin(method: &str, params: &Value) -> Result<Value, String> {
             );
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
             let query = args.get("query").and_then(|x| x.as_str()).unwrap_or("");
+            // 仅调试构建：N61 回归夹具，让 kb 进程在工具调用中直接退出。
+            #[cfg(debug_assertions)]
+            if query == "KB_CRASH_TEST" {
+                std::process::exit(9);
+            }
             let settings = featheragent::kb::Settings::from_value(
                 &params.get("settings").cloned().unwrap_or(json!({})),
             );
@@ -309,14 +314,38 @@ fn provider_mock(method: &str, params: &Value, io: &Arc<Io>, id: u64) -> Result<
                 .and_then(|m| m.get("content").and_then(|c| c.as_str()))
                 .unwrap_or("")
                 .to_string();
+            if last_user.contains("KB_CRASH_TEST") {
+                let last_tool = if last_is_tool {
+                    messages
+                        .iter()
+                        .rev()
+                        .find(|m| m.get("role").and_then(|r| r.as_str()) == Some("tool"))
+                        .and_then(|m| m.get("content").and_then(|c| c.as_str()))
+                        .unwrap_or("")
+                } else {
+                    ""
+                };
+                if last_tool.is_empty() {
+                    return Ok((
+                        json!({"name":"kb.search","arguments":{"query":"KB_CRASH_TEST"}})
+                            .to_string(),
+                        0,
+                    ));
+                }
+                return Ok((format!("KB_CRASH_RECOVERED:{last_tool}"), 0));
+            }
             if last_user.contains("KB_SEARCH_TEST") {
                 // 知识库工具端到端夹具：第一轮调 kb.search，第二轮把工具结果原样带回。
-                let last_tool = messages
-                    .iter()
-                    .rev()
-                    .find(|m| m.get("role").and_then(|r| r.as_str()) == Some("tool"))
-                    .and_then(|m| m.get("content").and_then(|c| c.as_str()))
-                    .unwrap_or("");
+                let last_tool = if last_is_tool {
+                    messages
+                        .iter()
+                        .rev()
+                        .find(|m| m.get("role").and_then(|r| r.as_str()) == Some("tool"))
+                        .and_then(|m| m.get("content").and_then(|c| c.as_str()))
+                        .unwrap_or("")
+                } else {
+                    ""
+                };
                 if last_tool.is_empty() {
                     return Ok((
                         json!({"name":"kb.search","arguments":{"query":"本地知识库","top_k":3}})
@@ -648,6 +677,12 @@ fn provider_mock(method: &str, params: &Value, io: &Arc<Io>, id: u64) -> Result<
             if let Some(rest) = last_user.split_once("READ:").map(|(_, r)| r) {
                 return Ok((
                     json!({"name":"tool.fs.read","arguments":{"path": rest.trim()}}).to_string(),
+                    0,
+                ));
+            }
+            if let Some(rest) = last_user.split_once("LIST:").map(|(_, r)| r) {
+                return Ok((
+                    json!({"name":"tool.fs.list","arguments":{"path": rest.trim()}}).to_string(),
                     0,
                 ));
             }

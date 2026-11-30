@@ -829,6 +829,49 @@
     return { value: el.value };
   }
 
+  function pluginCommandInputId(command) {
+    return "pc-" + String(command).replace(/[^a-zA-Z0-9_-]/g, "_");
+  }
+
+  async function runPluginCommand(command, args) {
+    const st = document.getElementById("plugin-command-status");
+    const out = document.getElementById("plugin-command-result");
+    if (st) { st.textContent = `正在执行 /${command}…`; st.className = "form-hint"; }
+    if (out) out.textContent = "";
+    try {
+      const params = { command, args: String(args || "") };
+      if (current) params.session = current;
+      const v = await rpc("plugin.command", params, 180000);
+      const text = v && v.result && typeof v.result.text === "string"
+        ? v.result.text
+        : JSON.stringify(v && v.result ? v.result : v, null, 2);
+      if (out) out.textContent = text;
+      if (st) { st.textContent = `/${command} 已执行`; st.className = "form-hint ok"; }
+    } catch (e) {
+      if (st) { st.textContent = `/${command} 失败：${e.message}`; st.className = "form-hint err"; }
+    }
+  }
+
+  async function uploadKbFile(file) {
+    const st = document.getElementById("plugin-command-status");
+    const out = document.getElementById("plugin-command-result");
+    if (file.size > 8 * 1024 * 1024) {
+      if (st) { st.textContent = `${file.name} 超过 8 MiB，kb 不接受`; st.className = "form-hint err"; }
+      return;
+    }
+    if (st) { st.textContent = `正在上传 ${file.name}…`; st.className = "form-hint"; }
+    try {
+      const data = await readFileBase64(file);
+      const params = { name: file.name, data_base64: data };
+      if (current) params.session = current;
+      const v = await httpRpc("file.attach", params, 60000);
+      await runPluginCommand("kb-add", current ? (v.rel || v.path) : v.path);
+    } catch (e) {
+      if (st) { st.textContent = `上传失败：${e.message}`; st.className = "form-hint err"; }
+      if (out) out.textContent = "";
+    }
+  }
+
   async function savePluginSettings(name) {
     if (!pluginSettings || pluginSettings.name !== name) return;
     const patch = {};
@@ -914,8 +957,57 @@
         </div>
       </div>`;
     }
-    $("#plugin-detail").innerHTML = head + form;
+    // 插件声明的 TUI 命令在 WebUI 也能执行：kb、search 等插件不必再要求用户开 TUI。
+    const commands = enabled && Array.isArray(r.tui_commands) ? r.tui_commands : [];
+    let commandPanel = "";
+    if (commands.length) {
+      const rows = commands.map((cmd) => {
+        const id = pluginCommandInputId(cmd.name);
+        const needsArg = !["kb-list", "kb-stats"].includes(cmd.name);
+        const placeholder = cmd.name === "kb-add"
+          ? "工作区相对路径，如 notes.md"
+          : cmd.name === "kb-search" ? "检索关键词" : "参数（字符串）";
+        return `<div class="plugin-command-row">
+          <div><code>/${esc(cmd.name)}</code><span class="form-hint">${esc(cmd.description || "")}</span></div>
+          ${needsArg ? `<input id="${id}" placeholder="${esc(placeholder)}">` : ""}
+          <button type="button" data-plugin-command="${esc(cmd.name)}">执行</button>
+        </div>`;
+      }).join("");
+      const upload = name === "kb" ? `
+        <div class="plugin-command-upload">
+          <label>选择本地文件加入知识库<input type="file" id="kb-file-input"></label>
+          <button type="button" id="kb-file-add">上传并加入</button>
+        </div>` : "";
+      commandPanel = `
+      <div class="settings-section">
+        <div class="section-title">插件命令</div>
+        <p class="warn">${name === "kb" ? "可直接上传文件或调用 /kb-* 命令；路径相对当前项目工作区。" : "这些命令由插件声明，经内核 plugin.command 转述。"}</p>
+        ${upload}
+        <div class="plugin-command-list">${rows}</div>
+        <div id="plugin-command-status" class="form-hint"></div>
+        <pre id="plugin-command-result" class="kb-result"></pre>
+      </div>`;
+    }
+    $("#plugin-detail").innerHTML = head + form + commandPanel;
     if (settings && Array.isArray(settings.fields)) wirePluginPickers(settings.fields);
+    if (commands.length) {
+      document.querySelectorAll("[data-plugin-command]").forEach((btn) => {
+        btn.onclick = () => {
+          const command = btn.dataset.pluginCommand;
+          const input = document.getElementById(pluginCommandInputId(command));
+          runPluginCommand(command, input ? input.value : "");
+        };
+      });
+      const fileInput = document.getElementById("kb-file-input");
+      const fileBtn = document.getElementById("kb-file-add");
+      if (fileBtn) fileBtn.onclick = () => fileInput.click();
+      if (fileInput) fileInput.onchange = async () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        await uploadKbFile(file);
+        fileInput.value = "";
+      };
+    }
     $("#btn-plugin-detail-toggle").onclick = () => togglePlugin(name, enabled);
     const save = document.getElementById("btn-plugin-settings-save");
     if (save) save.onclick = () => savePluginSettings(name);

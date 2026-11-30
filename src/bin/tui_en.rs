@@ -1052,12 +1052,18 @@ impl App {
                 let values: Vec<Value> = fields
                     .iter()
                     .map(|f| {
-                        v.get("values")
+                        match v
+                            .get("values")
                             .and_then(|x| {
                                 x.get(f.get("key").and_then(|k| k.as_str()).unwrap_or(""))
                             })
                             .cloned()
-                            .unwrap_or_else(|| f.get("default").cloned().unwrap_or(Value::Null))
+                        {
+                            Some(Value::Null) | None => {
+                                f.get("default").cloned().unwrap_or(Value::Null)
+                            }
+                            Some(x) => x,
+                        }
                     })
                     .collect();
                 let text: Vec<String> = values.iter().map(value_text).collect();

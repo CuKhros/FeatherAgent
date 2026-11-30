@@ -830,6 +830,49 @@
     return { value: el.value };
   }
 
+  function pluginCommandInputId(command) {
+    return "pc-" + String(command).replace(/[^a-zA-Z0-9_-]/g, "_");
+  }
+
+  async function runPluginCommand(command, args) {
+    const st = document.getElementById("plugin-command-status");
+    const out = document.getElementById("plugin-command-result");
+    if (st) { st.textContent = `Running /${command}…`; st.className = "form-hint"; }
+    if (out) out.textContent = "";
+    try {
+      const params = { command, args: String(args || "") };
+      if (current) params.session = current;
+      const v = await rpc("plugin.command", params, 180000);
+      const text = v && v.result && typeof v.result.text === "string"
+        ? v.result.text
+        : JSON.stringify(v && v.result ? v.result : v, null, 2);
+      if (out) out.textContent = text;
+      if (st) { st.textContent = `/${command} finished`; st.className = "form-hint ok"; }
+    } catch (e) {
+      if (st) { st.textContent = `/${command} failed: ${e.message}`; st.className = "form-hint err"; }
+    }
+  }
+
+  async function uploadKbFile(file) {
+    const st = document.getElementById("plugin-command-status");
+    const out = document.getElementById("plugin-command-result");
+    if (file.size > 8 * 1024 * 1024) {
+      if (st) { st.textContent = `${file.name} is over 8 MiB; kb will not accept it`; st.className = "form-hint err"; }
+      return;
+    }
+    if (st) { st.textContent = `Uploading ${file.name}…`; st.className = "form-hint"; }
+    try {
+      const data = await readFileBase64(file);
+      const params = { name: file.name, data_base64: data };
+      if (current) params.session = current;
+      const v = await httpRpc("file.attach", params, 60000);
+      await runPluginCommand("kb-add", current ? (v.rel || v.path) : v.path);
+    } catch (e) {
+      if (st) { st.textContent = `Upload failed: ${e.message}`; st.className = "form-hint err"; }
+      if (out) out.textContent = "";
+    }
+  }
+
   async function savePluginSettings(name) {
     if (!pluginSettings || pluginSettings.name !== name) return;
     const patch = {};
@@ -915,8 +958,58 @@
         </div>
       </div>`;
     }
-    $("#plugin-detail").innerHTML = head + form;
+    // Plugin-declared TUI commands are executable from the WebUI too; users do not
+    // need to open the TUI to add a file to the local knowledge base.
+    const commands = enabled && Array.isArray(r.tui_commands) ? r.tui_commands : [];
+    let commandPanel = "";
+    if (commands.length) {
+      const rows = commands.map((cmd) => {
+        const id = pluginCommandInputId(cmd.name);
+        const needsArg = !["kb-list", "kb-stats"].includes(cmd.name);
+        const placeholder = cmd.name === "kb-add"
+          ? "Workspace-relative path, e.g. notes.md"
+          : cmd.name === "kb-search" ? "Search query" : "Argument (string)";
+        return `<div class="plugin-command-row">
+          <div><code>/${esc(cmd.name)}</code><span class="form-hint">${esc(cmd.description || "")}</span></div>
+          ${needsArg ? `<input id="${id}" placeholder="${esc(placeholder)}">` : ""}
+          <button type="button" data-plugin-command="${esc(cmd.name)}">Run</button>
+        </div>`;
+      }).join("");
+      const upload = name === "kb" ? `
+        <div class="plugin-command-upload">
+          <label>Choose a local file to add<input type="file" id="kb-file-input"></label>
+          <button type="button" id="kb-file-add">Upload and add</button>
+        </div>` : "";
+      commandPanel = `
+      <div class="settings-section">
+        <div class="section-title">Plugin commands</div>
+        <p class="warn">${name === "kb" ? "Upload a file or call /kb-* directly; paths are relative to the current project workspace." : "These commands are declared by the plugin and relayed by the kernel via plugin.command."}</p>
+        ${upload}
+        <div class="plugin-command-list">${rows}</div>
+        <div id="plugin-command-status" class="form-hint"></div>
+        <pre id="plugin-command-result" class="kb-result"></pre>
+      </div>`;
+    }
+    $("#plugin-detail").innerHTML = head + form + commandPanel;
     if (settings && Array.isArray(settings.fields)) wirePluginPickers(settings.fields);
+    if (commands.length) {
+      document.querySelectorAll("[data-plugin-command]").forEach((btn) => {
+        btn.onclick = () => {
+          const command = btn.dataset.pluginCommand;
+          const input = document.getElementById(pluginCommandInputId(command));
+          runPluginCommand(command, input ? input.value : "");
+        };
+      });
+      const fileInput = document.getElementById("kb-file-input");
+      const fileBtn = document.getElementById("kb-file-add");
+      if (fileBtn) fileBtn.onclick = () => fileInput.click();
+      if (fileInput) fileInput.onchange = async () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        await uploadKbFile(file);
+        fileInput.value = "";
+      };
+    }
     $("#btn-plugin-detail-toggle").onclick = () => togglePlugin(name, enabled);
     const save = document.getElementById("btn-plugin-settings-save");
     if (save) save.onclick = () => savePluginSettings(name);

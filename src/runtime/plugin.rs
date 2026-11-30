@@ -479,8 +479,14 @@ impl PluginHost {
     }
 
     pub fn get(&self, name: &str) -> Result<Arc<PluginProc>, PluginError> {
-        if let Some(p) = self.procs.read().get(name) {
-            return Ok(p.clone());
+        // 缓存里的进程如果已经崩溃/停止，不能继续把它交给调用方：
+        // 一次 kb.search 或 provider 的瞬时崩溃不应污染后续所有请求。
+        let existing = self.procs.read().get(name).cloned();
+        if let Some(p) = existing {
+            if matches!(p.state(), PluginState::Crashed | PluginState::Stopped) {
+                return self.restart(name);
+            }
+            return Ok(p);
         }
         let spec = self
             .specs

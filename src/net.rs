@@ -206,9 +206,21 @@ pub fn post_json_auth(
     body: &serde_json::Value,
     bearer: Option<&str>,
 ) -> Result<Response, String> {
+    post_json_auth_timeout(url, body, bearer, Duration::from_secs(300))
+}
+
+/// 带 Bearer Key 与显式等待上限的 POST；供知识库等可配置冷加载时间的调用方使用。
+pub fn post_json_auth_timeout(
+    url: &str,
+    body: &serde_json::Value,
+    bearer: Option<&str>,
+    timeout: Duration,
+) -> Result<Response, String> {
     let u = parse_url(url)?;
     let body = serde_json::to_vec(body).map_err(|e| e.to_string())?;
     let mut s = connect(&u)?;
+    s.set_read_timeout(Some(timeout)).ok();
+    s.set_write_timeout(Some(timeout)).ok();
     s.write_all(&build(
         &format!("{}:{}", u.host, u.port),
         &u.path,

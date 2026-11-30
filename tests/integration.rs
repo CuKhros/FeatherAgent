@@ -1229,6 +1229,26 @@ fn killed_client_does_not_leak_or_block_next_run() {
 }
 
 #[test]
+fn stopped_provider_is_restarted_before_next_chat() {
+    let (h, conn) = start("provider-stopped", |_| {});
+    conn.client
+        .call("session.create", json!({"id": "sstopped"}))
+        .unwrap();
+    let proc = h.kernel.plugins.get("provider-mock").unwrap();
+    proc.terminate(Duration::from_millis(300));
+    // N61：缓存里的 Stopped 进程不能被下一次 chat 继续使用。
+    let seen = send_and_wait(&conn, "sstopped", "after restart", Duration::from_secs(20));
+    assert_eq!(
+        seen.iter()
+            .find(|v| is_kind(v, "chat.finished", "sstopped"))
+            .and_then(|v| v.pointer("/params/payload/status"))
+            .and_then(|x| x.as_str()),
+        Some("ok")
+    );
+    assert!(last_model_text(&seen).contains("after restart"));
+}
+
+#[test]
 fn crash_restart_retries_once() {
     let (_h, conn) = start("crash", |_| {});
     conn.client
@@ -1381,6 +1401,40 @@ fn unknown_tool_name_gets_correction_instead_of_raw_rpc_error() {
             .iter()
             .any(|v| v.pointer("/params/kind").and_then(|k| k.as_str()) == Some("plugin.degraded")),
         "未知工具名不应熔断插件: {seen:?}"
+    );
+}
+
+#[test]
+fn tool_fs_list_missing_path_emits_tool_error() {
+    let (_h, conn) = start("tool-list-missing", |_| {});
+    conn.client
+        .call("session.create", json!({"id": "slistmiss"}))
+        .unwrap();
+    let seen = send_and_wait(
+        &conn,
+        "slistmiss",
+        "LIST:definitely-not-a-directory",
+        Duration::from_secs(20),
+    );
+    let err = seen
+        .iter()
+        .find(|v| is_kind(v, "tool.error", "slistmiss"))
+        .unwrap_or_else(|| panic!("路径不存在应发 tool.error: {seen:?}"));
+    let payload = err.pointer("/params/payload").unwrap();
+    assert_eq!(payload["name"], "tool.fs.list");
+    assert!(
+        payload["error"]
+            .as_str()
+            .unwrap_or("")
+            .contains("definitely-not-a-directory"),
+        "{payload}"
+    );
+    assert_eq!(
+        seen.iter()
+            .find(|v| is_kind(v, "chat.finished", "slistmiss"))
+            .and_then(|v| v.pointer("/params/payload/status"))
+            .and_then(|x| x.as_str()),
+        Some("ok")
     );
 }
 
@@ -2496,6 +2550,101 @@ fn review_gate_empty_evidence_retries_and_approves() {
 /// v1.2.1-rc.5：插件声明 TUI 命令 → 内核转述 → 知识库插件执行；
 /// 启用后 kb.search 进入模型工具段并可端到端调用。
 #[test]
+fn kb_tool_crash_is_isolated_and_recovers() {
+    let (h, conn) = start("kb-crash", |cfg| {
+        cfg.plugin_settings.insert(
+            "kb".into(),
+            json!({"provider": "provider-mock", "model": "mock-embed", "top_k": 3, "min_score": 0.0}),
+        );
+    });
+    conn.client
+        .call("plugin.enable", json!({"name": "kb"}))
+        .unwrap();
+    conn.client
+        .call("session.create", json!({"id": "skbcrash"}))
+        .unwrap();
+    let ws = h.kernel.paths.workspace.join("default");
+    std::fs::create_dir_all(&ws).unwrap();
+    std::fs::write(ws.join("crash.md"), "知识库崩溃恢复标记 CRASH_RECOVERY").unwrap();
+    conn.client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-add", "args": "crash.md", "session": "skbcrash"}),
+        )
+        .unwrap();
+
+    // 第一次工具调用让 kb 进程退出；内核应重启并在同回合返回业务错误。
+    let seen = send_and_wait(&conn, "skbcrash", "KB_CRASH_TEST", Duration::from_secs(20));
+    assert!(
+        seen.iter().any(|v| is_kind(v, "tool.error", "skbcrash")),
+        "崩溃应转成 tool.error: {seen:?}"
+    );
+    // 崩溃后的下一次工具调用不应再看到 plugin crashed。
+    let seen = send_and_wait(&conn, "skbcrash", "KB_SEARCH_TEST", Duration::from_secs(20));
+    let text = last_model_text(&seen);
+    assert!(text.contains("KB_TOOL_RESULT"), "{text}");
+    assert!(text.contains("\"hits\""), "{text}");
+    assert!(!text.contains("plugin crashed"), "{text}");
+}
+
+#[test]
+fn plugin_settings_defaults_and_enable_flag() {
+    let (_h, conn) = start("kb-defaults", |_| {});
+    let schema = conn
+        .client
+        .call("plugin.settings", json!({"name": "kb"}))
+        .unwrap();
+    assert_eq!(schema["values"]["provider"], "provider-ollama");
+    assert_eq!(schema["values"]["model"], "nomic-embed-text");
+    assert_eq!(schema["values"]["timeout_secs"], 120);
+    assert_eq!(schema["defaults"]["top_k"], 5);
+
+    // N66：enabled:false 不能被 plugin.enable 忽略。
+    conn.client
+        .call("plugin.enable", json!({"name": "kb"}))
+        .unwrap();
+    let off = conn
+        .client
+        .call("plugin.enable", json!({"name": "kb", "enabled": false}))
+        .unwrap();
+    assert_eq!(off["enabled"], false);
+    let list = conn.client.call("plugin.list", json!({})).unwrap();
+    let kb = list["registry"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "kb")
+        .unwrap();
+    assert_eq!(kb["enabled"], false);
+
+    // N62：空模型在进入插件前就给出明确业务错误。
+    conn.client
+        .call("plugin.enable", json!({"name": "kb"}))
+        .unwrap();
+    conn.client
+        .call(
+            "config.set",
+            json!({"path": "plugin_settings.kb.model", "value": ""}),
+        )
+        .unwrap();
+    let err = conn
+        .client
+        .call("plugin.command", json!({"command": "kb-list", "args": ""}))
+        .unwrap_err();
+    assert!(err.contains("未选择向量模型"), "{err}");
+
+    // N64：数组形式的 args 必须被明确拒绝，不能静默变成空串。
+    let err = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-add", "args": ["ocean.txt"]}),
+        )
+        .unwrap_err();
+    assert!(err.contains("args 必须是字符串"), "{err}");
+}
+
+#[test]
 fn plugin_tui_commands_and_local_knowledge_base() {
     let (h, conn) = start("kb-plugin", |cfg| {
         cfg.plugin_settings.insert(
@@ -2540,6 +2689,38 @@ fn plugin_tui_commands_and_local_knowledge_base() {
         .unwrap();
     let ws = h.kernel.paths.workspace.join("default");
     std::fs::create_dir_all(ws.join("kb")).unwrap();
+    // WebUI 上传路径：file.attach 带 session 落到当前项目，返回 rel 供 kb-add 使用。
+    let upload = conn
+        .client
+        .call(
+            "file.attach",
+            json!({
+                "name": "web-upload.txt",
+                "data_base64": featheragent::util::base64("WebUI 上传到知识库的标记 WEB_UPLOAD_MARKER".as_bytes()),
+                "session": "skb"
+            }),
+        )
+        .unwrap();
+    assert!(
+        upload["rel"].as_str().unwrap().starts_with("uploads/"),
+        "{upload}"
+    );
+    assert!(
+        upload["rel"].as_str().unwrap().contains("web-upload.txt"),
+        "{upload}"
+    );
+    assert_eq!(upload["workspace"], "default");
+    let uploaded = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-add", "args": upload["rel"], "session": "skb"}),
+        )
+        .unwrap();
+    assert!(uploaded["result"]["text"]
+        .as_str()
+        .unwrap()
+        .contains("web-upload.txt"));
     std::fs::write(
         ws.join("kb").join("notes.md"),
         "FeatherAgent 本地知识库测试标记 KNOWLEDGE_MARKER\n插件命令由内核转述。",

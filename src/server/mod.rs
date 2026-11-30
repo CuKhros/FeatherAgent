@@ -405,8 +405,15 @@ fn dispatch(
                         format!("attachment_invalid_base64: {e}"),
                     )
                 })?;
+                // 可选 session：WebUI 的知识库上传需要落到当前项目工作区；
+                // 未传时保持旧行为（默认工作区），不影响聊天附件。
+                let workspace = params
+                    .get("session")
+                    .and_then(|x| x.as_str())
+                    .map(|id| kernel.session(id).workspace.read().clone())
+                    .unwrap_or_else(|| crate::engine::DEFAULT_WORKSPACE.to_string());
                 kernel
-                    .attach_file_bytes(name, &bytes)
+                    .attach_file_bytes_to(name, &bytes, &workspace)
                     .map_err(|e| (rpc::ERR_INVALID_PARAMS, e))
             }
         }
@@ -861,10 +868,13 @@ fn dispatch(
                     "/{}",
                     f.path(&root).split('.').collect::<Vec<_>>().join("/")
                 );
-                values.insert(
-                    f.key.clone(),
-                    cfg.pointer(&pointer).cloned().unwrap_or(Value::Null),
-                );
+                // 未配置或显式 null 时回传声明默认值：前端直接保存即可，
+                // 不会再出现“页面空白、保存后提示需配置”的断链。
+                let value = match cfg.pointer(&pointer).cloned() {
+                    Some(Value::Null) | None => f.default.clone(),
+                    Some(v) => v,
+                };
+                values.insert(f.key.clone(), value);
                 defaults.insert(f.key.clone(), f.default.clone());
             }
             Ok(json!({
@@ -882,7 +892,11 @@ fn dispatch(
                 .get("name")
                 .and_then(|x| x.as_str())
                 .ok_or_else(|| invalid("name required"))?;
-            let on = method == "plugin.enable";
+            // N66：`plugin.enable` 允许用 enabled:false 明确关闭；未传时按方法名。
+            let on = params
+                .get("enabled")
+                .and_then(|x| x.as_bool())
+                .unwrap_or(method == "plugin.enable");
             let entry = kernel
                 .registry
                 .enable(name, on)
@@ -920,7 +934,17 @@ fn dispatch(
                 .map(|s| s.trim().trim_start_matches('/'))
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| invalid("command required"))?;
-            let args = params.get("args").and_then(|x| x.as_str()).unwrap_or("");
+            // N64：args 必须是字符串。数组/对象过去会被静默当成空串，最终报
+            // “缺少文件路径”，把协议错误伪装成业务错误。
+            let args = match params.get("args") {
+                None => "",
+                Some(Value::String(s)) => s.as_str(),
+                Some(_) => {
+                    return Err(invalid(
+                        "args 必须是字符串（例如 \"notes.md\"），不接受数组或对象",
+                    ))
+                }
+            };
             let wanted_plugin = params.get("plugin").and_then(|x| x.as_str());
             let declared = kernel.registry.tui_commands();
             let matches: Vec<_> = declared
@@ -961,7 +985,11 @@ fn dispatch(
                 kernel.paths.workspace.to_string_lossy().into_owned()
             };
             let settings = if plugin == "kb" {
-                kernel.kb_settings()
+                let s = kernel.kb_settings();
+                kernel
+                    .kb_preflight(&s)
+                    .map_err(|e| (rpc::ERR_INVALID_PARAMS, e))?;
+                s
             } else {
                 kernel.plugin_settings(plugin)
             };
@@ -969,8 +997,36 @@ fn dispatch(
                 .plugins
                 .get(plugin)
                 .map_err(|e| (rpc::ERR_INTERNAL, format!("插件 {plugin} 未就绪: {e}")))?;
-            let result = proc
-                .call(
+            let wait = if plugin == "kb" {
+                Some(std::time::Duration::from_secs(
+                    kernel.kb_wait_secs(&settings).saturating_add(30),
+                ))
+            } else {
+                None
+            };
+            let result = if let Some(wait) = wait {
+                proc.call_with_timeout(
+                    "tui.command",
+                    json!({
+                        "command": command_decl.name,
+                        "args": args,
+                        "workspace": workspace,
+                        "data": kernel.paths.data,
+                        "install_root": kernel.paths.install_root,
+                        "settings": settings,
+                    }),
+                    wait,
+                )
+                .map_err(|e| {
+                    let msg = if matches!(&e, crate::runtime::PluginError::Timeout) {
+                        "等待向量模型超时；首次加载大模型可能较慢，可在 kb 插件设置中增大“等待向量模型最大时间”".to_string()
+                    } else {
+                        e.to_string()
+                    };
+                    (rpc::ERR_INTERNAL, format!("插件 {plugin} 执行失败: {msg}"))
+                })?
+            } else {
+                proc.call(
                     "tui.command",
                     json!({
                         "command": command_decl.name,
@@ -981,7 +1037,8 @@ fn dispatch(
                         "settings": settings,
                     }),
                 )
-                .map_err(|e| (rpc::ERR_INTERNAL, format!("插件 {plugin} 执行失败: {e}")))?;
+                .map_err(|e| (rpc::ERR_INTERNAL, format!("插件 {plugin} 执行失败: {e}")))?
+            };
             Ok(json!({
                 "ok": true,
                 "plugin": plugin,

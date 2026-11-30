@@ -1,9 +1,9 @@
-# FeatherAgent v1.2.1-rc.5 · Windows x64 Test Guide
+# FeatherAgent v1.2.1-rc.5.1 · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.5-windows-x64.zip`
-> Embedded build version: `1.2.1-rc.5`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
+> Package under test: `FeatherAgent-1.2.1-rc.5.1-windows-x64.zip`
+> Embedded build version: `1.2.1-rc.5.1`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
 > Baseline for Windows conclusions: your real-hardware run below. Wine 6.0.3 results are startup/protocol smoke only.
-> Note: v1.2.1-rc.5 adds `manifest.tui_commands`, the `plugin.commands` / `plugin.command` RPCs, and the `kb` plugin. The `kb` plugin is disabled by default; enable it in `/plugins`. While enabled it adds `kb.search` to the model tools and the five `/kb-*` commands to `/help`. Linux tests cover 237 items (236 passed, 1 ignored) and the PTY path; Windows still needs the checks in this guide. Historical rc.4.11 and earlier notes are kept below for context.
+> Note: v1.2.1-rc.5.1 hardens the rc.5 knowledge base: N61 crash isolation/restart, N62 empty-model preflight, N63 independent embedding timeout, N64 string-only `args`, N66 explicit disable, default-valued plugin settings, and the WebUI upload/command panel. It keeps `manifest.tui_commands`, the `plugin.commands` / `plugin.command` RPCs, and the `kb` plugin. The `kb` plugin is disabled by default; enable it in `/plugins`. While enabled it adds `kb.search` to the model tools and the five `/kb-*` commands to `/help`. Linux tests cover 244 items (243 passed, 1 ignored) and the PTY path; Windows still needs the checks in this guide. Historical rc.4.11 and earlier notes are kept below for context.
 > Troubleshooting: if a turn ends without `chat.finished`, read the [Troubleshooting Guide](Troubleshooting.md) first — `state=idle` plus a 180 s timeout is the backend-stall signature (N60), not a kernel defect.
 > Note: v1.2.1-rc.4.11 hardens **N59** from the rc.4.10H retest. In 82 real-hardware runs, about 14 hit malformed tool calls and all but one recovered to `ok`; the remaining run failed with `finish=tool_calls`, zero text and no `blocked_fallback`, its events not captured. A third attempt can fail with different wording — a truncated `finish=length` reply, for example — which the old fallback ignored because it matched only `空响应` and tool-format messages. The fallback now also fires when the turn already recorded a `tool_format` retry: the user gets a written explanation, `model.retry(reason:"blocked_fallback", error=…)` and `status:"ok"`. A malformed call with no blocked tool still fails by design. **Windows conclusions still come from your real-hardware run.**
 >
@@ -20,7 +20,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5\
+D:\FeatherAgent-1.2.1-rc.5.1\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -31,10 +31,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.5`, then continue.
+Wait for `serve ready: 1.2.1-rc.5.1`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5
+cd D:\FeatherAgent-1.2.1-rc.5.1
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -248,6 +248,17 @@ v1.2.1-rc.4 regression checks:
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
 
+v1.2.1-rc.5.1 regression checks:
+
+1. **N61: a crashed plugin does not poison later chats.** Enable `kb` with a real embedding model. Run one `kb.search` chat turn, then send another normal chat without restarting the kernel. Both turns must finish; a dead `kb` process must be restarted automatically. If the provider itself exits, the next chat must restart it and answer instead of returning `plugin crashed`.
+2. **N62: empty embedding model.** Clear `plugin_settings.kb.model` and run `/kb-list` or a `kb.search` turn. Expected: `知识库未选择向量模型；请在插件设置里选择 embedding 模型`, not `plugin crashed`.
+3. **N63: cold-load budget.** Set `等待向量模型最大时间（秒）` to 180, use a cold 70B-class embedding model, and add a file. The call must wait past the old 300 s only if needed; on timeout the message must name the limit and mention first-load slowness.
+4. **N64: args type.** Call `plugin.command` with `args:["ocean.txt"]`; it must return `args 必须是字符串`, not “缺少文件路径”.
+5. **N66: explicit disable.** Call `plugin.enable` with `{"name":"kb","enabled":false}`; the result must be `enabled:false`, `/help` must drop the `kb-*` commands, and the next chat's tool section must drop `kb.search`.
+6. **Default values.** Open `/plugins` → `kb` without saving first. `provider`, `model`, `top_k`, `chunk_chars`, `overlap`, `min_score` and `timeout_secs` must show declared defaults; pressing Save must succeed without “需配置”.
+7. **WebUI KB panel.** Open the WebUI plugin page, choose a local UTF-8 file, click **Upload and add**, then run `/kb-list` and `/kb-search`; the file must appear and be searchable. Also run `/kb-remove` and `/kb-stats` from the same panel.
+8. **N67: missing list path.** Ask the model to list a non-existent directory; the turn must emit `tool.error` for `tool.fs.list` and still finish `ok`, not spin with no result.
+
 v1.2.1-rc.5 regression checks:
 
 1. **Plugin TUI relay.** Enable `kb`, run `/help`, and confirm all five `kb-*` declarations appear after the fixed commands. Run `/kb-list` on an empty index; expect a readable message, not a raw RPC error.
@@ -421,14 +432,14 @@ v1.2.1 additional checks:
 - N2 adds `[init]` progress but **does not remove** the first-run antivirus scan time.
 - N14: 4B models can drift on multi-task long flows; use a ≥7B exec model and repeat the test baseline. Single 4B runs are observational.
 - Old `<workspace_root>/<session>/` empty directories are not auto-cleaned; delete manually after confirming they are empty.
-- WebUI Markdown/icons were verified in a real Linux browser; TUI Markdown is unit-tested only. rc.5's plugin-command relay and KB flow have Linux PTY coverage; Windows TUI keyboard remains untested.
-- Wine smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.5 (contract 1.0)`; `doctor` passes; `serve ready: 1.2.1-rc.5`; `chat` returns `status:"ok"`; three `bench --json` runs complete. Warm P50 **75.186 / 76.718 / 78.990 ms**; cold spawn **331.299 / 350.301 / 336.147 ms**; RSS **18,560 / 18,688 / 18,688 KiB**; write P95 **4,809.4 / 4,823.9 / 4,582.0 µs**. Six of eight gates pass: `cold_spawn_lt_250ms` and `rss_le_15mb` are red because Wine's startup/memory overhead is much slower; boot, write and the remaining gates pass. `diagnostics.platform:"windows"`, `boot_gate_status:"pass"`, `write_gate_status:"pass"`, `reliability:"high"`. The stub was in the test directory only and is **not** in the package. Wine remains a smoke test, not a Windows conclusion.
+- WebUI Markdown/icons were verified in a real Linux browser; TUI Markdown is unit-tested only. rc.5.1's plugin-command relay and KB flow have Linux integration coverage; Windows TUI keyboard remains untested.
+- Wine smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.5.1 (contract 1.0)`; `doctor` passes; `serve ready: 1.2.1-rc.5.1`; `chat` returns `status:"ok"`; three `bench --json` runs complete. Warm P50 **176.075 / 151.101 / 139.837 ms**; cold spawn **595.606 / 645.904 / 583.572 ms**; RSS **9,600 / 9,728 / 9,600 KiB**; write P95 **5,023.3 / 5,070.9 / 5,032.1 µs**. Six of eight gates pass: `boot_lt_100ms` and `cold_spawn_lt_250ms` are red because Wine's startup overhead is much slower; RSS, write and the remaining gates pass. `diagnostics.platform:"windows"`, `boot_gate_status:"fail"` (raw false), `write_gate_status:"pass"`, `reliability:"high"`. The stub was in the test directory only and is **not** in the package. Wine remains a smoke test, not a Windows conclusion.
 - Still untested: high-DPI/Chinese rendering, real Ollama 7B/4B metrics, proxy environments, network/sync drives, 24h soak.
 
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.1-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and 12 plugin manifests including `plugins/kb/plugin.json`.

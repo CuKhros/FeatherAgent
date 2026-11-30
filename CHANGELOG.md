@@ -2,6 +2,25 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.1] - 2026-11-30
+
+### Fixed
+- N61: a crashed or stopped plugin process is no longer reused; `PluginHost::get()` restarts it. `kb.search` retries once after `Crashed`/`Io`, restarts `kb` on timeout and returns a business error with the cold-load hint. Provider start errors are normalized so the existing `crash_retried` branch matches `plugin crashed`, and provider stream start failures restart the provider once.
+- N62: `plugin.command` and `kb.search` preflight the embedding settings; an empty model returns "知识库未选择向量模型；请在插件设置里选择 embedding 模型" instead of "plugin crashed".
+- N63: new `kb` setting `timeout_secs` (default 120, range 5–600); embedding uses its own HTTP timeout and timeout text explains cold loading.
+- N64: `plugin.command.args` must be a string; arrays/objects are rejected explicitly.
+- N66: `plugin.enable {enabled:false}` now disables the plugin.
+- N67: added a chat fixture and regression test proving a missing `tool.fs.list` path emits `tool.error`.
+
+### Added
+- `plugin.settings` returns declared defaults for missing or `null` fields; TUI applies the same fallback, so opening and saving a plugin page no longer writes blanks.
+- WebUI plugin page command panel: upload a local file through `file.attach` (current session) and call `kb-add`, plus `/kb-list`, `/kb-search`, `/kb-remove`, `/kb-stats`.
+- `file.attach` optional `session`; uploads land in the current project workspace and return `rel`/`workspace`.
+
+### Documentation
+- Archived `本地模型工具能力复测-rc.4.11.md` and `data/tool-small-rc.4.11.csv`; index now 25 reports.
+- rc.5.1 change notes, Windows guide, verification report and Wire Format updated.
+
 ## [1.2.1-rc.5] - 2026-11-29
 
 ### Added

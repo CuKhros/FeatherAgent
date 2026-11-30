@@ -8,7 +8,7 @@
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -35,6 +35,9 @@ fn default_chunk_chars() -> usize {
 fn default_overlap() -> usize {
     200
 }
+fn default_timeout_secs() -> u64 {
+    120
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
@@ -54,6 +57,9 @@ pub struct Settings {
     pub overlap: usize,
     #[serde(default)]
     pub min_score: f32,
+    /// 单次等待向量模型的最长秒数；冷加载大模型时可能接近 60–90 秒。
+    #[serde(default = "default_timeout_secs")]
+    pub timeout_secs: u64,
 }
 
 impl Default for Settings {
@@ -67,6 +73,7 @@ impl Default for Settings {
             chunk_chars: default_chunk_chars(),
             overlap: default_overlap(),
             min_score: 0.0,
+            timeout_secs: default_timeout_secs(),
         }
     }
 }
@@ -83,7 +90,7 @@ impl Settings {
         s
     }
 
-    fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), String> {
         if self.provider.is_empty() {
             return Err("知识库未选择向量 provider；请在插件设置里选择".into());
         }
@@ -98,6 +105,9 @@ impl Settings {
         }
         if self.top_k == 0 || self.top_k > 20 {
             return Err("top_k 必须在 1..20 之间".into());
+        }
+        if self.timeout_secs < 5 || self.timeout_secs > 600 {
+            return Err("timeout_secs 必须在 5..600 秒之间".into());
         }
         Ok(())
     }
@@ -289,7 +299,19 @@ pub fn embed(settings: &Settings, text: &str) -> Result<Vec<f32>, String> {
         )
     };
     let key = settings.api_key.trim();
-    let r = crate::net::post_json_auth(&url, &body, if key.is_empty() { None } else { Some(key) })?;
+    let wait = Duration::from_secs(settings.timeout_secs);
+    let r = crate::net::post_json_auth_timeout(
+        &url,
+        &body,
+        if key.is_empty() { None } else { Some(key) },
+        wait,
+    )
+    .map_err(|e| {
+        format!(
+            "等待向量模型超过 {} 秒（{}）；首次加载大模型可能较慢，可在 kb 插件设置里增大“等待向量模型最大时间”",
+            settings.timeout_secs, e
+        )
+    })?;
     if r.status >= 400 {
         return Err(format!(
             "向量模型 HTTP {}（{}）: {}",
@@ -697,6 +719,21 @@ mod tests {
                 .len(),
             0
         );
+    }
+
+    #[test]
+    fn settings_default_timeout_and_empty_model_are_explicit() {
+        let mut s = Settings::default();
+        assert_eq!(s.timeout_secs, 120);
+        assert!(s.validate().is_ok());
+        s.model = String::new();
+        let err = s.validate().unwrap_err();
+        assert!(err.contains("未选择向量模型"), "{err}");
+        s.model = "mock-embed".into();
+        s.timeout_secs = 4;
+        assert!(s.validate().unwrap_err().contains("timeout_secs"));
+        s.timeout_secs = 601;
+        assert!(s.validate().unwrap_err().contains("timeout_secs"));
     }
 
     #[test]

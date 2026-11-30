@@ -1,0 +1,9 @@
+version,model,score,full_score,seconds,T1_write,T2_read,T3_list,T4_overwrite,T5_missing,T6_multistep,notes
+v1.2.1-rc.4.11,qwen3.5:4b,18,18,108,3,3,3,3,3,3,"Only perfect score; T3 used tool.fs.list and answered correctly"
+v1.2.1-rc.4.11,qwen2.5-coder:7b,17,18,54,3,3,3,3,2,3,"Fastest run; T5 lost one point, T3 used tool.fs.list"
+v1.2.1-rc.4.11,qwen3-vl:4b,17,18,234,3,3,3,3,2,3,"T3 fixed by tool.fs.list; T5 lost one point"
+v1.2.1-rc.4.11,qwen3.5:9b-q4_K_M,17,18,129,3,3,3,3,3,2,"Biggest gain +3; T6 did not write the target file"
+v1.2.1-rc.4.11,qwen2.5:7b,11,18,65,3,3,3,0,0,2,"T3 fixed; T4/T5 still zero"
+v1.2.1-rc.4.11,deepseek-r1:7b,0,18,34,0,0,0,0,0,0,"Model/API does not support tools; calls=[]"
+v1.2.1-rc.4.11,deepseek-r1:1.5b,0,18,17,0,0,0,0,0,0,"Model/API does not support tools; calls=[]"
+v1.2.1-rc.4.11,qwen3:4b,0,18,276,0,0,0,0,0,0,"Empty-name calls/timeouts; per-task cap lowered to 75 s, not comparable to rc.4.9"

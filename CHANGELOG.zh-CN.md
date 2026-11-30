@@ -2,6 +2,25 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.1] - 2026-11-30
+
+### 修复
+- N61：崩溃/停止的插件进程不再被复用，`PluginHost::get()` 自动重启。`kb.search` 遇 `Crashed`/`Io` 重启并重试一次，超时重启并返回带冷加载提示的业务错误。provider 启动错误统一带“崩溃”，使既有 `crash_retried` 分支能命中 `plugin crashed`；provider 流启动失败也会重启一次。
+- N62：`plugin.command` 与 `kb.search` 在进入插件前预检 embedding 设置；空模型返回“知识库未选择向量模型；请在插件设置里选择 embedding 模型”，不再报“plugin crashed”。
+- N63：`kb` 新增 `timeout_secs`（默认 120，范围 5–600）；embedding 使用独立 HTTP 超时，超时提示说明冷加载。
+- N64：`plugin.command.args` 必须是字符串；数组/对象明确拒绝。
+- N66：`plugin.enable {enabled:false}` 现在会真正停用插件。
+- N67：新增 chat 夹具与回归测试，证明 `tool.fs.list` 路径不存在会发 `tool.error`。
+
+### 新增
+- `plugin.settings` 对缺失或 `null` 字段回传声明默认值；TUI 同样回落，打开插件页直接保存不再写入空白。
+- WebUI 插件页命令面板：选择本地文件经 `file.attach`（当前会话）上传并调用 `kb-add`，另提供 `/kb-list`、`/kb-search`、`/kb-remove`、`/kb-stats`。
+- `file.attach` 支持可选 `session`；上传落到当前项目工作区并返回 `rel`/`workspace`。
+
+### 文档
+- 归档《本地模型工具能力复测-rc.4.11.md》与 `data/tool-small-rc.4.11.csv`；索引现为 25 份。
+- rc.5.1 变更说明、Windows 测试说明、验证报告与 Wire Format 同步。
+
 ## [1.2.1-rc.5] - 2026-11-29
 
 ### 新增

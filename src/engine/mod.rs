@@ -769,13 +769,24 @@ impl Kernel {
 
     /// WebUI 上传的是字节，不依赖浏览器的本地路径；总是落进默认工作区。
     pub fn attach_file_bytes(&self, name: &str, data: &[u8]) -> Result<Value, String> {
+        self.attach_file_bytes_to(name, data, DEFAULT_WORKSPACE)
+    }
+
+    /// 上传到指定项目工作区；WebUI 的知识库上传需要文件落在当前项目内，
+    /// 否则 kb 插件的“只允许工作区内文件”检查会拒绝默认工作区之外的路径。
+    pub fn attach_file_bytes_to(
+        &self,
+        name: &str,
+        data: &[u8],
+        workspace: &str,
+    ) -> Result<Value, String> {
         if data.is_empty() {
             return Err("attachment_empty: 文件为空".into());
         }
         if data.len() > 8 * 1024 * 1024 {
             return Err("attachment_too_large: 文件超过 8 MiB".into());
         }
-        let dir = self.ensure_workspace(DEFAULT_WORKSPACE)?;
+        let dir = self.ensure_workspace(workspace)?;
         let target_dir = dir.join("uploads");
         std::fs::create_dir_all(&target_dir)
             .map_err(|e| format!("attachment_write_failed: {} ({e})", target_dir.display()))?;
@@ -784,6 +795,8 @@ impl Kernel {
             .map_err(|e| format!("attachment_write_failed: {} ({e})", target.display()))?;
         Ok(json!({
             "path": target.display().to_string(),
+            "rel": format!("uploads/{}", target.file_name().and_then(|x| x.to_str()).unwrap_or(name)),
+            "workspace": workspace,
             "copied": true,
             "source": format!("upload:{name}"),
             "name": name,
@@ -914,7 +927,10 @@ impl Kernel {
             .get("kb")
             .cloned()
             .unwrap_or_else(|| json!({}));
-        let o = v.as_object_mut().expect("plugin_settings 必须是对象");
+        if !v.is_object() {
+            v = json!({});
+        }
+        let o = v.as_object_mut().expect("plugin_settings 已归一为对象");
         let provider = o
             .get("provider")
             .and_then(|x| x.as_str())
@@ -942,6 +958,22 @@ impl Kernel {
             o.insert("api_key".into(), json!(cfg.provider_api_key));
         }
         v
+    }
+
+    /// kb 的单次向量请求等待上限（秒）；配置缺失或非法时回落 120。
+    pub fn kb_wait_secs(&self, settings: &Value) -> u64 {
+        settings
+            .get("timeout_secs")
+            .and_then(json_u64)
+            .unwrap_or(120)
+            .clamp(5, 600)
+    }
+
+    /// 工具/命令进入插件前的配置检查：把“未选模型”变成可读业务错误，
+    /// 而不是等插件进程异常后才由上层猜。
+    pub fn kb_preflight(&self, settings: &Value) -> Result<(), String> {
+        let s = crate::kb::Settings::from_value(settings);
+        s.validate()
     }
 
     /// 合并式更新：只提交需要改的字段；整个读-改-写持有配置锁。
@@ -1336,7 +1368,10 @@ impl Kernel {
                         ));
                         retry_temperature = None;
                     }
-                    Err(e) if e.contains("崩溃") && !crash_retried => {
+                    Err(e)
+                        if (e.contains("崩溃") || e.contains("plugin crashed"))
+                            && !crash_retried =>
+                    {
                         crash_retried = true;
                         let _ = self.plugins.restart(&cfg.provider_plugin);
                         retry_messages = assembled.messages.clone();
@@ -2757,6 +2792,18 @@ impl Kernel {
         }))
     }
 
+    /// 把 provider 的启动错误统一成带“崩溃”字样的中文文案，供外层 `crash_retried`
+    /// 识别。`PluginError::Crashed` 的 Display 是英文 `plugin crashed`，旧逻辑只看
+    /// “崩溃”，导致一次 provider 启动失败直接变成整个 chat 的 failed（N61）。
+    fn provider_plugin_error(e: &PluginError) -> String {
+        match e {
+            PluginError::Crashed => "provider 崩溃（plugin crashed）".into(),
+            PluginError::Io(msg) => format!("provider 崩溃（io: {msg}）"),
+            PluginError::Timeout => "provider 崩溃（plugin 启动超时）".into(),
+            other => other.to_string(),
+        }
+    }
+
     fn run_model(
         self: &Arc<Self>,
         session: &Arc<Session>,
@@ -2765,10 +2812,6 @@ impl Kernel {
         temperature: Option<f64>,
         run_id: u64,
     ) -> Result<ModelReply, String> {
-        let proc = self
-            .plugins
-            .get(&cfg.provider_plugin)
-            .map_err(|e| e.to_string())?;
         let tools = self.available_tools(&session.locked_tools);
         let mut params = json!({
             "model": cfg.model,
@@ -2783,9 +2826,41 @@ impl Kernel {
         if let Some(t) = temperature {
             params["temperature"] = json!(t);
         }
-        let (req, rx) = proc
-            .start_stream("chat", params)
-            .map_err(|e| e.to_string())?;
+        // N61：provider 若因上一次 KB/embed 调用崩溃，不能把整个 chat 永久卡在
+        // “plugin crashed”。这里在启动流失败时重启并重试一次。
+        let mut started = None;
+        let mut last_err = String::new();
+        for attempt in 0..2 {
+            let proc = match self.plugins.get(&cfg.provider_plugin) {
+                Ok(p) => p,
+                Err(e) => {
+                    last_err = Self::provider_plugin_error(&e);
+                    if attempt == 0 {
+                        let _ = self.plugins.restart(&cfg.provider_plugin);
+                        continue;
+                    }
+                    break;
+                }
+            };
+            match proc.start_stream("chat", params.clone()) {
+                Ok((req, rx)) => {
+                    started = Some((proc, req, rx));
+                    break;
+                }
+                Err(e @ (PluginError::Crashed | PluginError::Io(_) | PluginError::Timeout))
+                    if attempt == 0 =>
+                {
+                    last_err = Self::provider_plugin_error(&e);
+                    let _ = self.plugins.restart(&cfg.provider_plugin);
+                    continue;
+                }
+                Err(e) => {
+                    last_err = Self::provider_plugin_error(&e);
+                    break;
+                }
+            }
+        }
+        let (proc, req, rx) = started.ok_or(last_err)?;
         {
             let mut active = session.active_req.lock();
             if !session.run_is_current(run_id) {
@@ -3212,28 +3287,68 @@ impl Kernel {
             return self.execute_web_tool(session, cfg, name, args);
         }
         // 知识库：索引归 kb 插件所有；内核只补数据目录、工作区和向量设置。
+        // N61/N62/N63：先在核内做配置检查，再给 kb 独立的等待预算；
+        // 插件崩溃时自动重启一次，绝不把一次 kb.search 变成后续 chat 的永久故障。
         if name == "kb.search" {
-            let proc = self
-                .plugins
-                .get("kb")
-                .map_err(|e| ToolExecError::Business(format!("知识库插件未就绪: {e}")))?;
+            let settings = self.kb_settings();
+            if let Err(e) = self.kb_preflight(&settings) {
+                return Err(ToolExecError::Business(e));
+            }
+            let wait = Duration::from_secs(self.kb_wait_secs(&settings).saturating_add(30));
             let params = json!({
                 "arguments": args,
                 "session": session.id,
                 "workspace": session_workspace(self, session),
                 "data": self.paths.data,
-                "settings": self.kb_settings(),
+                "settings": settings,
             });
-            return match proc.call("kb.search", params) {
-                Ok(v) => {
-                    self.reset_tool_failure(name);
-                    Ok(v)
+            let mut last = String::new();
+            for attempt in 0..2 {
+                let proc = match self.plugins.get("kb") {
+                    Ok(p) => p,
+                    Err(e) => {
+                        last = e.to_string();
+                        if attempt == 0 {
+                            let _ = self.plugins.restart("kb");
+                            continue;
+                        }
+                        break;
+                    }
+                };
+                match proc.call_with_timeout("kb.search", params.clone(), wait) {
+                    Ok(v) => {
+                        self.reset_tool_failure(name);
+                        return Ok(v);
+                    }
+                    Err(PluginError::Rpc { code, message }) => {
+                        return Err(ToolExecError::Business(format!("rpc {code}: {message}")));
+                    }
+                    Err(PluginError::Timeout) => {
+                        let _ = self.plugins.restart("kb");
+                        return Err(ToolExecError::Business(format!(
+                            "等待向量模型超过 {} 秒；首次加载大模型可能较慢，可在 kb 插件设置中增大“等待向量模型最大时间”。插件已重启。",
+                            wait.as_secs().saturating_sub(30)
+                        )));
+                    }
+                    Err(e @ (PluginError::Crashed | PluginError::Io(_))) if attempt == 0 => {
+                        let tail = proc.stderr_tail();
+                        last = if tail.trim().is_empty() {
+                            e.to_string()
+                        } else {
+                            format!("{e}；插件 stderr: {}", tail.trim())
+                        };
+                        let _ = self.plugins.restart("kb");
+                        continue;
+                    }
+                    Err(e) => {
+                        last = e.to_string();
+                        break;
+                    }
                 }
-                Err(PluginError::Rpc { code, message }) => {
-                    Err(ToolExecError::Business(format!("rpc {code}: {message}")))
-                }
-                Err(e) => Err(ToolExecError::Technical(e.to_string())),
-            };
+            }
+            return Err(ToolExecError::Business(format!(
+                "知识库插件执行失败（已尝试自动重启）：{last}。可停用 kb 或在插件设置中检查向量模型。"
+            )));
         }
         // 未知工具名（例如模型自己拼的 tool.fs / tool.read_file）在这里就纠正：
         // 直接转发给工具插件只会得到一句难懂的 rpc 错误，模型往往继续乱试。
@@ -4096,6 +4211,14 @@ mod tests {
         prepare_agent_home(&ws).unwrap();
         assert_eq!(std::fs::read_to_string(&worklog).unwrap(), "custom log");
     }
+    #[test]
+    fn provider_plugin_error_marks_crash_in_chinese() {
+        let text = Kernel::provider_plugin_error(&PluginError::Crashed);
+        assert!(text.contains("崩溃"), "{text}");
+        assert!(text.contains("plugin crashed"), "{text}");
+        assert!(Kernel::provider_plugin_error(&PluginError::Timeout).contains("崩溃"));
+    }
+
     #[test]
     fn tool_format_error_detector_covers_ollama_and_json_errors() {
         assert!(is_tool_format_error(
