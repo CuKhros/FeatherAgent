@@ -56,6 +56,14 @@ impl Io {
 
 pub(crate) fn main() {
     let role = std::env::args().nth(1).unwrap_or_else(|| "mock".into());
+    // N74：main 入口早于所有 RPC 的 breadcrumb；stderr 为空时说明进程在
+    // Rust main 之前就被加载器/Job 结束，而不是卡在某次初始化调用。
+    if std::env::var_os("FEATHER_TRACE_SPAWN").is_some() {
+        eprintln!(
+            "[feather-plugin] spawn-trace pid={} role={role}",
+            std::process::id()
+        );
+    }
     let codec = if std::env::var("FEATHER_CODEC").ok().as_deref() == Some("json") {
         Codec::Json
     } else {

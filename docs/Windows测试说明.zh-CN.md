@@ -1,9 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.6 · Windows x64 测试说明
+# FeatherAgent v1.2.1-rc.5.7 · Windows x64 测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.5.6-windows-x64.zip`
-> 二进制内嵌版本：`1.2.1-rc.5.6`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
+> 被测包：`FeatherAgent-1.2.1-rc.5.7-windows-x64.zip`
+> 二进制内嵌版本：`1.2.1-rc.5.7`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
 > Windows 结论仍以你的真机复测为准；Wine 6.0.3 结果只作启动/协议冒烟，不作 Windows 结论。
-> 说明：v1.2.1-rc.5.6 跟进 rc.5.5 真机复测。该报告确认 rc.5.5 的生命周期串行化生效，但把 N72 变成确定性失败：第 1 轮通过，同一内核第 2 轮在未新增 kill 前就失败，连从未启动过的插件也失败。本版在下一次 spawn 前回收已退出插件的 `PluginProc`/`Child` 句柄，新增 `doctor --job` 与 `plugin.selftest`，记录初始化失败的退出码/stderr，并加“重启内核”提示。N72 是定向修复，不宣称已关闭；下方“同一内核两轮 soak”仍是验收判据。
+> 说明：v1.2.1-rc.5.7 跟进 rc.5.6 真机复测。该报告确认 rc.5.6 的诊断能力，但把 N72 变成确定性失败：第 1 轮通过，同一内核第 2 轮在未新增 kill 前、第一个 toggle 就失败，`exit.code=5`（`ERROR_ACCESS_DENIED`）、stderr 为空、142 ms 退出、`reaped=0`，且 `job.total_processes=336` / `total_terminated_processes=0`。本版在所有“进程已创建”的失败路径上显式 `take()` 并关闭 `Child`（N73），在复用缓存 `Ready` 进程前先探测退出，新增 `closed_attempts` / `start_failure.child_closed`、`JobStatus.pid` 与 `FEATHER_TRACE_SPAWN` breadcrumb（N74）。**不宣称 N72 已修复**；下方“同一内核两轮 soak”仍是验收判据。
 > rc.5.4 说明：v1.2.1-rc.5.4 跟进 rc.5.3 真机复测。该报告确认 `kb` 导出/导入往返无损，但 N68 连续 3 轮 `disable→enable` 复现 `plugin crashed`，N69 仍停在 `stopped`，并新报 N70（插件静默消失无日志）与 N71（`app_version`/`normalization` 元数据）。本版加固插件启动与停机：先关 stdin 让插件读 EOF 优雅退出再 kill，canonicalize 可执行路径，spawn 最多 3 次并 100/200 ms 退避，Windows 子进程加 `CREATE_NO_WINDOW`，终止移到进程 map 锁外，并由 100 ms waiter 记录 `last_exit`。导出写扁平 `app_version`，统一只用 `embedding.normalized`。N68/N69 在 Linux 与 Wine 均未复现，因此必须在真实 Windows 11 上复测；真机复测仍是验收判据。`kb` 默认停用；开启后模型工具段出现 `kb.search`，`/help` 追加七条 `/kb-*` 命令。rc.5.3 及更早的历史说明保留在下方。
 > 排查：回合结束却没有 `chat.finished` 时，先看[排查手册](排查手册.zh-CN.md)——`state=idle` + 180 秒超时是后端卡死信号（N60），不是内核缺陷。
 > 说明：v1.2.1-rc.4.11 加固 rc.4.10H 复测暴露的 **N59**。82 次真机取样里约 14 次出现畸形工具调用，除 1 次外全部恢复为 `ok`；剩下那次以 `finish=tool_calls`、零正文、无 `blocked_fallback` 收场，事件明细未保存。第三次尝试可能换一种措辞失败（例如 `finish=length` 截断），旧兜底只认 `空响应` 与格式错误文案，会漏掉。现在只要本回合记录过 `tool_format` 重试，兜底同样触发：给出文字说明、`model.retry(reason:"blocked_fallback", error=…)` 与 `status:"ok"`。没有受阻工具的纯畸形调用仍按设计判 `failed`。**Windows 结论仍以你的真机复测为准。**
@@ -21,7 +21,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.6\
+D:\FeatherAgent-1.2.1-rc.5.7\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -32,10 +32,10 @@ D:\FeatherAgent-1.2.1-rc.5.6\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.5.6` 后再操作。
+看到 `serve ready: 1.2.1-rc.5.7` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.6
+cd D:\FeatherAgent-1.2.1-rc.5.7
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -250,7 +250,22 @@ v1.2.1-rc.4 回归核对：
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
 
-v1.2.1-rc.5.6 回归核对：
+v1.2.1-rc.5.7 回归核对：
+
+1. **N72/N73：同一内核两轮 soak + 句柄证据。** 启动前运行 `featheragent doctor --job > job-before.json`，记录 `pid`、`in_job`、active/limit 与内存上限；这里的 `pid` 是 doctor 进程，不是 serve 内核。
+   - **第 1 轮：** 启用 `kb`，连续 3 轮 `disable → enable`，执行 `/kb-export`，然后 `taskkill /F /IM feather-plugin.exe`；调用会重启 `provider-ollama` 与 `tool` 的工具/对话，再杀一次并再调用。全部调用必须不重启内核恢复。
+   - **两轮之间：** 运行 `plugin.selftest`（WebUI“自检”或 RPC）。必须 `ok:true`；记录 `reaped`、`closed_attempts`、`job.pid`、`active/total/terminated`、`live` 及任何 `exit`/`stderr`。`closed_attempts` 是宿主生命周期累计值，不是单次自检值。
+   - **同一内核第 2 轮：** 重复 3 轮 `disable → enable`、`/kb-export`、两次 kill 与后续调用。第一个 `plugin.enable kb` 必须成功，任何调用都不得返回 `plugin crashed`；永久 `state:"stopped"` 或 `start_failure.attempts:4` 即判失败。
+   - **若第 2 轮仍失败：** 附前后两份 `doctor --job`、`plugin.selftest`、`plugin.list.live[]`（`start_error`、`start_failure`（含 `child_closed`）、`last_exit`）、serve 的 `[plugin] …` 日志，以及任何 `[feather-plugin] spawn-trace pid=… role=…` 行。`closed_attempts=0` 说明失败发生在子进程创建前；`closed_attempts>0` 但仍是退出码 5，说明关闭路径已执行，但还有别的原因。
+2. **N73：显式关闭可见。** 制造一次启动失败（改名一个插件二进制或使用坏 mock），检查 `plugin.list.live[].start_failure`：进程已创建后的失败必须带 `exit`、`stderr` 与 `child_closed:true`；中文版错误文本必须追加 `Child 句柄已关闭`。宿主日志不得再把该进程当作仍在运行。
+3. **N74：启动 breadcrumb。** 在 serve 环境中设置 `FEATHER_TRACE_SPAWN=1`（宿主也会给子进程设置）；进程进入 Rust `main` 时，stderr 尾部必须出现 `[feather-plugin] spawn-trace pid=<pid> role=<role>`。若后续失败仍 stderr 为空且没有 breadcrumb，请如实记录：这说明进程在 `main` 之前就停了（加载器/Job/安全软件），不是卡在某个 RPC。
+4. **Job 诊断。** `doctor --job` 输出必须含 `pid`；`plugin.selftest` 的 `job` 对象必须含 `pid`、`in_job`、`active_processes`、`active_process_limit`、`total_processes`、`total_terminated_processes`，以及 OS 能提供的 breakaway 标志与内存上限。启动行必须包含 `累计 N，已终止 M`；若 `total>0` 且 `terminated==0`，摘要会追加句柄泄漏警告。
+5. **启动诊断保留。** 启动失败时 `plugin.list.live[]` 必须含 `start_error`，带 `at_ms`、`attempts`（重试耗尽后为 4）、`exit`、存在时的 `stderr` 与 `child_closed`；成功启动后必须为 `null`。日志应出现 `[plugin] <name> 启动失败（第 N 次）: …`，耗尽时出现 `启动放弃（N 次）`。
+6. **退出历史跨重启保留。** 只杀 `feather-plugin.exe kb`；确认 `last_exit` 非空，再执行 `kb-stats` 触发重启。`plugin.list.live[kb].last_exit` 仍应保留旧退出码/时间，而不是变成 `null`。
+7. **WebUI 诊断。** 启动失败的插件在列表中显示“启动失败（N 次）”；详情在存在时显示 `last_exit`、`start_error` 与 `start_failure.child_closed`；自检面板显示 `closed_attempts`。
+8. **rc.5.6 保留项。** 复跑下方 N68 3/3、N69 恢复、N70 外部杀进程与 N71 元数据检查；N71 的 `app_version` 现在必须是 `1.2.1-rc.5.7`。
+
+v1.2.1-rc.5.6 回归核对（历史）：
 
 1. **N72：同一内核两轮 soak（复现 rc.5.5 报告序列）。** 启动前先运行 `featheragent doctor --job > job-before.json`，记录 `in_job`、active/limit 与内存上限。
    - **第 1 轮：** 启用 `kb`，连续 3 轮 `disable → enable`，执行 `/kb-export`，然后 `taskkill /F /IM feather-plugin.exe`；调用会重启 `provider-ollama` 与 `tool` 的工具/对话，再杀一次并再调用。全部调用必须不重启内核恢复。
@@ -465,7 +480,7 @@ v1.2.1 追加核对：
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.6-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.7-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`，以及 12 个插件清单（含 `plugins/kb/plugin.json`）。

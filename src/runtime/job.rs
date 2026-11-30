@@ -11,6 +11,8 @@ use serde::Serialize;
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct JobStatus {
+    /// 查询者自己的 PID；`doctor --job` 查的是 doctor 进程的 Job，不是 serve 的。
+    pub pid: Option<u32>,
     /// 当前进程是否属于某个 Job。
     pub in_job: bool,
     /// Job 当前活动进程数（含已退出但句柄未关闭的进程）。
@@ -44,6 +46,14 @@ impl JobStatus {
             .map(|n| n.to_string())
             .unwrap_or_else(|| "无上限".into());
         let mut s = format!("Windows Job 活动进程 {active}/{limit}");
+        if let (Some(total), Some(terminated)) =
+            (self.total_processes, self.total_terminated_processes)
+        {
+            s.push_str(&format!("，累计 {total}，已终止 {terminated}"));
+            if total > 0 && terminated == 0 {
+                s.push_str("（终止计数为 0，可能存在句柄泄漏）");
+            }
+        }
         if let Some(m) = self.job_memory_limit {
             s.push_str(&format!("，Job 内存上限 {} MiB", m / 1024 / 1024));
         }
@@ -88,9 +98,12 @@ pub fn status() -> JobStatus {
         JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_JOB_MEMORY,
         JOB_OBJECT_LIMIT_PROCESS_MEMORY, JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
     };
-    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentProcessId};
 
-    let mut out = JobStatus::default();
+    let mut out = JobStatus {
+        pid: Some(unsafe { GetCurrentProcessId() }),
+        ..JobStatus::default()
+    };
     let mut in_job: BOOL = 0;
     let ok = unsafe { IsProcessInJob(GetCurrentProcess(), 0, &mut in_job) };
     if ok == 0 {

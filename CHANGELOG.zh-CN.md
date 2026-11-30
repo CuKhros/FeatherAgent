@@ -2,6 +2,23 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.7] - 2026-11-30
+
+### 修复
+- N73（定向修复）：所有“进程已创建”后的 spawn 失败路径现在显式 `take()` 出 `Child`，`kill()`/`wait()` 后立即关闭 OS 句柄，不再等 `Arc` 析构。覆盖 `initialize` 握手失败、manifest 解析失败、`check_api` 失败、`terminate()` 与 `Drop`。`PluginProc.child` 改为 `Mutex<Option<Child>>` 并带 `child_closed`；waiter 在 `stop_requested` 或 child 缺失时退出，`mark_crashed()` 忽略主动关闭。
+- N72 诊断：新增 `PluginProc::poll_exit()` 非阻塞 `try_wait()`；`sweep_exited()` 在筛选 `Crashed`/`Stopped` 前对所有缓存进程调用一次，`ensure_started_locked()` 在返回缓存 `Ready` 进程前也调用。已退出的旧进程会 restart，而不是交给下一次调用。
+- `JobStatus` 新增 `pid`（Windows `GetCurrentProcessId()`），因此 `doctor --job` 能直接看出它是 doctor 自己的 Job，不是 serve 内核的。摘要新增累计/终止计数，并在 `total>0` 且 `terminated==0` 时给出句柄泄漏警告。
+
+### 新增
+- `PluginSpawnError` / `PluginStartFailure` 新增 `child_closed`；为 true 时 `start_error` 追加 `Child 句柄已关闭`。
+- `PluginHost.closed_attempts` 由 `plugin.selftest` 的成功、失败、无可用探针三个分支返回；自检自己的失败探针也计数。
+- `FEATHER_TRACE_SPAWN=1` 让 `feather-plugin` 在任何 RPC 之前打印 `[feather-plugin] spawn-trace pid=<pid> role=<role>`（N74）。
+- 回归测试 `close_child_releases_handle_and_is_idempotent` 与 `handshake_failure_closes_child_and_reports_it`。
+
+### 文档
+- 归档《Windows真机复测报告-v1.2.1-rc.5.6.md》与 `data/windows-handoff-rc.5.6.csv`；报告索引现为 31 份。
+- 新增 rc.5.7 中英变更说明；README、Windows 测试说明、验证报告、Wire Format、排查手册与 WebUI 诊断同步。
+
 ## [1.2.1-rc.5.6] - 2026-11-30
 
 ### 修复

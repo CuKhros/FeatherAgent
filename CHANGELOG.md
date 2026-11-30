@@ -2,6 +2,23 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.7] - 2026-11-30
+
+### Fixed
+- N73 (targeted): every post-create spawn failure now explicitly `take()`s the `Child`, calls `kill()`/`wait()`, and closes the OS handle instead of waiting for `Arc` destruction. Covered paths: `initialize` handshake failure, manifest parse failure, `check_api` failure, `terminate()` and `Drop`. `PluginProc.child` becomes `Mutex<Option<Child>>` with `child_closed`; the waiter exits on `stop_requested` or a missing child, and `mark_crashed()` ignores an intentional close.
+- N72 diagnosis: `PluginProc::poll_exit()` performs a non-blocking `try_wait()`; `sweep_exited()` calls it for every cached process before selecting `Crashed`/`Stopped`, and `ensure_started_locked()` calls it before returning a cached `Ready` process. A stale `Ready` process is restarted instead of being handed to the next call.
+- `JobStatus` now carries `pid` (Windows `GetCurrentProcessId()`), so `doctor --job` is visibly the doctor's Job, not the serve kernel's. The summary adds cumulative/terminated counts and warns when `total>0` and `terminated==0`.
+
+### Added
+- `PluginSpawnError` / `PluginStartFailure` gain `child_closed`; `start_error` appends `Child 句柄已关闭` when true.
+- `PluginHost.closed_attempts` is returned by `plugin.selftest` (success, failure and no-probe branches); a failed self-test probe also increments it.
+- `FEATHER_TRACE_SPAWN=1` makes `feather-plugin` print `[feather-plugin] spawn-trace pid=<pid> role=<role>` before any RPC (N74).
+- Regression tests `close_child_releases_handle_and_is_idempotent` and `handshake_failure_closes_child_and_reports_it`.
+
+### Docs
+- Archived `Windows真机复测报告-v1.2.1-rc.5.6.md` and `data/windows-handoff-rc.5.6.csv`; report index is now 31.
+- Added bilingual rc.5.7 change notes; updated README, Windows test guide, verification report, Wire Format, troubleshooting and WebUI diagnostics.
+
 ## [1.2.1-rc.5.6] - 2026-11-30
 
 ### Fixed

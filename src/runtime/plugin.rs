@@ -70,6 +70,9 @@ pub struct PluginStartFailure {
     /// 握手失败时的 stderr 尾部（最多 8 KiB）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stderr: Option<String>,
+    /// 最后一次失败尝试的 `Child` 是否已显式关闭（N73）。
+    /// `false` 表示失败发生在 CreateProcess 之前，或旧版本没有该诊断。
+    pub child_closed: bool,
 }
 
 /// 一次 spawn 尝试的完整失败信息。`spawn_spec` 用它区分“CreateProcess 失败”
@@ -79,6 +82,8 @@ pub struct PluginSpawnError {
     pub error: PluginError,
     pub exit: Option<PluginExit>,
     pub stderr: String,
+    /// 失败尝试的 `Child` 是否已经被显式取走并关闭（N73）。
+    pub child_closed: bool,
 }
 
 impl PluginSpawnError {
@@ -87,6 +92,7 @@ impl PluginSpawnError {
             error,
             exit: None,
             stderr: String::new(),
+            child_closed: false,
         }
     }
 
@@ -94,9 +100,13 @@ impl PluginSpawnError {
         let mut out = self.error.to_string();
         if let Some(exit) = &self.exit {
             match exit.code {
+                Some(5) => out.push_str("（退出码 5 / ERROR_ACCESS_DENIED）"),
                 Some(code) => out.push_str(&format!("（退出码 {code}）")),
                 None => out.push_str("（退出码未知）"),
             }
+        }
+        if self.child_closed {
+            out.push_str("；Child 句柄已关闭");
         }
         let stderr = self.stderr.trim();
         if !stderr.is_empty() {
@@ -146,7 +156,9 @@ pub struct PluginProc {
     pub spec: PluginSpec,
     manifest: RwLock<Option<PluginManifest>>,
     state: RwLock<PluginState>,
-    child: Mutex<Child>,
+    /// `None` 表示句柄已经被显式取走并关闭；用于 N73 的确定性回收。
+    child: Mutex<Option<Child>>,
+    child_closed: AtomicBool,
     stdin: Mutex<Option<ChildStdin>>,
     pending: Mutex<HashMap<u64, Sender<Value>>>,
     streams: Mutex<HashMap<u64, Sender<Value>>>,
@@ -161,6 +173,12 @@ pub struct PluginProc {
 }
 
 const MAX_FAILURES_BEFORE_DEGRADE: u32 = 3;
+
+fn proc_stopped(weak: &Weak<PluginProc>) -> bool {
+    weak.upgrade()
+        .map(|p| p.stop_requested.load(Ordering::Acquire))
+        .unwrap_or(true)
+}
 
 impl PluginProc {
     /// 拉起进程并完成 `initialize` 握手。
@@ -185,6 +203,9 @@ impl PluginProc {
         for (k, v) in env {
             cmd.env(k, v);
         }
+        // N74：让插件在 main 入口打一行 stderr；若失败时仍为空，说明进程
+        // 在 Rust main 之前就被 Job/加载器终止，而不是卡在某次 RPC 调用。
+        cmd.env("FEATHER_TRACE_SPAWN", "1");
         // 本地 provider 不应被宿主机的 HTTP(S)_PROXY 截走；保留已有 NO_PROXY 并补齐回环地址。
         let existing = std::env::var("NO_PROXY")
             .or_else(|_| std::env::var("no_proxy"))
@@ -222,7 +243,8 @@ impl PluginProc {
             spec,
             manifest: RwLock::new(None),
             state: RwLock::new(PluginState::Starting),
-            child: Mutex::new(child),
+            child: Mutex::new(Some(child)),
+            child_closed: AtomicBool::new(false),
             stdin: Mutex::new(Some(stdin)),
             pending: Mutex::new(HashMap::new()),
             streams: Mutex::new(HashMap::new()),
@@ -279,15 +301,26 @@ impl PluginProc {
         let weak3: Weak<PluginProc> = Arc::downgrade(&proc);
         thread::spawn(move || loop {
             thread::sleep(Duration::from_millis(100));
+            if proc_stopped(&weak3) {
+                break;
+            }
             let Some(p) = weak3.upgrade() else { break };
-            let status = {
+            let (status, has_child) = {
                 let mut c = p.child.lock();
-                match c.try_wait() {
-                    Ok(Some(s)) => Some(s),
-                    Ok(None) => None,
-                    Err(_) => None,
+                match c.as_mut() {
+                    Some(child) => (
+                        match child.try_wait() {
+                            Ok(Some(s)) => Some(s),
+                            _ => None,
+                        },
+                        true,
+                    ),
+                    None => (None, false),
                 }
             };
+            if !has_child {
+                break;
+            }
             if let Some(status) = status {
                 p.record_exit(status);
                 break;
@@ -310,17 +343,43 @@ impl PluginProc {
                 // 这里在放弃本次尝试前给 stderr 读线程和 waiter 一个很短的落地窗口。
                 let exit = proc.wait_for_exit(Duration::from_millis(250));
                 let stderr = proc.wait_for_stderr(Duration::from_millis(250));
+                // N73：不依赖 Arc drop 才释放 Child；失败尝试在这里显式取走
+                // 进程句柄，kill/wait 后由局部变量 drop 关闭。
+                let child_closed = proc.close_child();
+                // `close_child` 可能才拿到退出码（例如握手超时后 kill）；
+                // 以关闭后的 `last_exit` 为准，避免失败记录缺退出码。
+                let exit = proc.last_exit().or(exit);
                 let detail = PluginSpawnError {
                     error: e,
                     exit,
                     stderr,
+                    child_closed,
                 };
                 eprintln!("[plugin] {} 初始化失败: {}", proc.name, detail.detail());
                 detail
             })?;
-        let manifest: PluginManifest = serde_json::from_value(init)
-            .map_err(|e| PluginError::ApiIncompatible(format!("bad manifest: {e}")))?;
-        check_api(&manifest.api)?;
+        let manifest: PluginManifest = match serde_json::from_value(init) {
+            Ok(m) => m,
+            Err(e) => {
+                let error = PluginError::ApiIncompatible(format!("bad manifest: {e}"));
+                proc.close_child();
+                return Err(PluginSpawnError {
+                    error,
+                    exit: proc.last_exit(),
+                    stderr: proc.stderr_tail(),
+                    child_closed: true,
+                });
+            }
+        };
+        if let Err(error) = check_api(&manifest.api) {
+            proc.close_child();
+            return Err(PluginSpawnError {
+                error,
+                exit: proc.last_exit(),
+                stderr: proc.stderr_tail(),
+                child_closed: true,
+            });
+        }
         *proc.manifest.write() = Some(manifest);
         *proc.state.write() = PluginState::Ready;
         Ok(proc)
@@ -351,13 +410,17 @@ impl PluginProc {
             }
             let spent = {
                 let mut c = self.child.lock();
-                match c.try_wait() {
-                    Ok(Some(status)) => {
-                        self.record_exit(status);
-                        return self.last_exit();
-                    }
-                    Ok(None) => false,
-                    Err(_) => true,
+                match c.as_mut() {
+                    Some(child) => match child.try_wait() {
+                        Ok(Some(status)) => {
+                            drop(c);
+                            self.record_exit(status);
+                            return self.last_exit();
+                        }
+                        Ok(None) => false,
+                        Err(_) => true,
+                    },
+                    None => true,
                 }
             };
             if spent || Instant::now() >= deadline {
@@ -378,6 +441,27 @@ impl PluginProc {
 
     pub fn last_exit(&self) -> Option<PluginExit> {
         self.exit.lock().clone()
+    }
+
+    /// 非阻塞检查一次退出码；用于 sweep 时发现“状态还没被 waiter 更新”的
+    /// 已退出进程。返回 `true` 表示进程已退出或句柄已关闭。
+    pub fn poll_exit(&self) -> bool {
+        let status = {
+            let mut c = self.child.lock();
+            match c.as_mut() {
+                Some(child) => match child.try_wait() {
+                    Ok(Some(s)) => Some(s),
+                    _ => None,
+                },
+                None => return true,
+            }
+        };
+        if let Some(status) = status {
+            self.record_exit(status);
+            true
+        } else {
+            false
+        }
     }
 
     fn dispatch(self: &Arc<Self>, v: Value) {
@@ -406,6 +490,9 @@ impl PluginProc {
     }
 
     fn mark_crashed(self: &Arc<Self>) {
+        if self.stop_requested.load(Ordering::Acquire) {
+            return;
+        }
         *self.state.write() = PluginState::Crashed;
         // 丢弃所有等待者 → 调用方收到 Crashed
         self.pending.lock().clear();
@@ -529,6 +616,24 @@ impl PluginProc {
         }));
     }
 
+    /// 显式取走并关闭 `Child`。失败尝试/清扫不依赖 `Arc` 的析构时机，
+    /// 因为 waiter 线程可能短暂持有强引用（N73）。
+    pub fn close_child(&self) -> bool {
+        self.stop_requested.store(true, Ordering::Release);
+        if let Some(stdin) = self.stdin.lock().take() {
+            drop(stdin);
+        }
+        let child = self.child.lock().take();
+        if let Some(mut child) = child {
+            let _ = child.kill();
+            if let Ok(status) = child.wait() {
+                self.record_exit(status);
+            }
+        }
+        self.child_closed.store(true, Ordering::Release);
+        true
+    }
+
     /// 关闭 stdin → 宽限等待 → SIGKILL/SIGTERM；Windows 也走同一套优雅退出流程。
     pub fn terminate(&self, grace: Duration) {
         self.stop_requested.store(true, Ordering::Relaxed);
@@ -539,31 +644,37 @@ impl PluginProc {
         }
         #[cfg(unix)]
         {
-            let pid = {
-                let c = self.child.lock();
-                c.id() as i32
-            };
-            unsafe { libc::kill(pid, libc::SIGTERM) };
+            let pid = self.child.lock().as_ref().map(|c| c.id() as i32);
+            if let Some(pid) = pid {
+                unsafe { libc::kill(pid, libc::SIGTERM) };
+            }
         }
         let deadline = Instant::now() + grace;
         let mut status = None;
         while Instant::now() < deadline {
-            {
-                let mut c = self.child.lock();
-                if let Ok(Some(s)) = c.try_wait() {
+            let mut c = self.child.lock();
+            let Some(child) = c.as_mut() else { break };
+            match child.try_wait() {
+                Ok(Some(s)) => {
                     status = Some(s);
                     break;
                 }
+                Ok(None) => {}
+                Err(_) => break,
             }
+            drop(c);
             thread::sleep(Duration::from_millis(20));
         }
-        if status.is_none() {
-            let mut c = self.child.lock();
-            let _ = c.kill();
-            if let Ok(s) = c.wait() {
+        let child = self.child.lock().take();
+        if let Some(mut child) = child {
+            if status.is_none() {
+                let _ = child.kill();
+            }
+            if let Ok(s) = child.wait() {
                 status = Some(s);
             }
         }
+        self.child_closed.store(true, Ordering::Release);
         // 同步落一次 exit：调用方紧接着 restart 时，get/list 立刻能读到旧进程退出码，
         // 不用等 100ms 的 waiter 线程（N72 诊断依赖这个时序）。
         if let Some(status) = status {
@@ -596,12 +707,14 @@ impl Drop for PluginProc {
     fn drop(&mut self) {
         self.stop_requested.store(true, Ordering::Relaxed);
         let _ = self.stdin.lock().take();
-        let mut c = self.child.lock();
-        let _ = c.kill();
-        if let Ok(status) = c.wait() {
-            drop(c);
-            self.record_exit(status);
+        let child = self.child.lock().take();
+        if let Some(mut child) = child {
+            let _ = child.kill();
+            if let Ok(status) = child.wait() {
+                self.record_exit(status);
+            }
         }
+        self.child_closed.store(true, Ordering::Release);
     }
 }
 
@@ -669,6 +782,8 @@ pub struct PluginHost {
     /// 进程被回收前最后一次状态；`list` 在 proc 不在缓存时用它区分
     /// “正常停用/停止”与“崩溃后被回收”。
     last_states: RwLock<HashMap<String, PluginState>>,
+    /// 失败 spawn 尝试中显式关闭的 `Child` 数（N73 诊断）。
+    closed_attempts: AtomicU64,
 }
 
 impl PluginHost {
@@ -684,6 +799,7 @@ impl PluginHost {
             start_failures: RwLock::new(HashMap::new()),
             last_exits: RwLock::new(HashMap::new()),
             last_states: RwLock::new(HashMap::new()),
+            closed_attempts: AtomicU64::new(0),
         }
     }
 
@@ -729,6 +845,9 @@ impl PluginHost {
                         }
                         _ => false,
                     };
+                    if failure.child_closed {
+                        self.closed_attempts.fetch_add(1, Ordering::Relaxed);
+                    }
                     let detail = failure.detail();
                     let exit = failure.exit.clone();
                     let stderr = failure.stderr.clone();
@@ -758,6 +877,7 @@ impl PluginHost {
                                 } else {
                                     Some(stderr)
                                 },
+                                child_closed: failure.child_closed,
                             },
                         );
                         eprintln!(
@@ -797,6 +917,10 @@ impl PluginHost {
     /// 再 `terminate` + 丢弃 `Child`。Windows Job 的活动进程/内存配额只有在
     /// 进程终止且所有句柄关闭后才回收（N72 报告的关键机制）。
     fn sweep_exited(&self) -> usize {
+        // 状态可能还没被 100ms waiter 更新；先做一次非阻塞退出探测。
+        for p in self.procs.read().values() {
+            p.poll_exit();
+        }
         let targets: Vec<(String, Arc<PluginProc>)> = self
             .procs
             .read()
@@ -870,6 +994,9 @@ impl PluginHost {
         // 一次 kb.search 或 provider 的瞬时崩溃不应污染后续所有请求。
         let existing = self.procs.read().get(name).cloned();
         if let Some(p) = existing {
+            // 先同步探测一次：waiter 可能还没把 Ready 改成 Crashed，直接把
+            // 已退出的旧进程交回去会复现第二轮 soak 的“首调必失败”。
+            p.poll_exit();
             if matches!(p.state(), PluginState::Crashed | PluginState::Stopped) {
                 return self.restart_locked(name);
             }
@@ -974,6 +1101,7 @@ impl PluginHost {
                 "ok": false,
                 "error": "没有可用的插件可执行文件，无法自检",
                 "reaped": reaped,
+                "closed_attempts": self.closed_attempts.load(Ordering::Relaxed),
                 "job": job,
                 "live": self.live_processes(),
             });
@@ -989,20 +1117,27 @@ impl PluginHost {
                     "elapsed_ms": started.elapsed().as_millis() as u64,
                     "manifest": manifest,
                     "reaped": reaped,
+                    "closed_attempts": self.closed_attempts.load(Ordering::Relaxed),
                     "job": job,
                     "live": self.live_processes(),
                 })
             }
-            Err(failure) => json!({
-                "ok": false,
-                "error": failure.detail(),
-                "exit": failure.exit,
-                "stderr": failure.stderr,
-                "elapsed_ms": started.elapsed().as_millis() as u64,
-                "reaped": reaped,
-                "job": job,
-                "live": self.live_processes(),
-            }),
+            Err(failure) => {
+                if failure.child_closed {
+                    self.closed_attempts.fetch_add(1, Ordering::Relaxed);
+                }
+                json!({
+                    "ok": false,
+                    "error": failure.detail(),
+                    "exit": failure.exit,
+                    "stderr": failure.stderr,
+                    "elapsed_ms": started.elapsed().as_millis() as u64,
+                    "reaped": reaped,
+                    "closed_attempts": self.closed_attempts.load(Ordering::Relaxed),
+                    "job": job,
+                    "live": self.live_processes(),
+                })
+            }
         }
     }
 

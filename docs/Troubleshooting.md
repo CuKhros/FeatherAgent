@@ -1,6 +1,6 @@
 # FeatherAgent Troubleshooting Guide
 
-> Applies to the **1.2.1-IV** official line on the `version121-IV` branch and to **1.2.1-rc.5.x** on `main`. The official line ships the hardware-verified build `1.2.1-rc.4.11` unchanged, so `version` still reports `1.2.1-rc.4.11`; see the added rows for rc.5.6 plugin-handle/Job diagnostics, rc.5.5 lifecycle hardening and rc.5.4 knowledge-base metadata. Chinese: [排查手册](排查手册.zh-CN.md).
+> Applies to the **1.2.1-IV** official line on the `version121-IV` branch and to **1.2.1-rc.5.x** on `main`. The official line ships the hardware-verified build `1.2.1-rc.4.11` unchanged, so `version` still reports `1.2.1-rc.4.11`; see the added rows for rc.5.7 explicit `Child` close / spawn trace / Job diagnostics, rc.5.5 lifecycle hardening and rc.5.4 knowledge-base metadata. Chinese: [排查手册](排查手册.zh-CN.md).
 >
 > Purpose: separate a FeatherAgent defect from an environment problem with the smallest possible amount of evidence. When a report is filed with the three items in §1, most cases can be located without a reproduction.
 
@@ -35,7 +35,7 @@ Never attach API keys, tokens, private paths, or an unredacted home directory li
 | `插件 <name> 未就绪: plugin crashed` right after disable → enable | N68 in rc.5.1: enable only flipped the registry and could report success without a live process | **Yes on rc.5.1; fixed in rc.5.2** — rc.5.2 starts and handshakes on enable, and returns an error instead of `enabled:true` if that fails. Restart the kernel to recover an already-stuck rc.5.1 session |
 | `插件 <name> 启动失败: plugin crashed` returns after `disable → enable`, 3/3 | N68 regression reported on rc.5.3; the report traced it to plugin spawn, not retry policy | **Hardened in rc.5.4, not root-caused** — attach serve stdout/stderr, the `[plugin] ... 启动失败（第 N 次）` lines and `plugin.list.live[].last_exit`. The real Windows retest decides whether the fix holds |
 | `[plugin] <name> 意外退出: ...` appears, or `plugin.list.live[].last_exit` is non-null | N70: the plugin process died (or was killed externally) | The kernel now records the exit code/time and logs it. The next call restarts the plugin through `ensure_started`; if the exit repeats, attach the stderr tail and code |
-| A plugin stays `stopped`, `plugin.list.live[].start_error` has `attempts:4`, or a plugin that was never started also fails with `plugin crashed` | N72: on a dirty kernel the whole plugin spawn path can fail; rc.5.6 treats the `初始化失败: plugin crashed` log as create-then-exit, not a proven `CreateProcess` failure | **Hardened in rc.5.6, not root-caused** — the host now reaps dead `PluginProc`/`Child` handles before spawning (Windows Job accounting only releases quota after all handles close), captures exit code/stderr, and exposes `doctor --job` / `plugin.selftest`. Attach `start_failure`, `doctor --job`, `plugin.selftest`, the `回收 …` lines and whether `taskkill` preceded it. The same-kernel two-round Windows soak decides whether N72 is closed |
+| A plugin stays `stopped`, `start_error` has `attempts:4`, or a plugin that was never started fails with `io: plugin crashed（退出码 5）`, empty stderr and ~142 ms | N72/N73/N74: on the second soak round the whole spawn path can fail with Windows `ERROR_ACCESS_DENIED`; rc.5.6 proved it is create-then-exit, and rc.5.7 closes every post-create `Child` explicitly, probes stale `Ready` processes, adds `closed_attempts`/`child_closed`, `JobStatus.pid` and a spawn breadcrumb | **Hardened in rc.5.7, not root-caused.** Attach `plugin.selftest` (`exit.code`, `stderr`, `closed_attempts`, `job.pid`, active/total/terminated), `start_failure` (`child_closed`), serve `[plugin] …` lines and `spawn-trace` lines. `closed_attempts=0` means the child was never created; `>0` plus exit 5 means another cause remains (outer/nested Job quota or security software). The same-kernel two-round soak decides N72 |
 | Export JSON has `app_version` equal to the build, `embedding.normalized:true`, no `normalization` | N71 fixed: metadata is now canonical | No; old bundles with `normalization` are converted on import |
 | A normal `tool.*` call returns `tool.failed: plugin crashed`, and a kernel restart clears it | N69 in rc.5.2 and earlier: a crash wrapped as RPC `-32000` did not trigger the tool-side restart | **Fixed in rc.5.3** — crash-like failures restart the plugin and retry once. If the retry still fails, attach the plugin stderr. Business errors (missing path, etc.) remain `tool.error` |
 | `/kb-import` reports a dimension mismatch or zero vector | The bundle's model/dimension differs from the current one, or the vectors are corrupt | Restore the bundle's model/dimension and import again; import never calls the embedding endpoint. The old index is auto-backed up as `index.json.bak-<UTC>` |
@@ -81,7 +81,8 @@ Windows PowerShell:
 .\featheragent.exe version | Tee-Object -FilePath version.txt
 .\featheragent.exe bench --json | Out-File -Encoding utf8 bench.json
 .\featheragent.exe doctor --job | Out-File -Encoding utf8 job.json
-# With serve running, from the WebUI use 自检/Self-test; the equivalent RPC is plugin.selftest.
+# With serve running, use the WebUI 自检/Self-test button (RPC plugin.selftest).
+# Record closed_attempts, reaped and job.pid as well as active/total/terminated.
 .\featheragent.exe chat --root . --session diag --text "..." *> chat.log
 ```
 

@@ -700,12 +700,13 @@
       const v = await rpc("plugin.selftest", {}, 30000);
       const job = v.job || {};
       const jobText = job.in_job
-        ? ` · Job 活动进程 ${job.active_processes ?? "?"}/${job.active_process_limit ?? "无上限"}`
+        ? ` · Job pid ${job.pid ?? "?"} 活动 ${job.active_processes ?? "?"}/${job.active_process_limit ?? "无上限"} · 累计 ${job.total_processes ?? "?"} / 终止 ${job.total_terminated_processes ?? "?"}`
         : "";
+      const evidence = ` · reaped ${v.reaped ?? 0} · closed ${v.closed_attempts ?? 0}`;
       if (v.ok) {
-        setPluginStatus(`插件自检通过（${v.elapsed_ms} ms）${jobText}`, "ok");
+        setPluginStatus(`插件自检通过（${v.elapsed_ms} ms）${jobText}${evidence}`, "ok");
       } else {
-        setPluginStatus(`插件自检失败：${v.error || "未知错误"}${jobText}`, "err");
+        setPluginStatus(`插件自检失败：${v.error || "未知错误"}${jobText}${evidence}`, "err");
       }
       await refreshPlugins();
     } catch (e) {
@@ -927,7 +928,7 @@
     const perms = Array.isArray(m.permissions) ? m.permissions : [];
     const lastExit = live.last_exit ? JSON.stringify(live.last_exit) : "-";
     const startError = live.start_error
-      ? `${live.start_error.attempts} 次 / ${live.start_error.error}`
+      ? `${live.start_error.attempts} 次 / ${live.start_error.error}${live.start_failure ? ` / child_closed=${live.start_failure.child_closed}` : ""}`
       : "-";
     const head = `
       <div class="settings-section">

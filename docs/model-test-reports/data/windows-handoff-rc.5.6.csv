@@ -1,0 +1,9 @@
+version,scenario,model,status,score,full_score,baseline_score,seconds,baseline_seconds,detail
+v1.2.1-rc.5.6,soak_round_1,qwen3.5:4b,pass,,,,,,3/3 disable-enable returned ready; kb-export ok; two taskkill rounds then plain chat, tool chat and kb.search all ok; final storage=ready kb=ready provider-ollama=ready tool=ready
+v1.2.1-rc.5.6,soak_round_2_same_kernel,qwen3.5:4b,fail,,,,,,first toggle failed before any new kill: kb start failed with io: plugin crashed (exit code 5); 4 attempts then restart-kernel hint; export unavailable and all later chats failed
+v1.2.1-rc.5.6,doctor_job_sampling,qwen3.5:4b,observation,,,,,,active/total/terminated = 7/43/0 before soak, 7/10/0 after round 1, 7/14/0 after round 2; doctor queries its own Job, not the serve kernel's
+v1.2.1-rc.5.6,selftest_after_round_2,qwen3.5:4b,fail,,,,,,ok=false; elapsed_ms=142; exit.code=5; job active=7 total=336 terminated=0 limit=null; live=1; reaped=0; stderr empty
+v1.2.1-rc.5.6,start_failure_shape,qwen3.5:4b,fail,,,,,,attempts=4; exit.code=5; error contains exit code 5 and 4 failed attempts with restart-kernel hint
+v1.2.1-rc.5.6,N68_N71_regression,qwen3.5:4b,pass,,,,,,N68 3/3 ready and kb-stats ok; N69 fs.list and kb.search recovered after kills; N70 kb last_exit code=1; N71 app_version=1.2.1-rc.5.6 normalized=true with no normalization field
+v1.2.1-rc.5.6,webui_selftest_rpc,qwen3.5:4b,pass,,,,,,plugin.selftest returned job and reaped fields; probe did not remain in plugin.list; the UI button itself was not clicked because no browser automation was configured
+v1.2.1-rc.5.6,N72_N73_N74_status,qwen3.5:4b,fail,,,,,,N72 remains open; N73 recommends explicit CloseHandle(child); N74 notes empty stderr and 142 ms exit cannot identify the blocked startup step

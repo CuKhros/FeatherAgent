@@ -701,12 +701,13 @@
       const v = await rpc("plugin.selftest", {}, 30000);
       const job = v.job || {};
       const jobText = job.in_job
-        ? ` · Job active processes ${job.active_processes ?? "?"}/${job.active_process_limit ?? "no limit"}`
+        ? ` · Job pid ${job.pid ?? "?"} active ${job.active_processes ?? "?"}/${job.active_process_limit ?? "no limit"} · total ${job.total_processes ?? "?"} / terminated ${job.total_terminated_processes ?? "?"}`
         : "";
+      const evidence = ` · reaped ${v.reaped ?? 0} · closed ${v.closed_attempts ?? 0}`;
       if (v.ok) {
-        setPluginStatus(`Plugin self-test passed (${v.elapsed_ms} ms)${jobText}`, "ok");
+        setPluginStatus(`Plugin self-test passed (${v.elapsed_ms} ms)${jobText}${evidence}`, "ok");
       } else {
-        setPluginStatus(`Plugin self-test failed: ${v.error || "unknown error"}${jobText}`, "err");
+        setPluginStatus(`Plugin self-test failed: ${v.error || "unknown error"}${jobText}${evidence}`, "err");
       }
       await refreshPlugins();
     } catch (e) {
@@ -928,7 +929,7 @@
     const perms = Array.isArray(m.permissions) ? m.permissions : [];
     const lastExit = live.last_exit ? JSON.stringify(live.last_exit) : "-";
     const startError = live.start_error
-      ? `${live.start_error.attempts} attempts / ${live.start_error.error}`
+      ? `${live.start_error.attempts} attempts / ${live.start_error.error}${live.start_failure ? ` / child_closed=${live.start_failure.child_closed}` : ""}`
       : "-";
     const head = `
       <div class="settings-section">

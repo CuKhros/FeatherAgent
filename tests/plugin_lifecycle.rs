@@ -226,3 +226,103 @@ fn failed_start_records_attempts_and_error() {
     assert!(!failure.error.is_empty());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn close_child_releases_handle_and_is_idempotent() {
+    let root = std::env::temp_dir().join(format!(
+        "fa-plugin-close-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+    let host = PluginHost::new(
+        SandboxCfg {
+            strict_temp: false,
+            runtime_dir: root.join("runtime"),
+        },
+        Duration::from_secs(10),
+        vec![],
+    );
+    host.register_spec(PluginSpec {
+        name: "provider-mock".into(),
+        program: env!("CARGO_BIN_EXE_feather-plugin").into(),
+        args: vec!["mock".into()],
+        codec: Codec::MsgPack,
+    });
+
+    let proc = host.ensure_started("provider-mock").unwrap();
+    assert_eq!(proc.state(), PluginState::Ready);
+    // N73：显式取走 Child，不依赖 Arc 析构；状态收口为 Stopped，退出码落盘。
+    assert!(proc.close_child());
+    assert!(proc.close_child(), "重复 close 必须安全");
+    assert_eq!(proc.state(), PluginState::Stopped);
+    assert!(proc.last_exit().is_some(), "关闭时必须记录退出码");
+    assert_eq!(host.live_processes(), 1, "句柄关闭不等于从缓存移除");
+
+    // list 的清扫负责把缓存项移除；这里验证 close_child 后也能安全回收。
+    let _ = host.list();
+    assert_eq!(host.live_processes(), 0);
+    host.stop_all();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(unix)]
+#[test]
+fn handshake_failure_closes_child_and_reports_it() {
+    let root = std::env::temp_dir().join(format!(
+        "fa-plugin-exit5-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+    let host = PluginHost::new(
+        SandboxCfg {
+            strict_temp: false,
+            runtime_dir: root.join("runtime"),
+        },
+        Duration::from_secs(5),
+        vec![],
+    );
+    host.register_spec(PluginSpec {
+        name: "exit5".into(),
+        program: "/bin/sh".into(),
+        args: vec!["-c".into(), "exit 5".into()],
+        codec: Codec::MsgPack,
+    });
+
+    assert!(host.ensure_started("exit5").is_err());
+    let failure = host.start_failure("exit5").expect("必须记录启动失败");
+    assert_eq!(failure.attempts, 4, "握手前退出应重试到上限: {failure:?}");
+    assert_eq!(
+        failure.exit.as_ref().and_then(|e| e.code),
+        Some(5),
+        "必须保留 ERROR_ACCESS_DENIED 等退出码: {failure:?}"
+    );
+    assert!(
+        failure.child_closed,
+        "失败尝试必须显式关闭 Child: {failure:?}"
+    );
+    assert!(
+        failure.error.contains("Child 句柄已关闭"),
+        "错误文本必须说明句柄已关闭: {}",
+        failure.error
+    );
+
+    // selftest 走的是另一条 spawn 直路；失败时也必须计数，供真机报告读取。
+    let report = host.selftest();
+    assert_eq!(
+        report["ok"], false,
+        "退出码 5 的探针不应被当成成功: {report}"
+    );
+    assert!(
+        report["closed_attempts"].as_u64().unwrap_or(0) >= 1,
+        "closed_attempts 必须反映失败尝试: {report}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
