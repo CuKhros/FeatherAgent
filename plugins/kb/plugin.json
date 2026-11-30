@@ -1,7 +1,7 @@
 {
   "manifest": {
     "name": "kb",
-    "version": "1.2.1-rc.5.2",
+    "version": "1.2.1-rc.5.3",
     "api": ">=1.0 <2.0",
     "capabilities": [
       "kb.search",
@@ -37,6 +37,16 @@
         "name": "kb-stats",
         "usage": "/kb-stats",
         "description": "查看知识库规模、向量维度与索引文件位置"
+      },
+      {
+        "name": "kb-export",
+        "usage": "/kb-export [工作区内输出路径]",
+        "description": "导出向量知识库为单个 JSON（含模型、维度与构建参数）；默认 kb-export.json"
+      },
+      {
+        "name": "kb-import",
+        "usage": "/kb-import [工作区内 JSON 路径]",
+        "description": "导入知识库 JSON；兼容旧版 index.json，替换前自动备份当前索引"
       }
     ],
     "settings": {

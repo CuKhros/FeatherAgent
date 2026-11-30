@@ -2,6 +2,26 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.3] - 2026-11-30
+
+### Fixed
+- N69: after a tool plugin crashed on a dirty kernel, generic `tool.*` calls could keep receiving `plugin crashed` until the kernel was restarted. In addition to `PluginError::Crashed`, RPC `-32000` messages containing `plugin crashed`, `not ready` or `未就绪` now restart the plugin once and retry the same call. Business RPC errors are still returned directly without a restart or a circuit-breaker count.
+
+### Added
+- `kb` `/kb-export [workspace-relative path]`: writes `kb-export.json` by default, with `format`, `format_version`, export time, app version, embedding provider/model/dim/normalization/metric, chunk settings, non-sensitive retrieval settings, and the full `index` (file list, chunk text and vectors).
+- `kb` `/kb-import [workspace-relative path]`: reads `kb-export.json` by default, backs up the current index to `data/knowledge-base/index.json.bak-<UTC>`, validates paths, dimensions, zero vectors and the library cap, then atomically replaces the index.
+- Legacy compatibility: accepts the rc.5–rc.5.2 bare `index.json`, plus `knowledge_base`/`kb`/`data` wrappers and aliases such as `documents`, `path`/`content`/`embedding`/`vec`. Imported vectors are normalized; a missing file list is rebuilt from chunk paths. JSON array vectors only; no base64/zip. Import caps: 512 MiB and 20,000 chunks.
+- Export/import do not call the embedding endpoint or the empty-model preflight. A model mismatch is allowed, with a warning in the result.
+- WebUI command panel renders `/kb-export` as a no-argument button; leaving `/kb-import` blank uses the default `kb-export.json`.
+
+### Tests
+- Added `tool_plugin_crash_is_restarted_once` (a debug fixture exits `tool.fs.list` once; the retry succeeds) and `plugin_crash_like_covers_rpc_wrapped_crash`.
+- Added KB unit tests for bundle roundtrip, bare legacy index, vector normalization, api_key exclusion and export path escape; integration coverage for no-argument export/import, automatic backup and operation with an empty model.
+
+### Docs
+- Archived `Windows真机复测报告-v1.2.1-rc.5.2.md` and `data/windows-handoff-rc.5.2.csv`; the report index is now 27.
+- Added bilingual rc.5.3 change notes; updated README, Windows test guide, verification report, Wire Format and troubleshooting.
+
 ## [1.2.1-rc.5.2] - 2026-11-30
 
 ### Fixed

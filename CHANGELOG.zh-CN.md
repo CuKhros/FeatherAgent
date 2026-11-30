@@ -2,6 +2,26 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.3] - 2026-11-30
+
+### 修复
+- N69：脏内核下工具插件崩溃后，通用 `tool.*` 调用可能一直收到 `plugin crashed`，直到重启内核。现在除 `PluginError::Crashed` 外，`rpc -32000 / plugin crashed`、`not ready`、`未就绪` 也触发一次进程重启并重试同一工具调用；业务 RPC 错误仍直接回注，不重启、不计熔断。
+
+### 新增
+- `kb` 插件 `/kb-export [工作区内路径]`：默认写当前工作区 `kb-export.json`，单文件 JSON 包含 `format`、`format_version`、导出时间、应用版本、embedding provider/model/dim/归一化与相似度口径、分块参数、非敏感检索设置，以及完整 `index`（文件清单 + 文本块 + 向量）。
+- `kb` 插件 `/kb-import [工作区内路径]`：默认读 `kb-export.json`；导入前自动把当前索引备份为 `data/knowledge-base/index.json.bak-<UTC 时间>`，校验路径、维度、零向量与全库块数后原子替换。
+- 旧格式兼容：除新版 `{format, index}` 封装外，也接受 rc.5～rc.5.2 的裸 `index.json`，以及 `knowledge_base`/`kb`/`data` 包装、`documents`、`path`/`content`/`embedding`/`vec` 等字段别名；导入的向量统一归一化，缺少文件清单时按分块路径重建。只支持 JSON 数组向量，不支持 base64/zip；导入上限 512 MiB、20,000 块。
+- `kb-export` / `kb-import` 不调用 embedding，也不走空模型预检；当前模型与备份模型不同时仍允许恢复，并在输出中提示。
+- WebUI 插件命令面板把 `/kb-export` 作为无参按钮；`/kb-import` 留空即读取默认 `kb-export.json`。
+
+### 测试
+- 新增 `tool_plugin_crash_is_restarted_once`（debug 夹具让 `tool.fs.list` 首次退出，重启后同一调用成功）与 `plugin_crash_like_covers_rpc_wrapped_crash`。
+- 新增 KB 单测覆盖新格式往返、旧版裸索引、向量归一化、api_key 不落盘与导出路径越界；集成测试覆盖无参导出/导入、自动备份与空模型下仍可操作。
+
+### 文档
+- 归档《Windows真机复测报告-v1.2.1-rc.5.2.md》与 `data/windows-handoff-rc.5.2.csv`；报告索引现为 27 份。
+- 新增 rc.5.3 中英变更说明；README、Windows 测试说明、验证报告、Wire Format 与排查手册同步。
+
 ## [1.2.1-rc.5.2] - 2026-11-30
 
 ### 修复

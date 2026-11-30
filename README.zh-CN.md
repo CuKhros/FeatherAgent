@@ -111,11 +111,11 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 
 运行时会在安装根下生成 `data/`、`workspace/`、`runtime/`；可用 `--data/--workspace/--runtime` 分别外置，或在设置页把 `workspace_root` 指向安装目录外（保存后重启 `serve` 生效）。`workspace_root` 是**项目容器**：容器下每个项目目录才是工作区，各自拥有 `.featheagent/`（`worklog.md` / `memory.md` / `README.md`）；worklog 由内核在回合结束时自动追加真实 UTC 时间、目标与工具，模型不手写时间。运行中可 `/stop` 紧急停止并保留上下文，直接输入文本会作为 `chat.inject` 引导当前回合，`/compact` 手动压缩旧上下文。TUI 进入会话后 ↑↓ 翻阅对话、Esc 返回会话列表；←/→/Home/End 可编辑输入，CJK 光标按显示宽度对齐。 联网搜索默认走内置 `search` 插件（`search_provider=local`），无需 API Key；设置页可切到 DeepSeek 或关闭。
 
-**插件 TUI 命令与本地知识库（rc.5.1，rc.5.2 保留）。** 插件清单可声明 `tui_commands`（`name`/`usage`/`description`）；TUI 通过 `plugin.commands` 发现命令，在 `/help` 中列出，并把未命中的斜杠命令经 `plugin.command` 转给声明插件的 `tui.command` 方法。内置 `kb` 插件默认停用；开启后先选择专用 embedding 模型（不是聊天模型），再用 `/kb-add <路径>`、`/kb-remove`、`/kb-list`、`/kb-search`、`/kb-stats`。启用期间模型还会获得 `kb.search` 工具，停用即从工具清单移除。文件必须是当前项目工作区内的 UTF-8 文本（单文件 8 MiB、单文件 4000 块、全库 20000 块）；索引在 `data/knowledge-base/index.json`，归插件所有，模型与维度固定。rc.5.2 保留该面板，并要求启用插件时先启动并握手成功，再报告成功。
+**插件 TUI 命令与本地知识库（rc.5.1，rc.5.3 扩展）。** 插件清单可声明 `tui_commands`（`name`/`usage`/`description`）；TUI 通过 `plugin.commands` 发现命令，在 `/help` 中列出，并把未命中的斜杠命令经 `plugin.command` 转给声明插件的 `tui.command` 方法。内置 `kb` 插件默认停用；开启后先选择专用 embedding 模型（不是聊天模型），再用 `/kb-add <路径>`、`/kb-remove`、`/kb-list`、`/kb-search`、`/kb-stats`、`/kb-export [路径]`、`/kb-import [路径]`。启用期间模型还会获得 `kb.search` 工具，停用即从工具清单移除。文件必须是当前项目工作区内的 UTF-8 文本（单文件 8 MiB、单文件 4000 块、全库 20000 块）；索引在 `data/knowledge-base/index.json`，归插件所有，模型与维度固定。rc.5.3 增加单文件 JSON 备份/恢复：`/kb-export` 把 embedding 模型、维度、分块参数与完整向量索引写到当前工作区的 `kb-export.json`；`/kb-import` 恢复该文件，自动备份当前 `index.json`，并兼容 rc.5～rc.5.2 生成的裸 `index.json`。导入/导出不调用 embedding 端点，因此模型字段为空时也能先备份/恢复。rc.5.2 的启用握手保留。
 
 ## 快速开始（Windows x64 测试包）
 
-`FeatherAgent-1.2.1-rc.5.2-windows-x64.zip` 解压到有写权限的目录（不要放 `Program Files`）。`featheragent version` 显示 `1.2.1-rc.5.2`；包内含插件 TUI 命令转述与默认停用的 `kb` 插件。然后：
+`FeatherAgent-1.2.1-rc.5.3-windows-x64.zip` 解压到有写权限的目录（不要放 `Program Files`）。`featheragent version` 显示 `1.2.1-rc.5.3`；包内含插件 TUI 命令转述与默认停用的 `kb` 插件。然后：
 
 ```powershell
 .\featheragent.exe help                       # 中文命令表
@@ -130,7 +130,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 
 10 个 exe 只依赖 Windows 系统 DLL（无 VC++ 运行库 / 无 MinGW 运行时）。`serve` 启动会立即打印 banner；首次启动可能 1–2 分钟（杀毒软件扫描插件二进制），期间会打印 `[init]` 进度；`runtime\ipc\ready` 未出现时 `chat` 会提示“内核未就绪（启动中）”，不是通道故障。构建：`scripts/build-windows.sh`（mingw-w64 + `x86_64-pc-windows-gnu` + 静态 CRT）；打包：`scripts/package-windows.sh`。详见 [Windows 测试说明](docs/Windows测试说明.zh-CN.md)。
 
-## 平台门禁差异（v1.2.1-rc.5.2）
+## 平台门禁差异（v1.2.1-rc.5.3）
 
 | 门禁 | Linux | Windows | 说明 |
 |---|---|---|---|
@@ -160,6 +160,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 - **[总体设计 v1.1](docs/FeatherAgent架构设计文档-v1.1.zh-CN.md)** —— v1.1 设计基线（含 v1.0 → v1.1 修订说明、勘误 R1、技术清单、路线图与风险对策）；当前实现状态以 README 与验证报告为准
 - **[验证报告](docs/验证报告.zh-CN.md)** —— 测试矩阵、实测门禁数字、已修缺陷、未测项与偏差
 - **[前端契约 · Wire Format](docs/前端契约-WireFormat.zh-CN.md)** —— 4 字节小端长度 + MsgPack/JSON、端点发现、握手顺序、错误码
+- **[v1.2.1-rc.5.3 变更说明](docs/v1.2.1-rc.5.3-变更说明.zh-CN.md)** —— N69：通用 `tool.*` 调用遇到 `plugin crashed`（包括被包装成 RPC 错误的形式）会重启并重试一次，不再因一次崩溃让工具永久失效；`kb` 增加 `/kb-export [路径]` 与 `/kb-import [路径]`，单 JSON 携带模型、维度、分块参数与完整向量索引，导入兼容 rc.5～rc.5.2 的裸 `index.json`，自动备份旧索引，且不调用 embedding（[English](docs/v1.2.1-rc.5.3-Changes.md)）
 - **[v1.2.1-rc.5.2 变更说明](docs/v1.2.1-rc.5.2-变更说明.zh-CN.md)** —— N68：`plugin.enable` 现在先启动插件并完成 `initialize` 握手，再返回 `enabled:true`；启动失败回滚并如实报错。保留 rc.5.1 全部修复与 WebUI 知识库面板（[English](docs/v1.2.1-rc.5.2-Changes.md)）
 - **[v1.2.1-rc.5.1 变更说明](docs/v1.2.1-rc.5.1-变更说明.zh-CN.md)** —— N61 崩溃隔离与自动重启、N62 空模型预检、N63 独立 embedding 超时、N64 仅字符串 `args`、N66 显式停用、插件设置默认值，以及 WebUI 知识库上传/命令面板（[English](docs/v1.2.1-rc.5.1-Changes.md)）
 - **[v1.2.1-rc.5 变更说明](docs/v1.2.1-rc.5-变更说明.zh-CN.md)** —— 插件声明 TUI 命令并由内核转述、内置本地向量知识库 `kb` 与专用 embedding 模型、`/kb-add|remove|list|search|stats`，以及仅在插件启用时暴露的 `kb.search` 工具（[English](docs/v1.2.1-rc.5-Changes.md)）
@@ -175,7 +176,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 - **[v1.2.1-rc.4.5 变更说明](docs/v1.2.1-rc.4.5-变更说明.zh-CN.md)** —— 写文件任务跳过硬判据并全交 judge、Windows 写入门禁 advisory、L17 粗体编号识别，以及 rc.4.4 报告与 5 份试卷归档（[English](docs/v1.2.1-rc.4.5-Changes.md)）
 - **[v1.2.1-rc.4.4 变更说明](docs/v1.2.1-rc.4.4-变更说明.zh-CN.md)** —— bench 停止/join 有界、临时目录清理、写文件判据交 judge、XML 开标签恢复、对比轴覆盖与 TUI 到顶滚动夹紧（[English](docs/v1.2.1-rc.4.4-Changes.md)）
 - **[v1.2.1-rc.4.3 变更说明](docs/v1.2.1-rc.4.3-变更说明.zh-CN.md)** —— 冷启动单次 IPC 探测、代码与文件输出区分、对比轴覆盖、写文件 review 证据，以及精选模型报告归档（[English](docs/v1.2.1-rc.4.3-Changes.md)）
-- **[模型测试报告归档](docs/model-test-reports/README.zh-CN.md)** —— 24 份含可复核本地模型数据的 Windows 真机报告，附结构化 CSV 与 8 份可复用试卷（[English](docs/model-test-reports/README.md)）
+- **[模型测试报告归档](docs/model-test-reports/README.zh-CN.md)** —— 27 份含可复核本地模型数据的 Windows 真机报告，附结构化 CSV 与 8 份可复用试卷（[English](docs/model-test-reports/README.md)）
 - **[v1.2.1-rc.4.2 变更说明](docs/v1.2.1-rc.4.2-变更说明.zh-CN.md)** —— XML 风格工具调用恢复、Windows bench RPC 连接重试、`advisory_gates` 拆分、简洁与覆盖的提示词区分（[English](docs/v1.2.1-rc.4.2-Changes.md)）
 - **[v1.2.1-rc.4.1 变更说明](docs/v1.2.1-rc.4.1-变更说明.zh-CN.md)** —— 路径/文件型 `must_include` 豁免、纯文本工具调用兜底与别名归一化、`data/web-artifacts` 可审计副本、`rubric-final` 留档；并注明 4B 长流程边界（[English](docs/v1.2.1-rc.4.1-Changes.md)）
 - **[v1.2.1-rc.4 变更说明](docs/v1.2.1-rc.4-变更说明.zh-CN.md)** —— `must_include` 匹配模式、主观判据/禁词校验、bench 唯一临时目录与结构化错误、reliability 感知启动门禁、重复工具调用抑制、搜索落盘、WebUI/TUI 文件附件（[English](docs/v1.2.1-rc.4-Changes.md)）
@@ -203,7 +204,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 
 ## 状态
 
-`v1.2.1-rc.5.2` 是插件启用生命周期的 `main` 加固版本。N68：`plugin.enable {enabled:true}` 现在先解析运行 spec、必要时拉起进程并完成 `initialize` 握手，才返回 `enabled:true`；启动失败会回滚注册表并返回 `ERR_INTERNAL`，不再谎报成功。rc.5.1 的 N61～N67、`kb.timeout_secs`、插件设置默认值与 WebUI 知识库上传/命令面板全部保留。1.2.1-IV 正式线不包含这些功能。Linux：**245 项、244 通过、1 ignored**；release bench **8/8**，内核 **2,626,720 B**。Windows 包与 Wine 结果见验证报告；N68 仍需 Windows 真机重跑。
+`v1.2.1-rc.5.3` 是 rc.5.2 Windows 复测后的 `main` 跟进版。N68 已在真机 3/3 通过（`live=ready`），新增观察 N69：脏内核下死掉的工具插件可能一直返回 `plugin crashed`，直到重启内核。通用 `tool.*` 调用现在把 `Crashed` 与被包装成 RPC 错误的 `plugin crashed` 都视为可重试，重启一次并重试同一调用。`kb` 增加单文件 JSON 导出/导入，携带模型/维度/分块元数据，导入前自动备份，并兼容 rc.5～rc.5.2 的裸 `index.json`。rc.5.1 的全部修复与 WebUI 知识库面板保留。1.2.1-IV 正式线不包含这些功能。Linux：**251 项、250 通过、1 ignored**；release bench **8/8**（见验证报告）。N69 仍需 Windows 真机重跑；Linux 回归用的是 debug 崩溃夹具，不是原始脏内核序列。
 
 `v1.2.1-rc.5.1` 是上一版 `main` 本地知识库加固版本：保留插件自述 TUI 命令（`manifest.tui_commands`、`plugin.commands` / `plugin.command`、插件方法 `tui.command`）与内置 `kb` 插件，并新增崩溃隔离/自动重启、独立 embedding 超时、插件设置默认值、仅字符串的 `plugin.command.args`、显式 `plugin.enable {enabled:false}`，以及 WebUI 知识库上传/命令面板。1.2.1-IV 正式线不包含这些功能。Linux：**244 项、243 通过、1 ignored**；release bench **8/8**，内核 **2,626,400 B**。完整数字见 rc.5.1 变更说明与验证报告。
 

@@ -1,9 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.2 · Windows x64 Test Guide
+# FeatherAgent v1.2.1-rc.5.3 · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.5.2-windows-x64.zip`
-> Embedded build version: `1.2.1-rc.5.2`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
+> Package under test: `FeatherAgent-1.2.1-rc.5.3-windows-x64.zip`
+> Embedded build version: `1.2.1-rc.5.3`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
 > Baseline for Windows conclusions: your real-hardware run below. Wine 6.0.3 results are startup/protocol smoke only.
-> Note: v1.2.1-rc.5.2 adds the N68 enable-lifecycle guarantee to the rc.5.1 knowledge-base hardening: `plugin.enable` must start the plugin and complete the `initialize` handshake before returning `enabled:true`; failures roll back and return an error. All rc.5.1 fixes are retained: N61 crash isolation/restart, N62 empty-model preflight, N63 independent embedding timeout, N64 string-only `args`, N66 explicit disable, default-valued plugin settings, and the WebUI upload/command panel. It keeps `manifest.tui_commands`, the `plugin.commands` / `plugin.command` RPCs, and the `kb` plugin. The `kb` plugin is disabled by default; enable it in `/plugins`. While enabled it adds `kb.search` to the model tools and the five `/kb-*` commands to `/help`. Linux tests cover 245 items (244 passed, 1 ignored) and the PTY path; Windows still needs the checks in this guide. Historical rc.4.11 and earlier notes are kept below for context.
+> Note: v1.2.1-rc.5.3 follows the rc.5.2 hardware retest (N68 3/3 passed) and fixes low-priority N69: generic `tool.*` calls now restart a plugin once and retry when the failure is `plugin crashed` (including the RPC-wrapped form). It also adds `/kb-export` and `/kb-import` for one-file JSON backup/restore of the `kb` library. The bundle records the embedding model, dimension, chunk settings and full vector index; import accepts the bare rc.5–rc.5.2 `index.json`, backs up the current index first, and does not call the embedding endpoint, so it also works with an empty model field. The rc.5.2 enable handshake, rc.5.1 N61–N67 and the WebUI knowledge-base panel are retained. `kb` is disabled by default; when enabled it adds `kb.search` to the model tools and seven `/kb-*` commands to `/help`. Linux tests cover 251 items (250 passed, 1 ignored) and the PTY path; Windows still needs the checks in this guide. Historical rc.5.2 and earlier notes are kept below for context.
 > Troubleshooting: if a turn ends without `chat.finished`, read the [Troubleshooting Guide](Troubleshooting.md) first — `state=idle` plus a 180 s timeout is the backend-stall signature (N60), not a kernel defect.
 > Note: v1.2.1-rc.4.11 hardens **N59** from the rc.4.10H retest. In 82 real-hardware runs, about 14 hit malformed tool calls and all but one recovered to `ok`; the remaining run failed with `finish=tool_calls`, zero text and no `blocked_fallback`, its events not captured. A third attempt can fail with different wording — a truncated `finish=length` reply, for example — which the old fallback ignored because it matched only `空响应` and tool-format messages. The fallback now also fires when the turn already recorded a `tool_format` retry: the user gets a written explanation, `model.retry(reason:"blocked_fallback", error=…)` and `status:"ok"`. A malformed call with no blocked tool still fails by design. **Windows conclusions still come from your real-hardware run.**
 >
@@ -20,7 +20,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.2\
+D:\FeatherAgent-1.2.1-rc.5.3\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -31,10 +31,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.5.2`, then continue.
+Wait for `serve ready: 1.2.1-rc.5.3`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.2
+cd D:\FeatherAgent-1.2.1-rc.5.3
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -62,12 +62,13 @@ There is no `--lang` switch; the `-en` filename suffix selects the English kerne
 The `kb` plugin ships disabled. A `provider-mock` kernel is enough for the UI and command relay; semantic quality needs a real embedding endpoint.
 
 1. In TUI, run `/plugins`, select `kb`, press Space, and confirm it shows `[x] kb` and the footer still says 12 plugins.
-2. Run `/help`. The fixed commands must still be there, followed by all five declarations: `/kb-add`, `/kb-remove`, `/kb-list`, `/kb-search`, `/kb-stats`.
+2. Run `/help`. The fixed commands must still be there, followed by all seven declarations: `/kb-add`, `/kb-remove`, `/kb-list`, `/kb-search`, `/kb-stats`, `/kb-export`, `/kb-import`.
 3. Create a UTF-8 text file inside the project workspace, for example `workspace/notes.txt` with two short paragraphs. Run `/kb-add notes.txt`. Expect `已加入知识库：notes.txt（N 块，N 字节，向量 N 维 / <model>）`; with `provider-mock` the dimension is **32**.
 4. Run `/kb-list`. Expect one file, its chunk count and the model/dimension. Run `/kb-search <a word from the file>` and expect at least one hit with path, chunk number, score and excerpt.
 5. Run `/kb-remove notes.txt`, then `/kb-list`; the file must disappear. Re-add it for the model test.
-6. With a real model provider and a real embedding endpoint configured in the `kb` settings, ask the model to search the knowledge base. `kb.search` must appear in the model tool list and the tool result must come back with `hits`. Disable `kb` and repeat: the tool must be gone immediately and `/help` must no longer list the five commands.
-7. Negative checks: an absolute path outside the workspace must be rejected; a non-UTF-8/binary file must be rejected; changing the embedding model after indexing must be refused until the old model is restored or the index is rebuilt.
+6. Run `/kb-export`. `kb-export.json` must appear at the workspace root with `format:"featheragent-kb"`, `format_version:1`, `embedding` (model/dimension) and `index`, and no `api_key`. Run `/kb-import`; it must report the backup and restore, `data/knowledge-base/index.json.bak-*` must exist, and `/kb-list` must be unchanged.
+7. With a real model provider and a real embedding endpoint configured in the `kb` settings, ask the model to search the knowledge base. `kb.search` must appear in the model tool list and the tool result must come back with `hits`. Disable `kb` and repeat: the tool must be gone immediately and `/help` must no longer list the seven commands.
+8. Negative checks: an absolute path outside the workspace must be rejected; a non-UTF-8/binary file must be rejected; changing the embedding model after indexing must be refused until the old model is restored or the index is rebuilt.
 
 `provider-mock` vectors are deterministic test vectors, not a semantic baseline.
 
@@ -247,6 +248,13 @@ v1.2.1-rc.4 regression checks:
 6. **N9: advisory boot gate.** Under memory/CPU pressure (`reliability` medium or low), `diagnostics.boot_gate_status` must be `"advisory"`, `diagnostics.boot_gate_raw` must preserve the raw result, `gates.boot_lt_*` carries the effective result, and `reliability` appears in `metrics.env` and `diagnostics`; `boot_gate_trusted` appears under `advisory_gates`, not inside `gates`.
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
+
+v1.2.1-rc.5.3 regression checks:
+
+1. **N69: tool crash retry on a dirty kernel.** After enabling `kb`, switching the embedding model once and causing one failed call, ask the model to run `tool.fs.list` against a missing directory. It must receive `tool.error: ... 不存在` and the turn must end `ok`; `tool.failed: plugin crashed` is a failure. If the first reply is still a crash message, save the full event log — this release is expected to recover after one restart and retry.
+2. **Export.** `/kb-export` must create `kb-export.json` containing `format`, `format_version`, `embedding`, `settings` and `index`, with no `api_key`/`base_url`. `/kb-export backup/custom.json` must work when the parent exists; an escape path or missing parent must be rejected.
+3. **Import and backup.** Record `/kb-list`; run `/kb-import`. It must back up to `data/knowledge-base/index.json.bak-<UTC>` and restore the same files/chunks. Clear the model field and import again; it must still work (not blocked by the empty-model preflight).
+4. **Legacy format.** Produce a bare `data/knowledge-base/index.json` with the rc.5.2 package, copy it into the rc.5.3 workspace and run `/kb-import <path>`. Files and chunks must be restored; a missing model name must produce a warning, and `/kb-list` must show the old model/dimension.
 
 v1.2.1-rc.5.2 regression checks:
 
@@ -445,7 +453,7 @@ v1.2.1 additional checks:
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.2-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.3-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and 12 plugin manifests including `plugins/kb/plugin.json`.

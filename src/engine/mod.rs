@@ -438,6 +438,25 @@ enum ToolExecError {
     Technical(String),
 }
 
+/// N69：`plugin crashed` 既可能以 `Crashed` 出现，也可能被插件包装成
+/// `rpc -32000: plugin crashed`。两者都必须触发一次重启重试，不能把
+/// 传输层崩溃当成普通业务错误回注给模型。
+fn plugin_crash_like(e: &PluginError) -> bool {
+    match e {
+        PluginError::Crashed | PluginError::Io(_) | PluginError::Timeout => true,
+        PluginError::NotReady => true,
+        PluginError::Rpc { code, message } => rpc_crash_like(*code, message),
+        _ => false,
+    }
+}
+
+fn rpc_crash_like(code: i64, message: &str) -> bool {
+    code == -32000
+        && (message.contains("plugin crashed")
+            || message.contains("not ready")
+            || message.contains("未就绪"))
+}
+
 pub const DEFAULT_WORKSPACE: &str = "default";
 
 fn prepare_agent_home(workspace: &std::path::Path) -> std::io::Result<()> {
@@ -3320,6 +3339,14 @@ impl Kernel {
                         self.reset_tool_failure(name);
                         return Ok(v);
                     }
+                    Err(PluginError::Rpc { code, message })
+                        if attempt == 0 && rpc_crash_like(code, &message) =>
+                    {
+                        // 与通用 tool.* 对齐：崩溃也可能被包装成 -32000。
+                        last = format!("rpc {code}: {message}");
+                        let _ = self.plugins.restart("kb");
+                        continue;
+                    }
                     Err(PluginError::Rpc { code, message }) => {
                         return Err(ToolExecError::Business(format!("rpc {code}: {message}")));
                     }
@@ -3386,13 +3413,22 @@ impl Kernel {
                         self.reset_tool_failure(name);
                         return Ok(v);
                     }
+                    Err(PluginError::Rpc { code, message })
+                        if attempt == 0 && rpc_crash_like(code, &message) =>
+                    {
+                        // N69：有些插件把崩溃包成 -32000 / “plugin crashed”，
+                        // 过去会被当成业务错误直接回注，导致该工具永久不可用。
+                        last_err = format!("rpc {code}: {message}");
+                        let _ = self.plugins.restart(&plugin_name);
+                        continue;
+                    }
                     Err(PluginError::Rpc { code, message }) => {
                         // 业务错误（路径越界/缺参数/文件不存在）是正常工具结果，
                         // 不重启插件、不计入熔断，回注给模型继续推理。
                         return Err(ToolExecError::Business(format!("rpc {code}: {message}")));
                     }
-                    Err(PluginError::Crashed) | Err(PluginError::Io(_)) | Err(PluginError::Timeout) if attempt == 0 => {
-                        last_err = "插件崩溃，重启后重试一次".into();
+                    Err(e) if attempt == 0 && plugin_crash_like(&e) => {
+                        last_err = e.to_string();
                         let _ = self.plugins.restart(&plugin_name);
                         continue;
                     }
@@ -3401,6 +3437,11 @@ impl Kernel {
                         break;
                     }
                 },
+                Err(e) if attempt == 0 && plugin_crash_like(&e) => {
+                    last_err = e.to_string();
+                    let _ = self.plugins.restart(&plugin_name);
+                    continue;
+                }
                 Err(e) => {
                     last_err = e.to_string();
                     break;
@@ -4211,6 +4252,19 @@ mod tests {
         prepare_agent_home(&ws).unwrap();
         assert_eq!(std::fs::read_to_string(&worklog).unwrap(), "custom log");
     }
+    #[test]
+    fn plugin_crash_like_covers_rpc_wrapped_crash() {
+        assert!(plugin_crash_like(&PluginError::Crashed));
+        assert!(plugin_crash_like(&PluginError::Rpc {
+            code: -32000,
+            message: "plugin crashed".into()
+        }));
+        assert!(!plugin_crash_like(&PluginError::Rpc {
+            code: -32602,
+            message: "缺少 path".into()
+        }));
+    }
+
     #[test]
     fn provider_plugin_error_marks_crash_in_chinese() {
         let text = Kernel::provider_plugin_error(&PluginError::Crashed);

@@ -176,8 +176,8 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 | `file.attach` / `file.prepare` | 上传或解析本地附件，返回模型应使用的路径 | `path`，或 `name` + `data_base64` |
 | `plugin.install` | 安装插件 | `path`（含 `plugin.json` 的目录绝对路径） |
 
-完整参数以 `src/server/mod.rs` 的 `dispatch` 为准；本文只锁定**传输层**，避免第三方再被分帧卡住。工具调用没有独立 RPC：模型/会话通过 `chat.send` 触发，工具结果以事件形式回传。`model.message` 的 `finish` 可能是 `tool_calls`，随后依次出现 `tool.call` / `tool.result`。业务错误（路径越界/缺参数/文件不存在）为 `tool.error`；只有插件崩溃/超时/IO 故障才为 `tool.failed`；连续 3 次技术失败会为该工具发 `tool.degraded`。provider 必须把结构化 tool_calls 放进 `done` 事件，而不是只拼接文本。
-> **消费方须知（N56）：** `tool.result` 只表示“调用执行完成并返回了值”——成功，或 `denied:true` 的结构化拒绝；失败不会以 `tool.result` 出现：业务失败是 `tool.error`（路径越界、缺参数、文件不存在），技术失败是 `tool.failed`（插件崩溃、超时、IO）。只渲染 `tool.result` 的前端会静默漏掉这些失败，三类都要订阅；只有 `tool.call` 而没有任何终态事件时，应视为仍在执行。
+完整参数以 `src/server/mod.rs` 的 `dispatch` 为准；本文只锁定**传输层**，避免第三方再被分帧卡住。工具调用没有独立 RPC：模型/会话通过 `chat.send` 触发，工具结果以事件形式回传。`model.message` 的 `finish` 可能是 `tool_calls`，随后依次出现 `tool.call` / `tool.result`。业务错误（路径越界/缺参数/文件不存在）为 `tool.error`；只有插件崩溃/超时/IO 故障才为 `tool.failed`；这类故障会先重启插件并重试一次，重试仍失败才发终态 `tool.failed`；连续 3 次技术失败会为该工具发 `tool.degraded`。provider 必须把结构化 tool_calls 放进 `done` 事件，而不是只拼接文本。
+> **消费方须知（N56）：** `tool.result` 只表示“调用执行完成并返回了值”——成功，或 `denied:true` 的结构化拒绝；失败不会以 `tool.result` 出现：业务失败是 `tool.error`（路径越界、缺参数、文件不存在），技术失败是 `tool.failed`（插件崩溃、超时、IO；内核会先重启并重试一次，重试仍失败才是终态）。只渲染 `tool.result` 的前端会静默漏掉这些失败，三类都要订阅；只有 `tool.call` 而没有任何终态事件时，应视为仍在执行。
 
 
 ### 5.1 工具确认与拒绝（v1.1.4）
@@ -376,6 +376,7 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 - 1.2.1-rc.4.9：没有新增帧、端点、事件类型或错误码。`review.warn` 仍是既有事件，payload 增量携带 `source`、`kind`、`model`、`retry`（旧客户端可忽略）。provider 插件的流式 `done` 现在带完整 `text` 与可选 `warn`；这是内核与内置插件之间的协议，不是前端 wire 字段。`review.verdict` 字段不变；N43 与 N45 是解析/提示词行为，不是 wire 变更。
 - 1.2.1-rc.4.8：没有新增帧、端点、事件类型或错误码。`chat.send` 返回值在 `session`、`accepted`、`turn` 之外新增 `run`（u64）；`chat.finished.payload` 新增 `run`（u64），都是增量。订阅共享事件流的客户端应忽略 `run` 不是自己那次 `chat.send` 的 `chat.finished`；否则被强杀的旧回合可能被当成自己的 `stopped` 结果。`session.create` 现在可能先取消同会话旧 holder（属于其他连接）再接管；这是行为修正，不是新方法。
 - 1.2.1-rc.4.7：没有新增帧、端点、事件类型或错误码。`permission_denied` 的 `tool.result` 新增 `hint` 字符串，提示模型不要重复调用同一工具、改用文字完成；旧客户端可忽略。judge evidence 的接受条件只是语义调整（6 个汉字 / 3 个英文词 / 10 个 ASCII 字母数字字符），`review.verdict` 字段不变。数学推导要求是系统提示文本，不是 wire 变更。
+- 1.2.1-rc.5.3：`tool.*` 的技术故障（`Crashed`/`Io`/`Timeout`/`NotReady`，以及 RPC `-32000` 且消息含 `plugin crashed`/`not ready`/`未就绪`）会重启插件并重试一次；业务错误仍是 `tool.error`，不触发重启。新增 `/kb-export`、`/kb-import` 两条已声明命令，仍走既有 `plugin.command`；不改帧、端点、事件类型或错误码。`kb` 导出包只是插件数据文件，不是前端契约。
 - 1.2.1-rc.5.2：`plugin.enable {enabled:true}` 现在先解析运行 spec、启动插件进程并完成 `initialize` 握手，成功后才返回 `enabled:true`；启动/握手失败会回滚注册表并返回 `ERR_INTERNAL`，不再谎报成功。响应形状不变；`plugin.disable` 仍是只注销。这是生命周期保证，不是新帧或新端点。
 - 1.2.1-rc.5.1：`plugin.settings.values` 对缺失/`null` 字段回传声明默认值；`plugin.command.args` 必须是字符串；`plugin.enable` 尊重显式 `enabled:false`；`file.attach` 支持可选 `session`，返回 `rel`/`workspace`；`kb` 新增 `timeout_secs`（5–600，默认 120），embedding 使用独立超时。均为增量，帧、端点、事件类型与错误码未变。
 - 1.2.1-rc.5：新增 `plugin.commands`、`plugin.command` 两个 RPC、可选 `manifest.tui_commands` 字段与插件侧 `tui.command` 方法，均为增量。新增内置 `kb` 插件（默认停用）与 `kb.search` 工具；只有 `kb` 启用时该工具才进入模型工具段，结果形如 `{query,model,top_k,hits:[{path,chunk,score,text}]}`。索引归插件所有（`data/knowledge-base/index.json`），不由内核持有。帧、端点、事件类型与错误码均未变化。

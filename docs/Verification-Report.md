@@ -1,8 +1,26 @@
-# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.5.2)
+# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.5.3)
 
-> Date: 2026-11-30 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.5.2` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
+> Date: 2026-11-30 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.5.3` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
 >
 > Principle: **no number without a measurement**. Every number below comes from a real local run. Uncovered items are listed in §8; inference is never presented as measurement.
+
+## v1.2.1-rc.5.3 summary (N69 tool retry + knowledge-base export/import)
+
+rc.5.3 follows the rc.5.2 Windows retest. N68 passed 3/3 on hardware, leaving only the low-priority N69; this release fixes N69 and adds one-file JSON backup/restore to `kb`.
+
+| Item | Change | Verification |
+|---|---|---|
+| N69 dirty-kernel tool crash | Generic `tool.*` calls now restart the owning plugin and retry once for `Crashed`/`Io`/`Timeout`/`NotReady`, or RPC `-32000` messages containing `plugin crashed`/`not ready`/`未就绪`. Ordinary business RPC errors still return directly without a restart or breaker count. `kb.search` recognizes the wrapped form too. | Unit `plugin_crash_like_covers_rpc_wrapped_crash`; integration `tool_plugin_crash_is_restarted_once` uses a debug fixture to exit `tool.fs.list` once and succeeds after restart with no `tool.failed`. **N69 has not been rerun on Windows hardware**; the fixture is not the original dirty-kernel sequence. |
+| KB export | `/kb-export [workspace path]` writes `kb-export.json` by default with `format/format_version/exported_at_ms/app/embedding/settings/index`; no `api_key`/`base_url`; temporary file plus atomic replace. | Unit `export_import_roundtrip_preserves_index_and_metadata` asserts 1 file/1 chunk, model/version and no api_key; integration runs no-argument `/kb-export` against a WebSocket kernel. |
+| KB import | `/kb-import [workspace path]` reads `kb-export.json` by default; backs up `index.json.bak-<UTC>` before replacement; validates dimensions, zero vectors, NaN/Inf, paths and the 512 MiB/20,000-chunk caps; never calls embedding, so an empty model can restore. | Unit `import_accepts_legacy_bare_index_and_normalizes_vectors` verifies a bare legacy index and [3,4]→[0.6,0.8]; `import_rejects_export_path_escape`; integration clears the model, exports/imports, then restores `mock-embed`. |
+| Legacy compatibility | Accepts the new wrapper, the rc.5–rc.5.2 bare `index.json`, `index`/`knowledge_base`/`kb`/`data` wrappers, and aliases such as `documents`/`path`/`content`/`embedding`/`vec`. A missing file list is rebuilt from chunk paths. Base64 vectors and zip are not supported. | Compatibility test uses a hand-built legacy index; the repository has no separate historical "export" format, so this is not a claim about an external product's unknown backup format. |
+| WebUI | `/kb-export` is a no-argument button; a blank `/kb-import` uses the default file; both JS files pass `node --check` and `scripts/check-en-web.py`. | Code path and static checks; download/import in the packaged browser is not yet tested. |
+
+Linux full suite: **251 items / 250 passed / 1 ignored** (`local_web_search_tool_via_kernel`, needs public network). Distribution: 100 lib, 38 plugin ×2, 5 kernel, 6 TUI, 4 WebUI ×2, 2 golden, 54 integration (53 passed, 1 ignored). `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, and `scripts/ci.sh` pass; version consistency reports `1.2.1-rc.5.3` across Cargo, the lock file, 12 plugins and both WebUI bundles. Release bench (3 runs): kernel **2,625,312 B**; warm P50 **1.327 / 1.346 / 1.271 ms**, P90 **1.465 / 1.512 / 1.378 ms**; cold P50 **7.090 / 4.736 / 5.856 ms**; RSS **1,920 / 1,920 / 1,920 KiB**; write P95 **6.730 / 6.449 / 6.880 µs**; assemble P95 **0.150 / 0.139 / 0.135 ms**; RPC P95 **0.072 / 0.057 / 0.054 ms**; all eight gates true. All three runs reported `cpu_load_pct:100`, `reliability:"low"`, so `boot_gate_status` and `write_gate_status` are `advisory`; the gates remain true and no raw threshold was relaxed.
+
+Windows x64 cross-compiled **10 exes**; kernel **2,367,488 B**; `objdump -p` imports are system DLLs only (advapi32, api-ms-win-core-synch, bcrypt, bcryptprimitives, kernel32, msvcrt, ntdll, user32, ws2_32), with no libgcc/libwinpthread/libstdc++. Wine 6.0.3 with a temporary `bcryptprimitives` stub (not shipped): `version` prints `FeatherAgent 1.2.1-rc.5.3 (contract 1.0)`; `doctor` passes; `serve ready: 1.2.1-rc.5.3`; `chat` returns `status:"ok"`. Three `bench --json` runs passed **7/8, 7/8, 6/8**; warm P50 **95.721 / 98.508 / 102.999 ms**; cold **707.929 / 720.242 / 771.984 ms**; RSS **9,856 / 9,856 / 9,856 KiB**; write P95 **4,795.3 / 4,797.9 / 4,754.2 µs**; assemble P95 **0.223 / 0.208 / 0.248 ms**; RPC P95 **0.677 / 0.386 / 0.397 ms**. All runs reported `platform:"windows"`, `reliability:"high"`, `write_gate_status:"pass"`; `cold_spawn_lt_250ms` was red in all three and `boot_lt_100ms` only in the 102.999 ms run, so boot status is pass/pass/fail. Wine is not a Windows baseline.
+
+Package bytes and SHA-256 are recorded in the Release notes; the copies of this report inside the packages intentionally point at the Release assets instead of embedding their own hash. Unverified: N69 on Windows hardware, Windows TUI keyboard, a real browser WebUI on a packaged Windows build, a real embedding endpoint (mock HTTP only), near-512 MiB imports, a 20,000-chunk library, Windows paths during import, a real WebUI download of the export file, 24 h soak, multiple real providers and macOS/arm64.
 
 ## v1.2.1-rc.5.2 summary (N68 plugin-enable lifecycle)
 

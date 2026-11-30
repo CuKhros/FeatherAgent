@@ -1,9 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.2 · Windows x64 测试说明
+# FeatherAgent v1.2.1-rc.5.3 · Windows x64 测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.5.2-windows-x64.zip`
-> 二进制内嵌版本：`1.2.1-rc.5.2`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
+> 被测包：`FeatherAgent-1.2.1-rc.5.3-windows-x64.zip`
+> 二进制内嵌版本：`1.2.1-rc.5.3`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
 > Windows 结论仍以你的真机复测为准；Wine 6.0.3 结果只作启动/协议冒烟，不作 Windows 结论。
-> 说明：v1.2.1-rc.5.2 在 rc.5.1 知识库加固之上新增 N68 启用生命周期保证：`plugin.enable` 必须先启动插件并完成 `initialize` 握手，才能返回 `enabled:true`；启动失败会回滚并如实报错。rc.5.1 的 N61 崩溃隔离/自动重启、N62 空模型预检、N63 独立 embedding 超时、N64 仅字符串 `args`、N66 显式停用、插件设置默认值，以及 WebUI 上传/命令面板全部保留。保留 `manifest.tui_commands`、`plugin.commands` / `plugin.command` RPC 与 `kb` 插件。`kb` 默认停用，在 `/plugins` 开启后模型工具段出现 `kb.search`，`/help` 追加五条 `/kb-*` 命令。Linux 已跑 245 项（244 通过、1 ignored）并通过 PTY 路径；Windows 仍需完成本说明中的核对项。rc.4.11 及更早的历史说明保留在下方。
+> 说明：v1.2.1-rc.5.3 跟进 rc.5.2 真机复测（N68 3/3 通过），修复低优先的 N69：通用 `tool.*` 调用遇到 `plugin crashed`（含 RPC 包装形式）会重启插件并重试一次；并为 `kb` 增加 `/kb-export`、`/kb-import` 单文件 JSON 备份/恢复。导出含 embedding 模型、维度、分块参数与完整向量索引；导入兼容 rc.5～rc.5.2 的裸 `index.json`，替换前自动备份，且不调用 embedding，模型为空也能恢复。rc.5.2 的启用握手、rc.5.1 的 N61～N67 与 WebUI 知识库面板全部保留。`kb` 默认停用；开启后模型工具段出现 `kb.search`，`/help` 追加七条 `/kb-*` 命令。Linux 已跑 251 项（250 通过、1 ignored）并通过 PTY 路径；Windows 仍需完成本说明中的核对项。rc.5.2 及更早的历史说明保留在下方。
 > 排查：回合结束却没有 `chat.finished` 时，先看[排查手册](排查手册.zh-CN.md)——`state=idle` + 180 秒超时是后端卡死信号（N60），不是内核缺陷。
 > 说明：v1.2.1-rc.4.11 加固 rc.4.10H 复测暴露的 **N59**。82 次真机取样里约 14 次出现畸形工具调用，除 1 次外全部恢复为 `ok`；剩下那次以 `finish=tool_calls`、零正文、无 `blocked_fallback` 收场，事件明细未保存。第三次尝试可能换一种措辞失败（例如 `finish=length` 截断），旧兜底只认 `空响应` 与格式错误文案，会漏掉。现在只要本回合记录过 `tool_format` 重试，兜底同样触发：给出文字说明、`model.retry(reason:"blocked_fallback", error=…)` 与 `status:"ok"`。没有受阻工具的纯畸形调用仍按设计判 `failed`。**Windows 结论仍以你的真机复测为准。**
 >
@@ -20,7 +20,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.2\
+D:\FeatherAgent-1.2.1-rc.5.3\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -31,10 +31,10 @@ D:\FeatherAgent-1.2.1-rc.5.2\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.5.2` 后再操作。
+看到 `serve ready: 1.2.1-rc.5.3` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.2
+cd D:\FeatherAgent-1.2.1-rc.5.3
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -62,12 +62,13 @@ cd D:\FeatherAgent-1.2.1-rc.5.2
 `kb` 插件默认停用。用 `provider-mock` 内核即可验证 UI 与命令转述；语义质量需要真实 embedding 端点。
 
 1. TUI 里执行 `/plugins`，选中 `kb`，按 Space，确认显示 `[x] kb`，页脚仍是 12 个插件。
-2. 执行 `/help`。固定命令必须保留，后面追加五条声明：`/kb-add`、`/kb-remove`、`/kb-list`、`/kb-search`、`/kb-stats`。
+2. 执行 `/help`。固定命令必须保留，后面追加七条声明：`/kb-add`、`/kb-remove`、`/kb-list`、`/kb-search`、`/kb-stats`、`/kb-export`、`/kb-import`。
 3. 在项目工作区内建一个 UTF-8 文本文件，例如 `workspace/notes.txt`，写两段短文。执行 `/kb-add notes.txt`，预期 `已加入知识库：notes.txt（N 块，N 字节，向量 N 维 / <model>）`；用 `provider-mock` 时维度是 **32**。
 4. 执行 `/kb-list`，应显示文件、块数与模型/维度；执行 `/kb-search <文件里的词>`，至少返回一条命中，含路径、块号、分数与片段。
 5. 执行 `/kb-remove notes.txt`，再 `/kb-list`，文件必须消失；随后重新加入，留给模型测试。
-6. 配置真实模型 provider 与真实 embedding 端点后，让模型检索知识库：`kb.search` 必须出现在模型工具段，工具结果要带回 `hits`。停用 `kb` 再试：工具应立即消失，`/help` 也不再列五条命令。
-7. 负向核对：工作区外的绝对路径必须被拒；非 UTF-8/二进制文件必须被拒；索引后更换 embedding 模型必须报错，直到换回旧模型或重建索引。
+6. 执行 `/kb-export`。工作区根应出现 `kb-export.json`，打开后含 `format:"featheragent-kb"`、`format_version:1`、`embedding`（模型/维度）与 `index`，且不得出现 `api_key`。再执行 `/kb-import`，应提示已备份旧索引并恢复；检查 `data/knowledge-base/index.json.bak-*` 存在，`/kb-list` 内容不变。
+7. 配置真实模型 provider 与真实 embedding 端点后，让模型检索知识库：`kb.search` 必须出现在模型工具段，工具结果要带回 `hits`。停用 `kb` 再试：工具应立即消失，`/help` 也不再列七条命令。
+8. 负向核对：工作区外的绝对路径必须被拒；非 UTF-8/二进制文件必须被拒；索引后更换 embedding 模型必须报错，直到换回旧模型或重建索引。
 
 `provider-mock` 的向量是确定性测试向量，不是语义基线。
 
@@ -247,6 +248,13 @@ v1.2.1-rc.4 回归核对：
 6. **N9：启动门禁 advisory。** 内存/CPU 压力下（`reliability` medium/low）`diagnostics.boot_gate_status` 必须为 `"advisory"`，`diagnostics.boot_gate_raw` 保留原始结果，`gates.boot_lt_*` 为 effective 结果，`reliability` 出现在 `metrics.env` 与 `diagnostics`；`boot_gate_trusted` 位于 `advisory_gates`，不在 `gates` 内。
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
+
+v1.2.1-rc.5.3 回归核对：
+
+1. **N69：脏内核下的工具崩溃重试。** 正常启用 `kb`、切换一次 embedding 模型并制造一次失败调用后，让模型执行 `tool.fs.list` 指向不存在的目录。应收到 `tool.error: ... 不存在` 且回合 `ok`；不能出现 `tool.failed: plugin crashed`。若第一条仍是 crash 文案，记录完整事件日志——本版应在一次重启后重试成功。
+2. **知识库导出。** `/kb-export` 生成 `kb-export.json`；文件包含 `format`、`format_version`、`embedding`、`settings`、`index`，且无 `api_key`/`base_url`。再执行 `/kb-export backup/custom.json`（父目录存在时）应写成功；越界路径与不存在的父目录必须报错。
+3. **知识库导入与备份。** 记下当前 `/kb-list` 的文件/块数；执行 `/kb-import`。应提示先备份到 `data/knowledge-base/index.json.bak-<UTC>`，随后索引内容与导出前一致。再把模型字段清空后执行 `/kb-import`，仍应成功（不应被空模型预检拦截）。
+4. **旧格式兼容。** 用 rc.5.2 包生成一份裸 `data/knowledge-base/index.json`，复制到 rc.5.3 工作区后执行 `/kb-import <路径>`。应成功恢复文件与块数；若旧文件缺少模型名，输出应有 warning。导入后 `/kb-list` 的模型/维度应与旧索引一致。
 
 v1.2.1-rc.5.2 回归核对：
 
@@ -436,7 +444,7 @@ v1.2.1 追加核对：
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.2-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.3-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`，以及 12 个插件清单（含 `plugins/kb/plugin.json`）。

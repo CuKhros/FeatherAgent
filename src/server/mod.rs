@@ -998,9 +998,13 @@ fn dispatch(
             };
             let settings = if plugin == "kb" {
                 let s = kernel.kb_settings();
-                kernel
-                    .kb_preflight(&s)
-                    .map_err(|e| (rpc::ERR_INVALID_PARAMS, e))?;
+                // 导出/导入不需要调用 embedding：即使当前模型为空或与备份不同，
+                // 也应允许先把索引安全备份/恢复，再让用户调整模型。
+                if !matches!(command_decl.name.as_str(), "kb-export" | "kb-import") {
+                    kernel
+                        .kb_preflight(&s)
+                        .map_err(|e| (rpc::ERR_INVALID_PARAMS, e))?;
+                }
                 s
             } else {
                 kernel.plugin_settings(plugin)

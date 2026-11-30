@@ -963,10 +963,12 @@
     if (commands.length) {
       const rows = commands.map((cmd) => {
         const id = pluginCommandInputId(cmd.name);
-        const needsArg = !["kb-list", "kb-stats"].includes(cmd.name);
+        const needsArg = !["kb-list", "kb-stats", "kb-export"].includes(cmd.name);
         const placeholder = cmd.name === "kb-add"
           ? "工作区相对路径，如 notes.md"
-          : cmd.name === "kb-search" ? "检索关键词" : "参数（字符串）";
+          : cmd.name === "kb-search" ? "检索关键词"
+          : cmd.name === "kb-import" ? "备份 JSON 路径（留空用 kb-export.json）"
+          : "参数（字符串）";
         return `<div class="plugin-command-row">
           <div><code>/${esc(cmd.name)}</code><span class="form-hint">${esc(cmd.description || "")}</span></div>
           ${needsArg ? `<input id="${id}" placeholder="${esc(placeholder)}">` : ""}

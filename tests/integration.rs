@@ -2587,6 +2587,35 @@ fn kb_tool_crash_is_isolated_and_recovers() {
     assert!(!text.contains("plugin crashed"), "{text}");
 }
 
+/// N69：工具进程崩溃（包括被包装成 rpc -32000 “plugin crashed”）时，
+/// 内核必须重启一次并重试同一工具调用，而不是把崩溃永久回注给模型。
+#[test]
+fn tool_plugin_crash_is_restarted_once() {
+    let (_h, conn) = start("tool-crash", |_| {});
+    conn.client
+        .call("plugin.enable", json!({"name": "tool"}))
+        .unwrap();
+    conn.client
+        .call("session.create", json!({"id": "stoolcrash"}))
+        .unwrap();
+    let seen = send_and_wait(
+        &conn,
+        "stoolcrash",
+        "LIST:TOOL_RESTART_PROBE",
+        Duration::from_secs(20),
+    );
+    assert!(
+        seen.iter().any(|v| is_kind(v, "tool.result", "stoolcrash")),
+        "崩溃后应重启并完成工具调用: {seen:?}"
+    );
+    assert!(
+        !seen.iter().any(|v| is_kind(v, "tool.failed", "stoolcrash")),
+        "N69: 一次崩溃不能变成 tool.failed: {seen:?}"
+    );
+    let text = last_model_text(&seen);
+    assert!(text.contains("已完成"), "{text}");
+}
+
 #[test]
 fn plugin_settings_defaults_and_enable_flag() {
     let (_h, conn) = start("kb-defaults", |_| {});
@@ -2714,6 +2743,103 @@ fn plugin_disable_enable_restarts_kb_for_commands() {
 }
 
 #[test]
+fn kb_export_import_command_roundtrip() {
+    let (h, conn) = start("kb-bundle", |cfg| {
+        cfg.plugin_settings.insert(
+            "kb".into(),
+            json!({"provider": "provider-mock", "model": "mock-embed", "top_k": 3, "min_score": 0.0}),
+        );
+    });
+    conn.client
+        .call("plugin.enable", json!({"name": "kb"}))
+        .unwrap();
+    conn.client
+        .call("session.create", json!({"id": "skbundle"}))
+        .unwrap();
+    let ws = h.kernel.paths.workspace.join("default");
+    std::fs::write(ws.join("bundle.md"), "导出导入往返标记 BUNDLE_MARKER").unwrap();
+    conn.client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-add", "args": "bundle.md", "session": "skbundle"}),
+        )
+        .unwrap();
+
+    // 导出/导入不依赖当前向量模型：即使模型为空，也应该能先备份/恢复索引。
+    conn.client
+        .call(
+            "config.set",
+            json!({"path": "plugin_settings.kb.model", "value": ""}),
+        )
+        .unwrap();
+
+    // 无参导出固定落到 kb-export.json；导出文件带非敏感构建元数据。
+    let exported = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-export", "args": "", "session": "skbundle"}),
+        )
+        .unwrap();
+    let text = exported["result"]["text"].as_str().unwrap_or_default();
+    assert!(text.contains("已导出知识库"), "{text}");
+    let raw = std::fs::read_to_string(ws.join("kb-export.json")).unwrap();
+    assert!(raw.contains("\"format\": \"featheragent-kb\""), "{raw}");
+    assert!(raw.contains("\"model\": \"mock-embed\""), "{raw}");
+
+    // 恢复模型后删除文件，再清空模型验证导入也不走 embedding 预检。
+    conn.client
+        .call(
+            "config.set",
+            json!({"path": "plugin_settings.kb.model", "value": "mock-embed"}),
+        )
+        .unwrap();
+    conn.client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-remove", "args": "bundle.md", "session": "skbundle"}),
+        )
+        .unwrap();
+    conn.client
+        .call(
+            "config.set",
+            json!({"path": "plugin_settings.kb.model", "value": ""}),
+        )
+        .unwrap();
+    let imported = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-import", "args": "", "session": "skbundle"}),
+        )
+        .unwrap();
+    let text = imported["result"]["text"].as_str().unwrap_or_default();
+    assert!(
+        text.contains("已导入知识库") && text.contains("旧索引备份"),
+        "{text}"
+    );
+    assert_eq!(imported["result"]["import"]["files"], 1);
+    assert_eq!(imported["result"]["import"]["chunks"], 1);
+    conn.client
+        .call(
+            "config.set",
+            json!({"path": "plugin_settings.kb.model", "value": "mock-embed"}),
+        )
+        .unwrap();
+    let listed = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-list", "args": "", "session": "skbundle"}),
+        )
+        .unwrap();
+    assert!(listed["result"]["text"]
+        .as_str()
+        .unwrap_or_default()
+        .contains("bundle.md"));
+}
+
+#[test]
 fn plugin_tui_commands_and_local_knowledge_base() {
     let (h, conn) = start("kb-plugin", |cfg| {
         cfg.plugin_settings.insert(
@@ -2731,7 +2857,7 @@ fn plugin_tui_commands_and_local_knowledge_base() {
         .expect("kb 必须作为内置插件登记");
     assert_eq!(kb["enabled"], false);
     let declared = kb["tui_commands"].as_array().unwrap();
-    assert_eq!(declared.len(), 5);
+    assert_eq!(declared.len(), 7);
     assert!(declared.iter().any(|c| c["name"] == "kb-add"));
 
     // 2) 未启用时不向 TUI 暴露任何 kb 命令。

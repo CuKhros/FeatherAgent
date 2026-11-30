@@ -965,10 +965,12 @@
     if (commands.length) {
       const rows = commands.map((cmd) => {
         const id = pluginCommandInputId(cmd.name);
-        const needsArg = !["kb-list", "kb-stats"].includes(cmd.name);
+        const needsArg = !["kb-list", "kb-stats", "kb-export"].includes(cmd.name);
         const placeholder = cmd.name === "kb-add"
           ? "Workspace-relative path, e.g. notes.md"
-          : cmd.name === "kb-search" ? "Search query" : "Argument (string)";
+          : cmd.name === "kb-search" ? "Search query"
+          : cmd.name === "kb-import" ? "Backup JSON path (blank = kb-export.json)"
+          : "Argument (string)";
         return `<div class="plugin-command-row">
           <div><code>/${esc(cmd.name)}</code><span class="form-hint">${esc(cmd.description || "")}</span></div>
           ${needsArg ? `<input id="${id}" placeholder="${esc(placeholder)}">` : ""}

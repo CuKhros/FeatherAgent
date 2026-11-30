@@ -1554,6 +1554,22 @@ fn tools(method: &str, params: &Value) -> Result<Value, String> {
         }
         "tool.fs.list" => {
             let path = args.get("path").and_then(|x| x.as_str()).unwrap_or(".");
+            // 仅调试构建：N69 回归夹具，第一次调用退出，重启后同一请求正常返回。
+            #[cfg(debug_assertions)]
+            if path == "TOOL_RESTART_PROBE" {
+                let marker = workspace.join(".tool-restart-probe");
+                if !marker.exists() {
+                    let _ = std::fs::write(&marker, b"1");
+                    std::process::exit(9);
+                }
+                return Ok(json!({
+                    "root": "workspace",
+                    "path": ".",
+                    "entries": [],
+                    "count": 0,
+                    "truncated": false,
+                }));
+            }
             let (base, rel) = tool_base(&workspace, path);
             let label = tool_path_label(&rel);
             let p = safe_path(&base, &rel)?;

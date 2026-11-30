@@ -1,6 +1,6 @@
 # FeatherAgent Troubleshooting Guide
 
-> Applies to the **1.2.1-IV** official line on the `version121-IV` branch. That line ships the hardware-verified build `1.2.1-rc.4.11` unchanged, so `version` still reports `1.2.1-rc.4.11`. Chinese: [排查手册](排查手册.zh-CN.md).
+> Applies to the **1.2.1-IV** official line on the `version121-IV` branch and to **1.2.1-rc.5.x** on `main`. The official line ships the hardware-verified build `1.2.1-rc.4.11` unchanged, so `version` still reports `1.2.1-rc.4.11`; see the added rows for rc.5.3 N69 and knowledge-base export/import. Chinese: [排查手册](排查手册.zh-CN.md).
 >
 > Purpose: separate a FeatherAgent defect from an environment problem with the smallest possible amount of evidence. When a report is filed with the three items in §1, most cases can be located without a reproduction.
 
@@ -33,6 +33,9 @@ Never attach API keys, tokens, private paths, or an unredacted home directory li
 | `model.retry(reason:"tool_format")` once or twice, then `ok` | The model emitted a malformed tool call and recovered after the correction prompt | No |
 | `model.retry(reason:"empty")` once or twice, then `ok` | Empty response retried at a higher temperature | No |
 | `插件 <name> 未就绪: plugin crashed` right after disable → enable | N68 in rc.5.1: enable only flipped the registry and could report success without a live process | **Yes on rc.5.1; fixed in rc.5.2** — rc.5.2 starts and handshakes on enable, and returns an error instead of `enabled:true` if that fails. Restart the kernel to recover an already-stuck rc.5.1 session |
+| A normal `tool.*` call returns `tool.failed: plugin crashed`, and a kernel restart clears it | N69 in rc.5.2 and earlier: a crash wrapped as RPC `-32000` did not trigger the tool-side restart | **Fixed in rc.5.3** — crash-like failures restart the plugin and retry once. If the retry still fails, attach the plugin stderr. Business errors (missing path, etc.) remain `tool.error` |
+| `/kb-import` reports a dimension mismatch or zero vector | The bundle's model/dimension differs from the current one, or the vectors are corrupt | Restore the bundle's model/dimension and import again; import never calls the embedding endpoint. The old index is auto-backed up as `index.json.bak-<UTC>` |
+| `/kb-export` reports a path escape or missing parent | The output must stay inside the current project workspace and its parent must exist | Use the default `kb-export.json`, or create a directory inside the workspace first |
 | `plugin.degraded` or `provider 崩溃` | The provider plugin crashed or was restarted after repeated failures | Usually environment/provider; report with the plugin log |
 | `路径越界：不允许访问项目工作区外的路径` | `tool.fs.read` / `write` / `list` refused a path outside the workspace | No; grant the tool or move the file into the workspace |
 | `未获授权（not_allowed）` | The tool is not in `--allow` / Settings permissions | No; authorize the tool if intended |

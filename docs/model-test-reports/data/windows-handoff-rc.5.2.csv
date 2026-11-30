@@ -1,0 +1,10 @@
+version,scenario,model,status,score,full_score,baseline_score,seconds,baseline_seconds,detail
+v1.2.1-rc.5.2,N68_disable_enable,qwen3.5:4b,pass,,,,,,"3/3 disable then enable returned enabled:true with live=ready; kb-stats survived each round"
+v1.2.1-rc.5.2,N61_kb_search,qwen3.5:4b,pass,,,,,,"clean-kernel kb.search returned status ok with hits=5 and did not poison the next turn"
+v1.2.1-rc.5.2,N62_empty_model,qwen3.5:4b,pass,,,,,,"kb-add with an empty model returned a clear business error; no crash"
+v1.2.1-rc.5.2,N63_cold_load,qwen3.5:4b,pass,,,14,,,"embeddinggemma-2 cold load completed in about 14 s, below the 120 s default"
+v1.2.1-rc.5.2,N64_args_array,qwen3.5:4b,pass,,,,,,"plugin.command args array rejected with -32602 and a string example"
+v1.2.1-rc.5.2,N66_explicit_disable,qwen3.5:4b,pass,,,,,,"enable(false) returned false; re-enable restored kb-stats"
+v1.2.1-rc.5.2,N67_fs_list_missing,qwen3.5:4b,pass,,,,,,"2/2 missing-path calls emitted tool.error; fs.list . still returned tool.result"
+v1.2.1-rc.5.2,N69_tool_crash_retry,qwen3.5:4b,warn,,,,,,"dirty-kernel observation: tool.fs.list kept returning plugin crashed until restart; clean-kernel sequence did not reproduce"
+v1.2.1-rc.5.2,vector_regression,qwen3.5:4b,pass,3,3,,,,"3/3 semantic hits with unchanged scores: ocean 0.759, network 0.683, cooking 0.779"
