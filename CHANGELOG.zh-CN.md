@@ -2,6 +2,19 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.2] - 2026-11-30
+
+### 修复
+- N68：`plugin.enable {enabled:true}` 过去只翻注册表开关就返回 `enabled:true`，没有启动进程，也没有完成 `initialize` 握手。Windows 上连续 3 轮关闭→启用后，`kb-stats` 3/3 报 `plugin crashed`。现在启用会解析运行 spec 并调用 `PluginHost::ensure_started`；启动/握手失败会回滚注册表并返回 `ERR_INTERNAL`，不再谎报成功。该序列在 Linux 未复现，因此本版给出的是生命周期保证，不是已确证的 Windows 根因结论。
+- `PluginHost::get()` 改为委托 `ensure_started`，让按需读取与启用路径共用“重启/启动/握手”逻辑。
+
+### 新增
+- `tests/integration.rs::plugin_disable_enable_restarts_kb_for_commands`：3 轮关闭→启用，每轮断言 `live=ready` 并执行 `kb-stats`。
+
+### 文档
+- 归档《Windows真机复测报告-v1.2.1-rc.5.1.md》与 `data/windows-handoff-rc.5.1.csv`；报告索引现为 26 份。
+- rc.5.2 变更说明、Windows 测试说明、验证报告与 Wire Format 同步。
+
 ## [1.2.1-rc.5.1] - 2026-11-30
 
 ### 修复

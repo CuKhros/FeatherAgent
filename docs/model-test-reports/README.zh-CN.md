@@ -48,11 +48,12 @@
 | [v1.2.1-rc.4.D](reports/Windows真机复测报告-v1.2.1-rc.4.D.md) | N54 两个分支都收口：缺失文件报 `workspace/t5-missing.txt 不存在`，路径越界报固定文案且答复不再出现盘符；N53 `write_gate_status` 在 `reliability=medium` 下降级为 `advisory`；N51/N48/N50/N42 全过（N42 5/5）；small-b 裸跑 20.0/22、FA 20.0/22（273s vs 141s）；暴露 N55：越界 + shell 被拒可能以空答复收尾 | 确认 N54 修得比预期更彻底，并把 N55（双重拒绝）与 N56（tool.error/tool.result 分工文档）单独隔离 |
 | [v1.2.1-rc.4.E](reports/Windows真机复测报告-v1.2.1-rc.4.E.md) | N55 目标在真机达成：不加 `tool.shell` 的越界提示 3/3 都得到非空答复且 `status=ok`（456/148/326 字）；N57 完全拦住——包根、测试根与同级目录均无 `escaped`，全盘搜 `pwned.txt` 无结果；N54/N53/N51/N48/N50/N42 全过（N42 5/5） | 证明 N55 的提示链路本身已足够，兜底无需出场；同时隔离 N57b：交接清单把 `blocked_fallback` 写成必现，而它只在模型仍交白卷时触发 |
 | [v1.2.1-rc.4.11 本地模型工具能力复测](reports/本地模型工具能力复测-rc.4.11.md) | `tool-small` 8 模型复测：`qwen3.5:4b` 18/18（108 秒）、`qwen2.5-coder:7b` 17/18（54 秒）、`qwen3-vl:4b` 17/18（234 秒）、`qwen3.5:9b` 17/18（129 秒）、`qwen2.5:7b` 11/18（65 秒）；R1 系列与 `qwen3:4b` 仍 0/18。5 个具备工具能力的模型全部提分（+1~+4），无一退步；T3 从 0~2 分统一变为 3/3 | 用同卷、同模型、仅改变 `tool.fs.list` 是否注册（N47），钉死工具可用性对分数的因果影响 |
+| [v1.2.1-rc.5.1 Windows 复测](reports/Windows真机复测报告-v1.2.1-rc.5.1.md) | N61～N67 全部通过：`kb.search` 2/2 `ok`、3 条命中且不污染内核；空模型返回业务错误，恢复模型后无需重启；`timeout_secs` 已声明；数组 `args` 被拒；`enabled:false` 生效；`fs.list` 缺路径发 `tool.error`；向量检索 3/3。新发现 N68：disable→enable 返回 `enabled:true`，但下一条 `kb-stats` 3/3 报 `plugin crashed` | 真机确认 rc.5.1 的六项修复，并把 N68 隔离为插件启用生命周期问题：启用不能只改注册表，必须启动/健康检查进程 |
 | [v1.2.1-rc.4.11](reports/Windows真机复测报告-v1.2.1-rc.4.11.md) | 交接核验：两个 mock 夹具都通过（`N58_BAD_FORMAT` XML 错误、`N58_MIXED_ERR` `finish=length`），真机 8/8 `ok`，其中 4 次 `tool.error` 全部恢复；另有一次 Ollama 卡死被误读成 180s 超时（`state=idle`、无 `chat.finished`），重启 Ollama 后恢复 | 真机确认 N59，并隔离 N60：idle + 无结束事件的组合属于后端卡住，不是内核缺陷 |
 | [v1.2.1-rc.4.10H](reports/Windows真机复测报告-v1.2.1-rc.4.10H.md) | N58 真机取样：先 8/8 全 ok（一次畸形调用都没出现），随后累计 82 次——约 14 次 `tool_format`、1 次失败（1.2%）且未落盘事件明细；第 4 批 #13 的完整 N58 形态（两次畸形调用 + 越界读被拒）以 `ok`、662 字收场。mock 夹具 `N58_BAD_FORMAT` 确证三步重试链；N57/N51/N53 无回归 | 失败率降一个数量级，证明前置条件出现时兜底有效，并隔离 N59：残留失败没有事件明细无法定性 |
 | [v1.2.1-rc.4.F](reports/Windows真机复测报告-v1.2.1-rc.4.F.md) | 新口径下 N55 4/5（598/174/352/442 字，`status=ok`）；第 1 次两次 `tool_format` 重试后以 `finish=tool_calls`、零正文、`failed` 收场。N57 零越界文件；N54/N53/N51/N48/N50/N42 全过（N42 5/5） | 把剩余 20% 的失败形态——畸形工具调用绕过兜底——单独隔离为 N58 |
 
-共 25 份报告保留原始中文表述。公开前已替换本机 Windows 用户名；命令、端口、模型名和事件记录都未改动。
+共 26 份报告保留原始中文表述。公开前已替换本机 Windows 用户名；命令、端口、模型名和事件记录都未改动。
 
 ## 试卷库
 
@@ -80,6 +81,7 @@
 | [`data/windows-handoff-rc.4.10H.csv`](data/windows-handoff-rc.4.10H.csv) | rc.4.10H 十五行：版本、八次 N58 取样、夹具、1/82 失败、恢复的完整形态样本、N57/N51/N53 |
 | [`data/windows-handoff-rc.4.11.csv`](data/windows-handoff-rc.4.11.csv) | rc.4.11 十二行：版本、两个夹具、八次真机取样与 Ollama 卡死记录 |
 
+| [`data/windows-handoff-rc.5.1.csv`](data/windows-handoff-rc.5.1.csv) | rc.5.1 的 8 行数据：N61～N68 与 3/3 向量回归 |
 | [`data/tool-small-rc.4.11.csv`](data/tool-small-rc.4.11.csv) | rc.4.11 的 8 模型工具小卷逐题得分、耗时与 T3 实际选型 |
 
 ## 读数据时要注意

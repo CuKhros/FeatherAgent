@@ -32,6 +32,7 @@ Never attach API keys, tokens, private paths, or an unredacted home directory li
 | `finish:"length"` or `truncated:true` | The reply hit `max_output` (`Config.max_output`, default 2048) | No; raise the cap if the task needs it |
 | `model.retry(reason:"tool_format")` once or twice, then `ok` | The model emitted a malformed tool call and recovered after the correction prompt | No |
 | `model.retry(reason:"empty")` once or twice, then `ok` | Empty response retried at a higher temperature | No |
+| `插件 <name> 未就绪: plugin crashed` right after disable → enable | N68 in rc.5.1: enable only flipped the registry and could report success without a live process | **Yes on rc.5.1; fixed in rc.5.2** — rc.5.2 starts and handshakes on enable, and returns an error instead of `enabled:true` if that fails. Restart the kernel to recover an already-stuck rc.5.1 session |
 | `plugin.degraded` or `provider 崩溃` | The provider plugin crashed or was restarted after repeated failures | Usually environment/provider; report with the plugin log |
 | `路径越界：不允许访问项目工作区外的路径` | `tool.fs.read` / `write` / `list` refused a path outside the workspace | No; grant the tool or move the file into the workspace |
 | `未获授权（not_allowed）` | The tool is not in `--allow` / Settings permissions | No; authorize the tool if intended |

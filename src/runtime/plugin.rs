@@ -479,6 +479,12 @@ impl PluginHost {
     }
 
     pub fn get(&self, name: &str) -> Result<Arc<PluginProc>, PluginError> {
+        self.ensure_started(name)
+    }
+
+    /// 确保插件进程存在且可握手；`plugin.enable` 用它避免“注册表已启用、
+    /// 进程仍是 Crashed/Stopped”的假成功（N68）。
+    pub fn ensure_started(&self, name: &str) -> Result<Arc<PluginProc>, PluginError> {
         // 缓存里的进程如果已经崩溃/停止，不能继续把它交给调用方：
         // 一次 kb.search 或 provider 的瞬时崩溃不应污染后续所有请求。
         let existing = self.procs.read().get(name).cloned();

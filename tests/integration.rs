@@ -2645,6 +2645,75 @@ fn plugin_settings_defaults_and_enable_flag() {
 }
 
 #[test]
+fn plugin_disable_enable_restarts_kb_for_commands() {
+    let (_h, conn) = start("kb-toggle", |cfg| {
+        cfg.plugin_settings.insert(
+            "kb".into(),
+            json!({"provider": "provider-mock", "model": "mock-embed", "top_k": 3, "min_score": 0.0}),
+        );
+    });
+    conn.client
+        .call("plugin.enable", json!({"name": "kb"}))
+        .unwrap();
+    let live = conn.client.call("plugin.list", json!({})).unwrap();
+    let kb_live = live["live"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "kb")
+        .expect("启用后 kb 必须出现在 live 列表");
+    assert_eq!(
+        kb_live["state"], "ready",
+        "N68: enable 必须完成 start: {live:?}"
+    );
+    conn.client
+        .call("session.create", json!({"id": "kbtoggle"}))
+        .unwrap();
+    let first = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-stats", "args": "", "session": "kbtoggle"}),
+        )
+        .unwrap();
+    assert!(
+        first["result"]["text"].as_str().unwrap().contains("知识库"),
+        "{first:?}"
+    );
+
+    // N68：关闭再开启后，下一条命令必须重新拉起进程，而不是复用 crashed。
+    for round in 0..3 {
+        let off = conn
+            .client
+            .call("plugin.enable", json!({"name": "kb", "enabled": false}))
+            .unwrap();
+        assert_eq!(off["enabled"], false);
+        let on = conn
+            .client
+            .call("plugin.enable", json!({"name": "kb", "enabled": true}))
+            .unwrap();
+        assert_eq!(on["enabled"], true);
+        let live = conn.client.call("plugin.list", json!({})).unwrap();
+        let kb_live = live["live"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == "kb")
+            .expect("启用后 kb 必须出现在 live 列表");
+        assert_eq!(kb_live["state"], "ready", "round {round}: {live:?}");
+        let stats = conn
+            .client
+            .call(
+                "plugin.command",
+                json!({"command": "kb-stats", "args": "", "session": "kbtoggle"}),
+            )
+            .unwrap_or_else(|e| panic!("round {round}: {e}"));
+        let text = stats["result"]["text"].as_str().unwrap_or_default();
+        assert!(text.contains("知识库"), "round {round}: {stats:?}");
+    }
+}
+
+#[test]
 fn plugin_tui_commands_and_local_knowledge_base() {
     let (h, conn) = start("kb-plugin", |cfg| {
         cfg.plugin_settings.insert(

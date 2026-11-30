@@ -1,0 +1,9 @@
+version,scenario,model,status,score,full_score,baseline_score,seconds,baseline_seconds,detail
+v1.2.1-rc.5.1,N61_kb_search,qwen3.5:4b,pass,,,,,,"two kb.search calls: status ok, hits=3; following plain chat status ok"
+v1.2.1-rc.5.1,N62_empty_model,qwen3.5:4b,pass,,,,,,"kb-add with empty model returned business error; restoring model immediately succeeded without restart"
+v1.2.1-rc.5.1,N63_timeout_setting,qwen3.5:4b,pass,,,,,,"plugin.settings has timeout_secs (default 120, range 5-600); cold-load path not triggered with bge-m3"
+v1.2.1-rc.5.1,N64_args_array,qwen3.5:4b,pass,,,,,,"plugin.command args array rejected with -32602 and a string example"
+v1.2.1-rc.5.1,N66_explicit_disable,qwen3.5:4b,pass,,,,,,"plugin.enable enabled:false returned false"
+v1.2.1-rc.5.1,N67_fs_list_missing,qwen3.5:4b,pass,,,,,,"fs.list missing path emitted tool.error; next fs.list . still returned tool.result"
+v1.2.1-rc.5.1,N68_disable_enable,qwen3.5:4b,fail,,,,,,"3/3 disable then enable returned enabled:true but the next kb-stats failed with plugin crashed"
+v1.2.1-rc.5.1,vector_regression,qwen3.5:4b,pass,3,3,,,,,"3/3 semantic hits: ocean 0.619, network 0.558, cooking 0.614"

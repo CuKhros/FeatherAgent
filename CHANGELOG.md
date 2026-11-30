@@ -2,6 +2,19 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.2] - 2026-11-30
+
+### Fixed
+- N68: `plugin.enable {enabled:true}` previously flipped the registry flag and returned `enabled:true` without starting the process or completing the `initialize` handshake. On Windows, three disable → enable rounds were followed by `plugin crashed` on `kb-stats` 3/3. Enable now resolves the runtime spec and calls `PluginHost::ensure_started`; a spawn/handshake failure rolls back the registry and returns `ERR_INTERNAL` instead of a false success. The sequence did not reproduce on Linux, so this is a lifecycle guarantee, not a confirmed Windows root-cause claim.
+- `PluginHost::get()` now delegates to `ensure_started`, aligning on-demand reads with the same restart/spawn/handshake path.
+
+### Added
+- `tests/integration.rs::plugin_disable_enable_restarts_kb_for_commands`: three disable → enable rounds, each followed by `live=ready` and `kb-stats`.
+
+### Documentation
+- Archived `Windows真机复测报告-v1.2.1-rc.5.1.md` and `data/windows-handoff-rc.5.1.csv`; the report index is now 26 reports.
+- rc.5.2 change notes, Windows guide, verification report and Wire Format updated.
+
 ## [1.2.1-rc.5.1] - 2026-11-30
 
 ### Fixed

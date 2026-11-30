@@ -1,9 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.1 · Windows x64 测试说明
+# FeatherAgent v1.2.1-rc.5.2 · Windows x64 测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.5.1-windows-x64.zip`
-> 二进制内嵌版本：`1.2.1-rc.5.1`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
+> 被测包：`FeatherAgent-1.2.1-rc.5.2-windows-x64.zip`
+> 二进制内嵌版本：`1.2.1-rc.5.2`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
 > Windows 结论仍以你的真机复测为准；Wine 6.0.3 结果只作启动/协议冒烟，不作 Windows 结论。
-> 说明：v1.2.1-rc.5.1 加固 rc.5 知识库：N61 崩溃隔离/自动重启、N62 空模型预检、N63 独立 embedding 超时、N64 仅字符串 `args`、N66 显式停用、插件设置默认值，以及 WebUI 上传/命令面板；保留 `manifest.tui_commands`、`plugin.commands` / `plugin.command` RPC 与 `kb` 插件。`kb` 默认停用，在 `/plugins` 开启后模型工具段出现 `kb.search`，`/help` 追加五条 `/kb-*` 命令。Linux 已跑 244 项（243 通过、1 ignored）并通过 PTY 路径；Windows 仍需完成本说明中的核对项。rc.4.11 及更早的历史说明保留在下方。
+> 说明：v1.2.1-rc.5.2 在 rc.5.1 知识库加固之上新增 N68 启用生命周期保证：`plugin.enable` 必须先启动插件并完成 `initialize` 握手，才能返回 `enabled:true`；启动失败会回滚并如实报错。rc.5.1 的 N61 崩溃隔离/自动重启、N62 空模型预检、N63 独立 embedding 超时、N64 仅字符串 `args`、N66 显式停用、插件设置默认值，以及 WebUI 上传/命令面板全部保留。保留 `manifest.tui_commands`、`plugin.commands` / `plugin.command` RPC 与 `kb` 插件。`kb` 默认停用，在 `/plugins` 开启后模型工具段出现 `kb.search`，`/help` 追加五条 `/kb-*` 命令。Linux 已跑 245 项（244 通过、1 ignored）并通过 PTY 路径；Windows 仍需完成本说明中的核对项。rc.4.11 及更早的历史说明保留在下方。
 > 排查：回合结束却没有 `chat.finished` 时，先看[排查手册](排查手册.zh-CN.md)——`state=idle` + 180 秒超时是后端卡死信号（N60），不是内核缺陷。
 > 说明：v1.2.1-rc.4.11 加固 rc.4.10H 复测暴露的 **N59**。82 次真机取样里约 14 次出现畸形工具调用，除 1 次外全部恢复为 `ok`；剩下那次以 `finish=tool_calls`、零正文、无 `blocked_fallback` 收场，事件明细未保存。第三次尝试可能换一种措辞失败（例如 `finish=length` 截断），旧兜底只认 `空响应` 与格式错误文案，会漏掉。现在只要本回合记录过 `tool_format` 重试，兜底同样触发：给出文字说明、`model.retry(reason:"blocked_fallback", error=…)` 与 `status:"ok"`。没有受阻工具的纯畸形调用仍按设计判 `failed`。**Windows 结论仍以你的真机复测为准。**
 >
@@ -20,7 +20,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.1\
+D:\FeatherAgent-1.2.1-rc.5.2\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -31,10 +31,10 @@ D:\FeatherAgent-1.2.1-rc.5.1\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.5.1` 后再操作。
+看到 `serve ready: 1.2.1-rc.5.2` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.1
+cd D:\FeatherAgent-1.2.1-rc.5.2
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -248,6 +248,12 @@ v1.2.1-rc.4 回归核对：
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
 
+v1.2.1-rc.5.2 回归核对：
+
+1. **N68：关闭→启用后插件必须真的活着。** 启用 `kb` 后连续 3 轮：`plugin.enable {name:"kb",enabled:false}` → `plugin.enable {name:"kb",enabled:true}` → `plugin.command {name:"kb",command:"kb-stats"}`。每次 enable 只有在插件确实启动后才能返回 `enabled:true`；`plugin.list.live` 中 `kb` 必须是 `ready`；每条 `kb-stats` 都要返回知识库文本，不能出现“插件 kb 未就绪: plugin crashed”，且全程不需要重启内核。
+2. **失败要如实报错。** 对一个没有运行 spec 的插件（或故意改坏二进制路径）调 `plugin.enable`；必须返回错误，且该插件不能仍显示为已启用，不能返回 `enabled:true`。
+3. **rc.5.1 保留项。** 重跑 N61 崩溃隔离、N62 空模型、N64 args 类型、N66 显式停用、N67 缺失路径。WebUI 知识库面板仍须显示 `kb` 的 8 项默认值，能选本地文件经 `file.attach` 上传、用 `kb-add` 加入，并执行 `/kb-list`、`/kb-search`、`/kb-stats`。
+
 v1.2.1-rc.5.1 回归核对：
 
 1. **N61：插件崩溃不污染后续 chat。** 启用 `kb` 并配置真实 embedding 模型。先跑一次 `kb.search` 回合，再不重启内核发一次普通 chat；两次都必须完成，死掉的 `kb` 进程应自动重启。若 provider 自己退出，下一次 chat 也必须重启并正常回答，而不是返回 `plugin crashed`。
@@ -423,14 +429,14 @@ v1.2.1 追加核对：
 - N2 只是增加 `[init]` 进度，**没有消除**首次杀毒扫描耗时。
 - N14：4B 在多任务长流程上会漂移；建议用 ≥7B exec，并对基线多次取样。单次 4B 结果只作观测。
 - 旧版 `<workspace_root>/<session>/` 空目录不会自动清理；确认无内容后手动删。
-- WebUI Markdown/图标已在 Linux 真实浏览器验证；TUI Markdown 只做单测。rc.5.1 的插件命令转述与知识库流程已有 Linux 集成测试覆盖；Windows TUI 键盘仍未测。
-- Wine 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.5.1 (contract 1.0)`；`doctor` 通过；`serve ready: 1.2.1-rc.5.1`；`chat` 返回 `status:"ok"`；三次 `bench --json` 均完整结束。热启动 P50 **176.075 / 151.101 / 139.837 ms**；冷启动 **595.606 / 645.904 / 583.572 ms**；RSS **9,600 / 9,728 / 9,600 KiB**；写入 P95 **5,023.3 / 5,070.9 / 5,032.1 µs**。8 项门禁通过 6 项：`boot_lt_100ms` 与 `cold_spawn_lt_250ms` 因 Wine 启动开销判红；RSS、写入与其余门禁通过。`diagnostics.platform:"windows"`、`boot_gate_status:"fail"`（raw false）、`write_gate_status:"pass"`、`reliability:"high"`。stub 只在测试目录，**未打进包**。Wine 仍只是冒烟，不是 Windows 结论。
+- WebUI Markdown/图标已在 Linux 真实浏览器验证；TUI Markdown 只做单测。rc.5.2 的插件命令转述、N68 启用生命周期与知识库流程已有 Linux 集成测试覆盖；Windows TUI 键盘仍未测。
+- Wine 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.5.2 (contract 1.0)`；`doctor` 通过；`serve ready: 1.2.1-rc.5.2`；`chat` 返回 `status:"ok"`；三次 `bench --json` 均完整结束。热启动 P50 **97.958 / 101.198 / 96.735 ms**；冷启动 **643.282 / 629.748 / 681.378 ms**；RSS **18,560 / 18,560 / 18,560 KiB**；写入 P95 **4,932.5 / 4,954.5 / 4,864.5 µs**。三次分别通过 6/8、5/8、6/8 项门禁。`cold_spawn_lt_250ms` 与 `rss_le_15mb` 三次均红；`boot_lt_100ms` 只在 101.198 ms 那次红。`diagnostics.platform:"windows"`、`write_gate_status:"pass"`、`reliability:"high"`。同一 Wine 前缀下 rc.5.1 内核对照也是 18,560 KiB，说明 RSS 判红是环境事实，不是 rc.5.2 的体积回退。stub 只在测试目录，**未打进包**。Wine 仍只是冒烟，不是 Windows 结论。
 - 仍需复测：高 DPI/中文渲染、真实 Ollama 7B/4B 指标、代理环境、网络盘/同步盘、24h 浸泡。
 
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.1-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.2-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`，以及 12 个插件清单（含 `plugins/kb/plugin.json`）。

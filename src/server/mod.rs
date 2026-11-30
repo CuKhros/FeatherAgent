@@ -904,6 +904,18 @@ fn dispatch(
             if on {
                 if let Some(spec) = kernel.registry.specs().into_iter().find(|s| s.name == name) {
                     kernel.plugins.register_spec(spec);
+                } else {
+                    return Err((
+                        rpc::ERR_INTERNAL,
+                        format!("插件 {name} 没有可启动的运行规格"),
+                    ));
+                }
+                // N68：注册表 enabled=true 不等于进程可用。先完成 spawn + initialize
+                // 握手；失败就回滚启用状态，不能返回 enabled:true 后让下一条命令撞上 crashed。
+                if let Err(e) = kernel.plugins.ensure_started(name) {
+                    let _ = kernel.registry.enable(name, false);
+                    kernel.plugins.unregister(name);
+                    return Err((rpc::ERR_INTERNAL, format!("插件 {name} 启动失败: {e}")));
                 }
             } else {
                 kernel.plugins.unregister(name);
