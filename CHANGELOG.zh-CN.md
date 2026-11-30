@@ -2,6 +2,22 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.6] - 2026-11-30
+
+### 修复
+- N72（定向修复，不宣称关闭）：rc.5.5 复测把失败变成确定性——第 1 轮通过，同一内核第 2 轮在未新增 kill 前就失败，连从未启动过的插件也失败。日志是 `初始化失败: plugin crashed` 而不是 `io` 错误，所以是“创建后立即退出”，不是已证实的 `CreateProcess` 失败。Windows Job 的活动进程计数只有在进程终止**且所有句柄关闭**后才递减；宿主此前一直保留每个崩溃/停止插件的 `PluginProc` 及其 `Child` 句柄。`PluginHost::sweep_exited()` 现在在 `spawn_spec` 开始、每次失败后与 `plugin.list` 轮询时回收这些条目，并保留 `last_exit`/`start_error`。这是针对报告 Job Object 假设的定向修复；真实两轮 soak 仍是验收判据。
+- 可重试的永久启动失败现在以 `连续 N 次无法启动插件进程，请重启内核（serve）后重试` 结束，不再只返回裸 `plugin crashed`。
+
+### 新增
+- Windows `JobStatus` 诊断（`in_job`、活动进程/上限、内存上限、breakaway 标志）；内核在 Job 中时由 `serve` 打印，`featheragent doctor --job` 暴露，`plugin.selftest` 随探针返回。
+- `plugin.selftest` RPC 与 WebUI“自检”按钮：启动临时探针插件、完成 `initialize`、立即终止，并返回耗时、失败时的退出码/stderr、Job 状态与 live 数量。
+- 初始化失败现在捕获退出码与 stderr（`PluginSpawnError`、`PluginStartFailure.exit/stderr`）；`plugin.list.live[]` 增加 `start_failure`。
+- 回归测试 `exited_plugins_are_reaped_before_relaunch` 与 `selftest_reports_spawn_and_reaps_probe`。
+
+### 文档
+- 归档《Windows真机复测报告-v1.2.1-rc.5.5.md》与 `data/windows-handoff-rc.5.5.csv`；报告索引现为 30 份。
+- 新增 rc.5.6 中英变更说明；README、Windows 测试说明、验证报告、Wire Format 与排查手册同步。
+
 ## [1.2.1-rc.5.5] - 2026-11-30
 
 ### 修复

@@ -64,6 +64,67 @@ pub struct PluginStartFailure {
     pub at_ms: u64,
     pub attempts: u32,
     pub error: String,
+    /// 子进程退出码（若在握手失败时已经拿到）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit: Option<PluginExit>,
+    /// 握手失败时的 stderr 尾部（最多 8 KiB）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stderr: Option<String>,
+}
+
+/// 一次 spawn 尝试的完整失败信息。`spawn_spec` 用它区分“CreateProcess 失败”
+/// 与“进程创建成功、握手前退出”，并把退出码/stderr 带进 `start_error`。
+#[derive(Debug)]
+pub struct PluginSpawnError {
+    pub error: PluginError,
+    pub exit: Option<PluginExit>,
+    pub stderr: String,
+}
+
+impl PluginSpawnError {
+    fn new(error: PluginError) -> Self {
+        Self {
+            error,
+            exit: None,
+            stderr: String::new(),
+        }
+    }
+
+    pub fn detail(&self) -> String {
+        let mut out = self.error.to_string();
+        if let Some(exit) = &self.exit {
+            match exit.code {
+                Some(code) => out.push_str(&format!("（退出码 {code}）")),
+                None => out.push_str("（退出码未知）"),
+            }
+        }
+        let stderr = self.stderr.trim();
+        if !stderr.is_empty() {
+            let tail: String = stderr
+                .chars()
+                .rev()
+                .take(1024)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect();
+            out.push_str("；stderr: ");
+            out.push_str(&tail);
+        }
+        out
+    }
+}
+
+impl std::fmt::Display for PluginSpawnError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.detail())
+    }
+}
+
+impl From<PluginError> for PluginSpawnError {
+    fn from(error: PluginError) -> Self {
+        Self::new(error)
+    }
 }
 
 impl std::fmt::Display for PluginError {
@@ -92,6 +153,8 @@ pub struct PluginProc {
     next_id: AtomicU64,
     failures: AtomicU32,
     stderr_tail: Mutex<String>,
+    /// stderr 已读到 EOF（读线程结束后置位）；握手失败时据此等待尾部内容。
+    stderr_done: AtomicBool,
     stop_requested: AtomicBool,
     exit: Mutex<Option<PluginExit>>,
     call_timeout: Duration,
@@ -106,7 +169,7 @@ impl PluginProc {
         sandbox_cfg: &SandboxCfg,
         call_timeout: Duration,
         env: &[(String, String)],
-    ) -> Result<Arc<Self>, PluginError> {
+    ) -> Result<Arc<Self>, PluginSpawnError> {
         let mut cmd = Command::new(&spec.program);
         cmd.args(&spec.args)
             .stdin(Stdio::piped())
@@ -138,19 +201,21 @@ impl PluginProc {
         if no_proxy != existing {
             cmd.env("NO_PROXY", &no_proxy).env("no_proxy", &no_proxy);
         }
-        let mut child = cmd.spawn().map_err(|e| PluginError::Io(e.to_string()))?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| PluginSpawnError::new(PluginError::Io(e.to_string())))?;
         let stdin = child
             .stdin
             .take()
-            .ok_or(PluginError::Io("no stdin".into()))?;
+            .ok_or_else(|| PluginSpawnError::new(PluginError::Io("no stdin".into())))?;
         let stdout = child
             .stdout
             .take()
-            .ok_or(PluginError::Io("no stdout".into()))?;
+            .ok_or_else(|| PluginSpawnError::new(PluginError::Io("no stdout".into())))?;
         let stderr = child
             .stderr
             .take()
-            .ok_or(PluginError::Io("no stderr".into()))?;
+            .ok_or_else(|| PluginSpawnError::new(PluginError::Io("no stderr".into())))?;
 
         let proc = Arc::new(Self {
             name: spec.name.clone(),
@@ -164,6 +229,7 @@ impl PluginProc {
             next_id: AtomicU64::new(1),
             failures: AtomicU32::new(0),
             stderr_tail: Mutex::new(String::new()),
+            stderr_done: AtomicBool::new(false),
             stop_requested: AtomicBool::new(false),
             exit: Mutex::new(None),
             call_timeout,
@@ -200,8 +266,12 @@ impl PluginProc {
             if let Some(p) = weak2.upgrade() {
                 let s = String::from_utf8_lossy(&buf);
                 let mut tail = p.stderr_tail.lock();
-                let take = s.len().saturating_sub(8192);
-                *tail = s[take..].to_string();
+                let mut start = s.len().saturating_sub(8192);
+                while start < s.len() && !s.is_char_boundary(start) {
+                    start += 1;
+                }
+                *tail = s[start..].to_string();
+                p.stderr_done.store(true, Ordering::Release);
             }
         });
 
@@ -236,16 +306,17 @@ impl PluginProc {
                 }),
             )
             .map_err(|e| {
-                let stderr = proc.stderr_tail();
-                if stderr.is_empty() {
-                    eprintln!("[plugin] {} 初始化失败: {}", proc.name, e);
-                } else {
-                    eprintln!(
-                        "[plugin] {} 初始化失败: {}; stderr 尾部: {}",
-                        proc.name, e, stderr
-                    );
-                }
-                e
+                // 真机上的 `初始化失败: plugin crashed` 过去常缺退出码/stderr；
+                // 这里在放弃本次尝试前给 stderr 读线程和 waiter 一个很短的落地窗口。
+                let exit = proc.wait_for_exit(Duration::from_millis(250));
+                let stderr = proc.wait_for_stderr(Duration::from_millis(250));
+                let detail = PluginSpawnError {
+                    error: e,
+                    exit,
+                    stderr,
+                };
+                eprintln!("[plugin] {} 初始化失败: {}", proc.name, detail.detail());
+                detail
             })?;
         let manifest: PluginManifest = serde_json::from_value(init)
             .map_err(|e| PluginError::ApiIncompatible(format!("bad manifest: {e}")))?;
@@ -269,6 +340,40 @@ impl PluginProc {
 
     pub fn stderr_tail(&self) -> String {
         self.stderr_tail.lock().clone()
+    }
+
+    /// 握手失败时同步拿一次退出码；waiter 线程可能还没来得及记录。
+    fn wait_for_exit(&self, timeout: Duration) -> Option<PluginExit> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Some(exit) = self.last_exit() {
+                return Some(exit);
+            }
+            let spent = {
+                let mut c = self.child.lock();
+                match c.try_wait() {
+                    Ok(Some(status)) => {
+                        self.record_exit(status);
+                        return self.last_exit();
+                    }
+                    Ok(None) => false,
+                    Err(_) => true,
+                }
+            };
+            if spent || Instant::now() >= deadline {
+                return self.last_exit();
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// 等 stderr 读到 EOF 或超时，返回尾部。避免“初始化失败但 stderr 为空”的竞态。
+    fn wait_for_stderr(&self, timeout: Duration) -> String {
+        let deadline = Instant::now() + timeout;
+        while !self.stderr_done.load(Ordering::Acquire) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        self.stderr_tail()
     }
 
     pub fn last_exit(&self) -> Option<PluginExit> {
@@ -561,6 +666,9 @@ pub struct PluginHost {
     lifecycle: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     start_failures: RwLock<HashMap<String, PluginStartFailure>>,
     last_exits: RwLock<HashMap<String, PluginExit>>,
+    /// 进程被回收前最后一次状态；`list` 在 proc 不在缓存时用它区分
+    /// “正常停用/停止”与“崩溃后被回收”。
+    last_states: RwLock<HashMap<String, PluginState>>,
 }
 
 impl PluginHost {
@@ -575,6 +683,7 @@ impl PluginHost {
             lifecycle: Mutex::new(HashMap::new()),
             start_failures: RwLock::new(HashMap::new()),
             last_exits: RwLock::new(HashMap::new()),
+            last_states: RwLock::new(HashMap::new()),
         }
     }
 
@@ -592,18 +701,25 @@ impl PluginHost {
         if let Ok(p) = std::fs::canonicalize(&spec.program) {
             spec.program = p;
         }
+        // N72：已退出进程的 `Child` 句柄会占用外部 Job 的活动进程/内存配额；
+        // 先清扫所有已退出插件，再拉起目标。失败重试前也再清一次。
+        self.sweep_exited();
+
         // 4 次、退避合计 1.2s：覆盖 Windows Defender 扫描新 exe / 刚 kill 后
         // 句柄尚未释放的瞬时窗口。不是业务层重试，失败仍会如实上报。
         const MAX_ATTEMPTS: usize = 4;
-        let mut last_err = None;
+        let mut last_err: Option<PluginError> = None;
+        let mut last_detail = String::new();
+        let mut last_retryable = false;
         for attempt in 0..MAX_ATTEMPTS {
             match PluginProc::spawn(spec.clone(), &self.sandbox, self.call_timeout, &self.env) {
                 Ok(p) => {
                     self.start_failures.write().remove(&spec.name);
+                    self.last_states.write().remove(&spec.name);
                     return Ok(p);
                 }
-                Err(e) => {
-                    let retryable = match &e {
+                Err(failure) => {
+                    let retryable = match &failure.error {
                         PluginError::Crashed | PluginError::Timeout | PluginError::NotReady => true,
                         PluginError::Io(s) => {
                             let lower = s.to_ascii_lowercase();
@@ -613,16 +729,35 @@ impl PluginHost {
                         }
                         _ => false,
                     };
-                    let detail = e.to_string();
-                    last_err = Some(e);
+                    let detail = failure.detail();
+                    let exit = failure.exit.clone();
+                    let stderr = failure.stderr.clone();
+                    last_err = Some(failure.error);
+                    last_detail = detail.clone();
+                    last_retryable = retryable;
                     let attempt_no = attempt + 1;
                     if !retryable || attempt_no == MAX_ATTEMPTS {
+                        // 永久失败时把唯一已知恢复动作写进 start_error/start_failure：
+                        // rc.5.5 真机报告只能看到 `plugin crashed`，不知道要重启内核。
+                        let stored_error = if retryable && attempt_no == MAX_ATTEMPTS {
+                            format!(
+                                "{detail}；连续 {attempt_no} 次无法启动插件进程，请重启内核（serve）后重试"
+                            )
+                        } else {
+                            detail.clone()
+                        };
                         self.start_failures.write().insert(
                             spec.name.clone(),
                             PluginStartFailure {
                                 at_ms: crate::util::now_ms() as u64,
                                 attempts: attempt_no as u32,
-                                error: detail.clone(),
+                                error: stored_error,
+                                exit,
+                                stderr: if stderr.is_empty() {
+                                    None
+                                } else {
+                                    Some(stderr)
+                                },
                             },
                         );
                         eprintln!(
@@ -637,10 +772,74 @@ impl PluginHost {
                         spec.name
                     );
                     thread::sleep(Duration::from_millis(delay));
+                    self.sweep_exited();
                 }
             }
         }
-        Err(last_err.unwrap_or_else(|| PluginError::Io("插件启动失败".into())))
+        let attempts = self
+            .start_failures
+            .read()
+            .get(&spec.name)
+            .map(|f| f.attempts)
+            .unwrap_or(MAX_ATTEMPTS as u32);
+        if last_retryable {
+            return Err(PluginError::Io(format!(
+                "{last_detail}；连续 {attempts} 次无法启动插件进程，请重启内核（serve）后重试"
+            )));
+        }
+        match last_err {
+            Some(e) => Err(e),
+            None => Err(PluginError::Io("插件启动失败".into())),
+        }
+    }
+
+    /// 回收所有已退出/已停止的 `PluginProc`：先把 `last_exit` 落到宿主历史，
+    /// 再 `terminate` + 丢弃 `Child`。Windows Job 的活动进程/内存配额只有在
+    /// 进程终止且所有句柄关闭后才回收（N72 报告的关键机制）。
+    fn sweep_exited(&self) -> usize {
+        let targets: Vec<(String, Arc<PluginProc>)> = self
+            .procs
+            .read()
+            .iter()
+            .filter(|(_, p)| matches!(p.state(), PluginState::Crashed | PluginState::Stopped))
+            .map(|(n, p)| (n.clone(), p.clone()))
+            .collect();
+        let mut reaped = 0usize;
+        for (name, old) in targets {
+            // 避免和并发的 restart 抢：只删除“还是同一个 Arc 且仍然死着”的条目。
+            let removed = {
+                let mut procs = self.procs.write();
+                let same = procs.get(&name).is_some_and(|cur| Arc::ptr_eq(cur, &old));
+                if same && matches!(old.state(), PluginState::Crashed | PluginState::Stopped) {
+                    procs.remove(&name)
+                } else {
+                    None
+                }
+            };
+            let Some(p) = removed else { continue };
+            let observed = p.state();
+            self.last_states.write().insert(name.clone(), observed);
+            if let Some(exit) = p.last_exit() {
+                self.last_exits.write().insert(name.clone(), exit);
+            }
+            p.terminate(Duration::from_millis(100));
+            if let Some(exit) = p.last_exit() {
+                self.last_exits.write().insert(name.clone(), exit);
+            }
+            reaped += 1;
+        }
+        if reaped > 0 {
+            eprintln!(
+                "[plugin] 回收 {reaped} 个已退出插件进程句柄；{}",
+                crate::runtime::job::status().summary()
+            );
+        }
+        reaped
+    }
+
+    /// 当前仍被宿主缓存的进程数（含尚未被 `sweep_exited` 回收的已退出进程）。
+    pub fn live_processes(&self) -> usize {
+        self.procs.read().len()
     }
 
     pub fn register_spec(&self, mut spec: PluginSpec) {
@@ -697,6 +896,9 @@ impl PluginHost {
     fn restart_locked(&self, name: &str) -> Result<Arc<PluginProc>, PluginError> {
         let old = self.procs.write().remove(name);
         if let Some(old) = old {
+            self.last_states
+                .write()
+                .insert(name.to_string(), old.state());
             old.terminate(Duration::from_millis(300));
             if let Some(exit) = old.last_exit() {
                 self.last_exits.write().insert(name.to_string(), exit);
@@ -726,6 +928,7 @@ impl PluginHost {
         self.specs.write().remove(name);
         let old = self.procs.write().remove(name);
         if let Some(p) = old {
+            self.last_states.write().insert(name.to_string(), p.state());
             p.terminate(Duration::from_millis(300));
             if let Some(exit) = p.last_exit() {
                 self.last_exits.write().insert(name.to_string(), exit);
@@ -735,6 +938,9 @@ impl PluginHost {
     }
 
     pub fn list(&self) -> Vec<(String, PluginState, Option<PluginManifest>)> {
+        // N72：UI 轮询 `plugin.list` 时顺手回收已退出进程的句柄，避免外部 Job
+        // 的活动进程配额被“死了但句柄还在”的插件长期占住。
+        self.sweep_exited();
         self.specs
             .read()
             .keys()
@@ -742,10 +948,62 @@ impl PluginHost {
                 let p = self.procs.read().get(n).cloned();
                 match p {
                     Some(p) => (n.clone(), p.state(), p.manifest()),
-                    None => (n.clone(), PluginState::Stopped, None),
+                    None => {
+                        let state = self.last_states.read().get(n).copied().unwrap_or_else(|| {
+                            if self.start_failures.read().contains_key(n) {
+                                PluginState::Crashed
+                            } else {
+                                PluginState::Stopped
+                            }
+                        });
+                        (n.clone(), state, None)
+                    }
                 }
             })
             .collect()
+    }
+
+    /// 启动一个临时 `__selftest__` 进程并完成 initialize 握手，然后立即回收。
+    /// 用于回答“内核现在还能不能起插件”，不写入注册表、不影响现有插件。
+    pub fn selftest(&self) -> Value {
+        let reaped = self.sweep_exited();
+        let job = crate::runtime::job::status();
+        let specs = self.specs();
+        let Some(mut spec) = specs.into_iter().find(|s| s.program.exists()) else {
+            return json!({
+                "ok": false,
+                "error": "没有可用的插件可执行文件，无法自检",
+                "reaped": reaped,
+                "job": job,
+                "live": self.live_processes(),
+            });
+        };
+        spec.name = "__selftest__".into();
+        let started = Instant::now();
+        match PluginProc::spawn(spec, &self.sandbox, self.call_timeout, &self.env) {
+            Ok(p) => {
+                let manifest = p.manifest();
+                p.terminate(Duration::from_millis(300));
+                json!({
+                    "ok": true,
+                    "elapsed_ms": started.elapsed().as_millis() as u64,
+                    "manifest": manifest,
+                    "reaped": reaped,
+                    "job": job,
+                    "live": self.live_processes(),
+                })
+            }
+            Err(failure) => json!({
+                "ok": false,
+                "error": failure.detail(),
+                "exit": failure.exit,
+                "stderr": failure.stderr,
+                "elapsed_ms": started.elapsed().as_millis() as u64,
+                "reaped": reaped,
+                "job": job,
+                "live": self.live_processes(),
+            }),
+        }
     }
 
     /// 最近一次子进程退出信息；供 `plugin.list` 诊断 N70 这类静默退出。

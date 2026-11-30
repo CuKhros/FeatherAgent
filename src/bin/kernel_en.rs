@@ -84,7 +84,7 @@ fn print_help(topic: Option<&str>) {
     println!();
     if topic.is_empty() || topic == "help" {
         println!("  serve    start the kernel (named pipe/UDS)");
-        println!("  doctor   self-check: verify-log / --check-storage / --stress-log N");
+        println!("  doctor   self-check: verify-log / --check-storage / --stress-log N / --job");
         println!("  bench    local size, startup, RSS, write, assembly, RPC metrics");
         println!("  webui    launch featheragent-webui-en[.exe] from the same directory (legacy name gui)");
         println!("  chat     send one message via the kernel contract and print events (for S3/scripts; supports --allow/--yes)");
@@ -103,7 +103,7 @@ fn print_help(topic: Option<&str>) {
         println!("  --force             override network/sync drive refusal");
     }
     if topic.is_empty() || topic == "doctor" {
-        println!("doctor options: --root <dir> / --check-storage / --stress-log <N>");
+        println!("doctor options: --root <dir> / --check-storage / --stress-log <N> / --job");
     }
     if topic.is_empty() || topic == "bench" {
         println!("bench options: --json (JSON only)");
@@ -525,6 +525,9 @@ fn serve(args: &featheragent::util::Args) -> Result<(), String> {
         "serve: kernel initialized ({} ms)",
         t0.elapsed().as_millis()
     );
+    if let Some(line) = featheragent::runtime::job::startup_line() {
+        eprintln!("{line}");
+    }
     let _ = std::io::stdout().flush();
     // 组提交 flusher（§3.1：默认 5 ms 触发 fdatasync）
     {
@@ -555,6 +558,13 @@ fn serve(args: &featheragent::util::Args) -> Result<(), String> {
 }
 
 fn doctor(args: &featheragent::util::Args) -> Result<(), String> {
+    if args.has("--job") {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&featheragent::runtime::job::status()).unwrap()
+        );
+        return Ok(());
+    }
     let mut paths = paths_from(args)?;
     let cfg = load_cfg(&paths);
     apply_workspace(&mut paths, &cfg, args.flag("workspace").is_some());

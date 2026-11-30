@@ -8,10 +8,12 @@
 //! 崩溃语义（§4.5）：插件崩溃 → 工具重试 1 次 → 仍失败则降级续跑；
 //! 连续 3 次熔断该插件（`plugin.degraded`）。
 
+pub mod job;
 pub mod plugin;
 pub mod registry;
 pub mod wasm;
 
+pub use job::JobStatus;
 pub use plugin::{
     PluginError, PluginExit, PluginHost, PluginProc, PluginSpec, PluginStartFailure, PluginState,
 };

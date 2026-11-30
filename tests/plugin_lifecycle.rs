@@ -106,6 +106,96 @@ fn concurrent_ensure_started_spawns_one_process() {
 }
 
 #[test]
+fn exited_plugins_are_reaped_before_relaunch() {
+    let root = std::env::temp_dir().join(format!(
+        "fa-plugin-reap-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+    let host = PluginHost::new(
+        SandboxCfg {
+            strict_temp: false,
+            runtime_dir: root.join("runtime"),
+        },
+        Duration::from_secs(10),
+        vec![],
+    );
+    host.register_spec(PluginSpec {
+        name: "provider-mock".into(),
+        program: env!("CARGO_BIN_EXE_feather-plugin").into(),
+        args: vec!["mock".into()],
+        codec: Codec::MsgPack,
+    });
+
+    let first = host.ensure_started("provider-mock").unwrap();
+    first.terminate(Duration::from_millis(300));
+    assert_eq!(host.live_processes(), 1, "terminate 后进程仍缓存在宿主里");
+    assert!(host.last_exit("provider-mock").is_some());
+
+    // N72：已退出进程的 Child 句柄必须被回收；list 会触发清扫。
+    let listed = host.list();
+    assert_eq!(
+        listed
+            .iter()
+            .find(|(n, _, _)| n == "provider-mock")
+            .map(|(_, st, _)| *st),
+        Some(PluginState::Stopped)
+    );
+    assert_eq!(host.live_processes(), 0, "已退出进程的句柄应被丢弃");
+    assert!(host.last_exit("provider-mock").is_some(), "退出历史不能丢");
+
+    // 清扫后仍能正常重启。
+    let second = host.ensure_started("provider-mock").unwrap();
+    assert_eq!(second.state(), PluginState::Ready);
+    assert_eq!(host.live_processes(), 1);
+
+    host.stop_all();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn selftest_reports_spawn_and_reaps_probe() {
+    let root = std::env::temp_dir().join(format!(
+        "fa-plugin-selftest-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+    let host = PluginHost::new(
+        SandboxCfg {
+            strict_temp: false,
+            runtime_dir: root.join("runtime"),
+        },
+        Duration::from_secs(10),
+        vec![],
+    );
+    host.register_spec(PluginSpec {
+        name: "provider-mock".into(),
+        program: env!("CARGO_BIN_EXE_feather-plugin").into(),
+        args: vec!["mock".into()],
+        codec: Codec::MsgPack,
+    });
+
+    let report = host.selftest();
+    assert_eq!(report["ok"], true, "selftest 应能拉起并握手: {report}");
+    assert!(
+        report["job"]["in_job"].is_boolean(),
+        "selftest 必须带回 Job 诊断: {report}"
+    );
+    assert_eq!(host.live_processes(), 0, "探针进程不能留在宿主缓存里");
+
+    host.stop_all();
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn failed_start_records_attempts_and_error() {
     let root = std::env::temp_dir().join(format!(
         "fa-plugin-fail-{}-{}",

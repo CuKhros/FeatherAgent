@@ -1,8 +1,27 @@
-# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.5.5)
+# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.5.6)
 
-> Date: 2026-11-30 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.5.5` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
+> Date: 2026-11-30 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.5.6` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
 >
 > Principle: **no number without a measurement**. Every number below comes from a real local run. Uncovered items are listed in §8; inference is never presented as measurement.
+
+## v1.2.1-rc.5.6 summary (N72 handle reaping + Job diagnostics)
+
+rc.5.6 follows the rc.5.5 Windows retest. That report made N72 deterministic: soak round 1 passed, and round 2 on the same kernel failed before any new kill, including `search` and `review-gate`, which had never been started. The report excluded a handle-count leak (`HandleCount=150`), IPC leftovers, a single bad plugin and a concurrent-spawn race; kernel restart recovered immediately. rc.5.6 does **not** claim N72 is fixed.
+
+| Item | Change | Verification |
+|---|---|---|
+| N72 dead-handle reaping | Windows Job accounting releases active-process/memory quota only after a process terminates **and every handle to it closes**. Before rc.5.6 the host kept every crashed/stopped `PluginProc`, and therefore its `Child` handle. `sweep_exited()` now removes those entries at `spawn_spec` start, after failed attempts and on `plugin.list`, preserving `last_exit`/`start_error`; `Arc::ptr_eq` prevents racing a concurrent restart. | `exited_plugins_are_reaped_before_relaunch` terminates a plugin, calls `list()`, asserts `live_processes()==0`, `last_exit` is retained and the plugin can start again. This verifies handle release, not the Job quota itself: Wine 6.0.3 does not implement Job active-process accounting (a 6-spawn test stayed at `active=0`), so a real Windows Job is still required. |
+| Windows Job diagnostics | `JobStatus` reads `in_job`, active/process limits, total/terminated counts, breakaway flags and memory limits; `serve` prints `[plugin] Windows Job …`, `doctor --job` returns JSON. | Linux stub returns the default object; `doctor --job` exits 0. Windows cross-compilation passes. Query fields are documented as read-only; no Job is created or modified. |
+| `plugin.selftest` | Starts a temporary `__selftest__` probe from the first available plugin binary, completes `initialize`, terminates it and returns `ok/error/exit/stderr/elapsed_ms/manifest/reaped/job/live`. | `selftest_reports_spawn_and_reaps_probe` asserts `ok:true`, a `job.in_job` field and that the probe is absent from `live_processes()`. The WebUI has a 自检 / Self-test button; RPC dispatch is additive. |
+| Initialize-failure evidence | `PluginSpawnError` captures exit code and stderr after a 250 ms landing window; `PluginStartFailure` gains optional `exit`/`stderr`; permanent retryable failures append a restart-kernel hint to `start_error`. | `failed_start_records_attempts_and_error` still passes for a missing executable (`attempts:1`, no retry). New fields are `skip_serializing_if` optional; old `start_error` readers are unaffected. |
+
+Linux full suite: **254 items / 253 passed / 1 ignored** (`local_web_search_tool_via_kernel`, needs public network). Distribution: 100 lib, 38 plugin ×2, 5 kernel, 6 TUI, 4 WebUI ×2, 2 golden, 53 integration passed + 1 ignored, 4 plugin lifecycle. `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, and `scripts/ci.sh` pass; version consistency reports `1.2.1-rc.5.6` across Cargo, the lock file, 12 plugins and both WebUI bundles. Release bench (3 runs, kernel **2,654,288 B**): warm P50 **1.163 / 1.161 / 1.169 ms**, P90 **1.210 / 1.222 / 1.184 ms**; cold P50 **2.114 / 1.967 / 2.898 ms**; RSS **3,584 / 3,712 / 3,584 KiB**; write P95 **4.326 / 3.055 / 2.684 µs**; assemble P95 **0.127 / 0.153 / 0.139 ms**; RPC P95 **0.032 / 0.028 / 0.029 ms**; all eight gates true. All three reported `cpu_load_pct:70` and `reliability:"medium"`, so `boot_gate_status` and `write_gate_status` are `advisory` (the raw gates remain true; no threshold was relaxed).
+
+Windows x64 cross-compiled **10 exes**; kernel **2,388,992 B**. `objdump -p` imports are system DLLs only (advapi32, api-ms-win-core-synch, bcrypt, bcryptprimitives, kernel32, msvcrt, ntdll, user32, ws2_32), with no libgcc/libwinpthread/libstdc++. The package is **8,830,147 B**, SHA-256 `89489a6e89608a5c67265054f8e00b54cc4dfd76f28ff3f0d868fedcdcae2fed`; manifest **28,179 B**, SHA-256 `4a4feff632de2b359f1d19e3fc3400c497d1f5a87602b1f359b1e0475fd10fcc`.
+
+Wine 6.0.3 smoke (temporary `bcryptprimitives.dll` stub beside the exe, not in the zip): `version` reports `FeatherAgent 1.2.1-rc.5.6` for both language builds; `doctor --root .` returns `ok:true` with zero issues; `doctor --job` returns the default object (`in_job:false`) because Wine does not expose Job membership; three `bench --json` runs pass **6/8** each, with `cold_spawn_lt_250ms` and `rss_le_15mb` red. Warm P50 **76.824 / 79.141 / 80.399 ms**; cold **347.982 / 351.845 / 361.335 ms**; RSS **18,560 / 18,432 / 18,560 KiB**; write P95 **4,818.9 / 4,653.7 / 4,765.8 µs**; assemble P95 **0.146 / 0.152 / 0.191 ms**; RPC P95 **0.199 / 0.187 / 0.335 ms**. All runs reported `platform:"windows"`, `reliability:"high"`, `boot_gate_status:"pass"`, `write_gate_status:"pass"`. `serve` + two `chat` turns both finished `status:"ok"` with `provider-mock`; the serve log showed the rc.5.6 version. Wine cannot prove Job accounting, real handle timing, Defender interference or the N72 soak.
+
+Real Windows N72 acceptance is the same-kernel two-round soak in the Windows Test Guide; Linux and Wine cannot close it.
 
 ## v1.2.1-rc.5.5 summary (N72 lifecycle serialization + diagnostics)
 

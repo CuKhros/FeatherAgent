@@ -1,9 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.5 · Windows x64 Test Guide
+# FeatherAgent v1.2.1-rc.5.6 · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.5.5-windows-x64.zip`
-> Embedded build version: `1.2.1-rc.5.5`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
+> Package under test: `FeatherAgent-1.2.1-rc.5.6-windows-x64.zip`
+> Embedded build version: `1.2.1-rc.5.6`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
 > Baseline for Windows conclusions: your real-hardware run below. Wine 6.0.3 results are startup/protocol smoke only.
-> Note: v1.2.1-rc.5.5 follows the rc.5.4 hardware retest. That report confirmed all four rc.5.4 fixes (N68 3/3 `ready`, N69 recovery after two kills, N70 `[plugin] … 意外退出` + `last_exit`, N71 correct metadata) and added N72: after three toggles, an export and two kills, `provider-ollama` failed three starts and stayed `stopped`. This build serializes `ensure_started`/`restart`/`unregister` per plugin (rc.5.4's concurrent path reproduced eight duplicate spawns), widens spawn to four attempts, exposes `plugin.list.live[].start_error`, and keeps `last_exit` across automatic restarts. N72 did not reproduce on a clean kernel, so the dirty-kernel soak below remains the acceptance gate.
+> Note: v1.2.1-rc.5.6 follows the rc.5.5 hardware retest. That report confirmed the rc.5.5 lifecycle serialization but made N72 deterministic: round 1 passed, then round 2 on the same kernel failed before any new kill, including plugins that had never started. This build releases dead `PluginProc`/`Child` handles before the next spawn, adds `doctor --job` and `plugin.selftest`, records exit code/stderr on initialize failure, and adds a restart-kernel hint. N72 is targeted, not declared closed; the same-kernel two-round soak below remains the acceptance gate.
 > rc.5.4 note: v1.2.1-rc.5.4 followed the rc.5.3 hardware retest. That report confirmed lossless `kb` export/import but reproduced N68 3/3 (`disable→enable` → `plugin crashed`), found N69 still stuck at `stopped`, N70 (a plugin disappearing with no kernel log) and N71 (`app_version` / `normalization` metadata). This build hardens plugin startup and shutdown: close stdin for EOF before killing, canonicalize the executable path, retry spawn three times with 100/200 ms backoff, use `CREATE_NO_WINDOW` on Windows, terminate outside the process-map lock, and record `last_exit` from a 100 ms waiter. Exports now write a flat `app_version` and canonical `embedding.normalized`. N68/N69 did not reproduce on Linux or Wine, so this package must be tested on real Windows 11; that retest remains the acceptance gate. `kb` is disabled by default; when enabled it adds `kb.search` and seven `/kb-*` commands. Historical rc.5.3 and earlier notes are kept below for context.
 > Troubleshooting: if a turn ends without `chat.finished`, read the [Troubleshooting Guide](Troubleshooting.md) first — `state=idle` plus a 180 s timeout is the backend-stall signature (N60), not a kernel defect.
 > Note: v1.2.1-rc.4.11 hardens **N59** from the rc.4.10H retest. In 82 real-hardware runs, about 14 hit malformed tool calls and all but one recovered to `ok`; the remaining run failed with `finish=tool_calls`, zero text and no `blocked_fallback`, its events not captured. A third attempt can fail with different wording — a truncated `finish=length` reply, for example — which the old fallback ignored because it matched only `空响应` and tool-format messages. The fallback now also fires when the turn already recorded a `tool_format` retry: the user gets a written explanation, `model.retry(reason:"blocked_fallback", error=…)` and `status:"ok"`. A malformed call with no blocked tool still fails by design. **Windows conclusions still come from your real-hardware run.**
@@ -21,7 +21,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.5\
+D:\FeatherAgent-1.2.1-rc.5.6\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -32,10 +32,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.5.5`, then continue.
+Wait for `serve ready: 1.2.1-rc.5.6`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.5
+cd D:\FeatherAgent-1.2.1-rc.5.6
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -250,9 +250,13 @@ v1.2.1-rc.4 regression checks:
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
 
-v1.2.1-rc.5.5 regression checks:
+v1.2.1-rc.5.6 regression checks:
 
-1. **N72: dirty-kernel restart after repeated kills.** On one kernel: enable `kb`, run three `disable → enable` rounds, run `/kb-export`, then `taskkill /F /IM feather-plugin.exe`. Call a tool/chat that restarts `provider-ollama` and `tool`; repeat one more kill and call again. Both rounds must recover without a kernel restart. A permanent `state:"stopped"` or three `plugin crashed` starts is a failure.
+1. **N72: same-kernel two-round soak (rc.5.5 reproduction).** Before starting, run `featheragent doctor --job > job-before.json` and record `in_job`, active/limit and memory limits.
+   - **Round 1:** enable `kb`, run three `disable → enable` rounds, run `/kb-export`, then `taskkill /F /IM feather-plugin.exe`. Call a tool/chat that restarts `provider-ollama` and `tool`; repeat one more kill and call again. All calls must recover without a kernel restart.
+   - **Between rounds:** run `featheragent doctor --job > job-after-round1.json` and `plugin.selftest` (WebUI 自检, or the RPC). `selftest.ok` must be `true`; record `live`, `reaped`, `job.active_processes` and any `exit`/`stderr`.
+   - **Round 2 on the same kernel:** repeat three `disable → enable`, `/kb-export`, two kills and the follow-up calls. The first `plugin.enable kb` must succeed and no call may return `plugin crashed`. A permanent `state:"stopped"` or `start_failure.attempts:4` is a failure.
+   - **If round 2 fails:** attach `doctor --job` before/after, `plugin.selftest`, `plugin.list.live[]` (`start_error`, `start_failure`, `last_exit`), the serve `[plugin] …` lines including `回收 …`, and whether `taskkill` preceded the failure.
 2. **Start diagnostics.** On a failed start, `plugin.list.live[]` must contain `start_error` with `at_ms`, `attempts` (4 after retry exhaustion) and a non-empty `error`; after a successful start it must be `null`. Logs must show `[plugin] <name> 启动失败（第 N 次）: …` and, on exhaustion, `启动放弃（N 次）`.
 3. **Exit history survives restart.** Kill only `feather-plugin.exe kb`; confirm `last_exit` is non-null, then call `kb-stats` to trigger restart. `plugin.list.live[kb].last_exit` must still show the old code/time instead of becoming `null`.
 4. **WebUI diagnostics.** The plugin list must show “Start failed (N attempts)” for a failed plugin; detail must show `last_exit` and `start_error`.
@@ -470,7 +474,7 @@ v1.2.1 additional checks:
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.5-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.6-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and 12 plugin manifests including `plugins/kb/plugin.json`.

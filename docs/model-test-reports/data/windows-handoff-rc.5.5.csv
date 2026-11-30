@@ -1,0 +1,9 @@
+version,scenario,model,status,score,full_score,baseline_score,seconds,baseline_seconds,detail
+v1.2.1-rc.5.5,soak_round_1,qwen3.5:4b,pass,,,,,,3/3 disable-enable returned ready; kb-export ok; after two taskkill rounds plain chat, tool chat and kb.search all recovered; final storage=ready kb=crashed provider-ollama=ready tool=ready
+v1.2.1-rc.5.5,soak_round_2_same_kernel,qwen3.5:4b,fail,,,,,,2/2 failed; first plugin.enable kb already returned plugin crashed and kb=None before any new kill; after two kills provider-ollama=crashed tool=crashed; all chats failed with provider 崩溃（plugin crashed）
+v1.2.1-rc.5.5,soak_repeatability,qwen3.5:4b,fail,,,,,,3/3 experiment groups followed the same pattern: first round pass, second round fail on the same kernel
+v1.2.1-rc.5.5,global_spawn_failure,qwen3.5:4b,fail,,,,,,on the failed kernel plugin.enable search and plugin.enable review-gate both returned plugin crashed; process count remained 0, so the failure was not specific to kb
+v1.2.1-rc.5.5,spawn_retry_trace,qwen3.5:4b,fail,,,,,,review-gate logged initialize failure four times; retries at 200/400/600 ms all failed and the fourth attempt was abandoned with plugin crashed
+v1.2.1-rc.5.5,handle_and_ipc_exclusions,qwen3.5:4b,pass,,,,,,featheragent HandleCount=150 (no handle explosion); runtime/ipc contained only endpoint and ready; a single-plugin fault and concurrent spawn were both excluded
+v1.2.1-rc.5.5,kernel_restart_recovery,qwen3.5:4b,pass,,,,,,restarting the kernel immediately restored service; chat returned status=ok; this is the current only recovery path
+v1.2.1-rc.5.5,N72_status,qwen3.5:4b,fail,,,,,,N72 not fixed and still valid; N68/N69/N70/N71 remained passing inside the first soak round

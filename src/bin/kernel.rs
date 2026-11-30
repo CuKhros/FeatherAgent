@@ -81,7 +81,7 @@ fn print_help(topic: Option<&str>) {
     println!();
     if topic.is_empty() || topic == "help" {
         println!("  serve    启动内核（命名管道/UDS）");
-        println!("  doctor   自检：verify-log / --check-storage / --stress-log N");
+        println!("  doctor   自检：verify-log / --check-storage / --stress-log N / --job");
         println!("  bench    本机体积、启动、RSS、写入、组装、RPC 指标");
         println!("  webui    拉起同目录的 featheragent-webui[.exe]（兼容旧名 gui）");
         println!("  chat     用内核契约发一条消息并打印事件（S3/脚本用；可 --allow/--yes）");
@@ -100,7 +100,7 @@ fn print_help(topic: Option<&str>) {
         println!("  --force             覆盖网络盘/同步盘拒绝");
     }
     if topic.is_empty() || topic == "doctor" {
-        println!("doctor 选项: --root <dir> / --check-storage / --stress-log <N>");
+        println!("doctor 选项: --root <dir> / --check-storage / --stress-log <N> / --job");
     }
     if topic.is_empty() || topic == "bench" {
         println!("bench 选项: --json（只输出 JSON）");
@@ -511,6 +511,9 @@ fn serve(args: &featheragent::util::Args) -> Result<(), String> {
         }
     };
     println!("serve: 内核初始化完成（{} ms）", t0.elapsed().as_millis());
+    if let Some(line) = featheragent::runtime::job::startup_line() {
+        eprintln!("{line}");
+    }
     let _ = std::io::stdout().flush();
     // 组提交 flusher（§3.1：默认 5 ms 触发 fdatasync）
     {
@@ -541,6 +544,13 @@ fn serve(args: &featheragent::util::Args) -> Result<(), String> {
 }
 
 fn doctor(args: &featheragent::util::Args) -> Result<(), String> {
+    if args.has("--job") {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&featheragent::runtime::job::status()).unwrap()
+        );
+        return Ok(());
+    }
     let mut paths = paths_from(args)?;
     let cfg = load_cfg(&paths);
     apply_workspace(&mut paths, &cfg, args.flag("workspace").is_some());

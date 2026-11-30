@@ -2,6 +2,22 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.6] - 2026-11-30
+
+### Fixed
+- N72 (targeted, not declared closed): the rc.5.5 retest made the failure deterministic — round 1 passes, round 2 on the same kernel fails before any new kill, including plugins that were never started. The log is `初始化失败: plugin crashed`, not an `io` error, so this is create-then-exit rather than a proven `CreateProcess` failure. Windows job accounting decrements only after a process terminates **and all its handles are closed**; the host previously kept every crashed/stopped `PluginProc` and its `Child` handle. `PluginHost::sweep_exited()` now reaps those entries at `spawn_spec` start, after failed attempts and on `plugin.list`, preserving `last_exit`/`start_error`. This targets the report's Job-Object hypothesis; the real two-round soak remains the gate.
+- Permanent retryable spawn failures now end with `连续 N 次无法启动插件进程，请重启内核（serve）后重试` instead of a bare `plugin crashed`.
+
+### Added
+- Windows `JobStatus` diagnostics (`in_job`, active/process limits, memory limits, breakaway flags), printed by `serve` when inside a Job, exposed by `featheragent doctor --job`, and returned by `plugin.selftest`.
+- `plugin.selftest` RPC and WebUI **自检 / Self-test** button: start a temporary probe plugin, complete `initialize`, terminate it, and report elapsed time, exit code/stderr on failure, Job state and live count.
+- Initialize failures now capture exit code and stderr (`PluginSpawnError`, `PluginStartFailure.exit/stderr`); `plugin.list.live[]` adds `start_failure`.
+- Regression tests `exited_plugins_are_reaped_before_relaunch` and `selftest_reports_spawn_and_reaps_probe`.
+
+### Docs
+- Archived `Windows真机复测报告-v1.2.1-rc.5.5.md` and `data/windows-handoff-rc.5.5.csv`; report index is now 30.
+- Added bilingual rc.5.6 change notes; updated README, Windows test guide, verification report, Wire Format and troubleshooting.
+
 ## [1.2.1-rc.5.5] - 2026-11-30
 
 ### Fixed

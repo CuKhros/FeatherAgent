@@ -695,6 +695,25 @@
     }
   }
 
+  async function runPluginSelftest() {
+    setPluginStatus("Starting self-test plugin…", "warn");
+    try {
+      const v = await rpc("plugin.selftest", {}, 30000);
+      const job = v.job || {};
+      const jobText = job.in_job
+        ? ` · Job active processes ${job.active_processes ?? "?"}/${job.active_process_limit ?? "no limit"}`
+        : "";
+      if (v.ok) {
+        setPluginStatus(`Plugin self-test passed (${v.elapsed_ms} ms)${jobText}`, "ok");
+      } else {
+        setPluginStatus(`Plugin self-test failed: ${v.error || "unknown error"}${jobText}`, "err");
+      }
+      await refreshPlugins();
+    } catch (e) {
+      setPluginStatus(`Plugin self-test failed: ${e.message}`, "err");
+    }
+  }
+
   async function togglePlugin(name, enabled) {
     setPluginStatus(`${enabled ? "Disabling" : "Enabling"} ${name}…`, "warn");
     try {
@@ -1178,6 +1197,7 @@
     $("#btn-settings-save").onclick = saveSettings;
     $("#btn-settings-refresh").onclick = refreshModels;
     $("#btn-plugin-refresh").onclick = () => refreshPlugins().then(() => setPluginStatus("Plugin list refreshed", "ok")).catch((e) => setPluginStatus("Refresh failed: " + e.message, "err"));
+    $("#btn-plugin-selftest").onclick = runPluginSelftest;
     $("#btn-plugin-install").onclick = installPlugin;
     $("#plugin-install-path").addEventListener("keydown", (e) => { if (e.key === "Enter") installPlugin(); });
     for (const b of document.querySelectorAll(".settings-nav .nav-item[data-view]")) {

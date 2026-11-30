@@ -842,10 +842,12 @@ fn dispatch(
                     "state": st,
                     "manifest": m,
                     "last_exit": kernel.plugins.last_exit(n),
-                    "start_error": kernel.plugins.start_failure(n),
+                    "start_error": kernel.plugins.start_failure(n).map(|f| f.error),
+                    "start_failure": kernel.plugins.start_failure(n),
                 })).collect::<Vec<_>>(),
             }))
         }
+        "plugin.selftest" => Ok(kernel.plugins.selftest()),
         "plugin.settings" => {
             // 内核只转述：插件在 plugin.json 里声明什么，前端就渲染什么。
             let name = params

@@ -52,11 +52,12 @@
 | [v1.2.1-rc.5.3 Windows 复测](reports/Windows真机复测报告-v1.2.1-rc.5.3.md) | `kb-export` / `kb-import` 三文件、三块、768 维往返无损，检索分数 0.759/0.683/0.779 不变；N68 回归 3/3 `插件 kb 启动失败: plugin crashed`，N69 `tool` 停在 `stopped` 且无法恢复，N70 使用约 1 小时后插件静默消失且无日志，N71 导出 `app_version:null` 与 `normalization`/`normalized` 不一致 | 确认新备份功能可用，同时把 N68/N69 明确归因到插件 spawn；N70/N71 作为独立诊断与元数据缺口进入 rc.5.4 |
 | [v1.2.1-rc.5.2 Windows 复测](reports/Windows真机复测报告-v1.2.1-rc.5.2.md) | N68 真机 3/3 通过：每轮 disable→enable 都返回 `enabled:true`，且 `plugin.list.live[kb].state=ready`，`kb-stats` 持续可用。N61/N62/N64/N66/N67 全部复过；`embeddinggemma-2` 冷加载约 14 秒；向量检索 3/3，分数不变（0.759/0.683/0.779）。新观察 N69：脏内核下 `tool.fs.list` 一直返回 `plugin crashed`，需重启内核；干净序列未复现 | 真机确认 N68 收口，复核 rc.5.1 修复，并把 N69 隔离为低优先的工具侧崩溃重试缺口，而非正常路径故障 |
 | [v1.2.1-rc.5.4 Windows 复测](reports/Windows真机复测报告-v1.2.1-rc.5.4.md) | N68 3/3 `ready`；N69 两轮外部杀进程后 `fs.list` / `kb.search` 均恢复；N70 出现 `[plugin] … 意外退出` 与 `last_exit` 退出码/时间；N71 导出 `app_version=1.2.1-rc.5.4`、`normalized:true` 且无 `normalization`。新 N72：3 轮 toggle + 导出 + 两次杀进程后，`provider-ollama` 连续 3 次启动失败并停在 `stopped`；干净内核未复现 | 真机确认 rc.5.4 四项修复，并把 N72 隔离为脏内核下的 provider 重建失败，进入宿主级串行化与诊断加固 |
+| [v1.2.1-rc.5.5 Windows 复测](reports/Windows真机复测报告-v1.2.1-rc.5.5.md) | soak 第 1 轮通过（3/3 toggle、导出、两次 kill 后 chat 全恢复）；同一内核第 2 轮在**未新增 kill** 前就 2/2 失败：`plugin.enable kb` 报 `plugin crashed`，随后所有 chat 失败。从未启动过的 `search` / `review-gate` 也失败且进程数为 0。HandleCount 150 排除句柄暴涨；重启内核立即恢复。3/3 实验组都重复“一轮过、二轮崩” | N72 稳定成立，形态是全局 spawn 失效而非单插件故障；进入 rc.5.6 的宿主句柄/Job Object 排查 |
 | [v1.2.1-rc.4.11](reports/Windows真机复测报告-v1.2.1-rc.4.11.md) | 交接核验：两个 mock 夹具都通过（`N58_BAD_FORMAT` XML 错误、`N58_MIXED_ERR` `finish=length`），真机 8/8 `ok`，其中 4 次 `tool.error` 全部恢复；另有一次 Ollama 卡死被误读成 180s 超时（`state=idle`、无 `chat.finished`），重启 Ollama 后恢复 | 真机确认 N59，并隔离 N60：idle + 无结束事件的组合属于后端卡住，不是内核缺陷 |
 | [v1.2.1-rc.4.10H](reports/Windows真机复测报告-v1.2.1-rc.4.10H.md) | N58 真机取样：先 8/8 全 ok（一次畸形调用都没出现），随后累计 82 次——约 14 次 `tool_format`、1 次失败（1.2%）且未落盘事件明细；第 4 批 #13 的完整 N58 形态（两次畸形调用 + 越界读被拒）以 `ok`、662 字收场。mock 夹具 `N58_BAD_FORMAT` 确证三步重试链；N57/N51/N53 无回归 | 失败率降一个数量级，证明前置条件出现时兜底有效，并隔离 N59：残留失败没有事件明细无法定性 |
 | [v1.2.1-rc.4.F](reports/Windows真机复测报告-v1.2.1-rc.4.F.md) | 新口径下 N55 4/5（598/174/352/442 字，`status=ok`）；第 1 次两次 `tool_format` 重试后以 `finish=tool_calls`、零正文、`failed` 收场。N57 零越界文件；N54/N53/N51/N48/N50/N42 全过（N42 5/5） | 把剩余 20% 的失败形态——畸形工具调用绕过兜底——单独隔离为 N58 |
 
-共 29 份报告保留原始中文表述。公开前已替换本机 Windows 用户名；命令、端口、模型名和事件记录都未改动。
+共 30 份报告保留原始中文表述。公开前已替换本机 Windows 用户名；命令、端口、模型名和事件记录都未改动。
 
 ## 试卷库
 
@@ -88,6 +89,7 @@
 | [`data/windows-handoff-rc.5.3.csv`](data/windows-handoff-rc.5.3.csv) | rc.5.3 的 9 行数据：导出/导入往返、N68/N69/N70/N71，以及 N61/N62/N63 与向量回归 |
 | [`data/windows-handoff-rc.5.2.csv`](data/windows-handoff-rc.5.2.csv) | rc.5.2 的 9 行数据：N68、N61～N67、N69 与 3/3 向量回归 |
 | [`data/windows-handoff-rc.5.4.csv`](data/windows-handoff-rc.5.4.csv) | rc.5.4 的 5 行数据：N68～N71 确认，以及新 N72 脏内核 provider 重建失败 |
+| [`data/windows-handoff-rc.5.5.csv`](data/windows-handoff-rc.5.5.csv) | rc.5.5 的 8 行数据：第 1 轮通过、第 2 轮失败、3/3 复现、全局 spawn 失效、重试轨迹、排除项、重启恢复与 N72 结论 |
 | [`data/tool-small-rc.4.11.csv`](data/tool-small-rc.4.11.csv) | rc.4.11 的 8 模型工具小卷逐题得分、耗时与 T3 实际选型 |
 
 ## 读数据时要注意

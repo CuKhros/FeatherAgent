@@ -1,6 +1,6 @@
 # FeatherAgent Troubleshooting Guide
 
-> Applies to the **1.2.1-IV** official line on the `version121-IV` branch and to **1.2.1-rc.5.x** on `main`. The official line ships the hardware-verified build `1.2.1-rc.4.11` unchanged, so `version` still reports `1.2.1-rc.4.11`; see the added rows for rc.5.5 plugin lifecycle/start diagnostics and rc.5.4 knowledge-base metadata. Chinese: [排查手册](排查手册.zh-CN.md).
+> Applies to the **1.2.1-IV** official line on the `version121-IV` branch and to **1.2.1-rc.5.x** on `main`. The official line ships the hardware-verified build `1.2.1-rc.4.11` unchanged, so `version` still reports `1.2.1-rc.4.11`; see the added rows for rc.5.6 plugin-handle/Job diagnostics, rc.5.5 lifecycle hardening and rc.5.4 knowledge-base metadata. Chinese: [排查手册](排查手册.zh-CN.md).
 >
 > Purpose: separate a FeatherAgent defect from an environment problem with the smallest possible amount of evidence. When a report is filed with the three items in §1, most cases can be located without a reproduction.
 
@@ -35,7 +35,7 @@ Never attach API keys, tokens, private paths, or an unredacted home directory li
 | `插件 <name> 未就绪: plugin crashed` right after disable → enable | N68 in rc.5.1: enable only flipped the registry and could report success without a live process | **Yes on rc.5.1; fixed in rc.5.2** — rc.5.2 starts and handshakes on enable, and returns an error instead of `enabled:true` if that fails. Restart the kernel to recover an already-stuck rc.5.1 session |
 | `插件 <name> 启动失败: plugin crashed` returns after `disable → enable`, 3/3 | N68 regression reported on rc.5.3; the report traced it to plugin spawn, not retry policy | **Hardened in rc.5.4, not root-caused** — attach serve stdout/stderr, the `[plugin] ... 启动失败（第 N 次）` lines and `plugin.list.live[].last_exit`. The real Windows retest decides whether the fix holds |
 | `[plugin] <name> 意外退出: ...` appears, or `plugin.list.live[].last_exit` is non-null | N70: the plugin process died (or was killed externally) | The kernel now records the exit code/time and logs it. The next call restarts the plugin through `ensure_started`; if the exit repeats, attach the stderr tail and code |
-| A plugin stays `stopped` and `plugin.list.live[].start_error` has `attempts:4` | N72: every spawn attempt failed; the most recent error is now kept even though no process exists | **Hardened in rc.5.5, not root-caused** — rc.5.5 serializes lifecycle operations per plugin and widens the spawn window. Attach `start_error.error`, the `启动失败（第 N 次）` / `启动放弃（N 次）` lines, the stderr tail and whether a `taskkill` immediately preceded it. The dirty-kernel Windows soak decides whether N72 is closed |
+| A plugin stays `stopped`, `plugin.list.live[].start_error` has `attempts:4`, or a plugin that was never started also fails with `plugin crashed` | N72: on a dirty kernel the whole plugin spawn path can fail; rc.5.6 treats the `初始化失败: plugin crashed` log as create-then-exit, not a proven `CreateProcess` failure | **Hardened in rc.5.6, not root-caused** — the host now reaps dead `PluginProc`/`Child` handles before spawning (Windows Job accounting only releases quota after all handles close), captures exit code/stderr, and exposes `doctor --job` / `plugin.selftest`. Attach `start_failure`, `doctor --job`, `plugin.selftest`, the `回收 …` lines and whether `taskkill` preceded it. The same-kernel two-round Windows soak decides whether N72 is closed |
 | Export JSON has `app_version` equal to the build, `embedding.normalized:true`, no `normalization` | N71 fixed: metadata is now canonical | No; old bundles with `normalization` are converted on import |
 | A normal `tool.*` call returns `tool.failed: plugin crashed`, and a kernel restart clears it | N69 in rc.5.2 and earlier: a crash wrapped as RPC `-32000` did not trigger the tool-side restart | **Fixed in rc.5.3** — crash-like failures restart the plugin and retry once. If the retry still fails, attach the plugin stderr. Business errors (missing path, etc.) remain `tool.error` |
 | `/kb-import` reports a dimension mismatch or zero vector | The bundle's model/dimension differs from the current one, or the vectors are corrupt | Restore the bundle's model/dimension and import again; import never calls the embedding endpoint. The old index is auto-backed up as `index.json.bak-<UTC>` |
@@ -80,6 +80,8 @@ Windows PowerShell:
 ```powershell
 .\featheragent.exe version | Tee-Object -FilePath version.txt
 .\featheragent.exe bench --json | Out-File -Encoding utf8 bench.json
+.\featheragent.exe doctor --job | Out-File -Encoding utf8 job.json
+# With serve running, from the WebUI use 自检/Self-test; the equivalent RPC is plugin.selftest.
 .\featheragent.exe chat --root . --session diag --text "..." *> chat.log
 ```
 
@@ -91,7 +93,7 @@ Linux:
 ./featheragent chat --root . --session diag --text "..." > chat.log 2>&1
 ```
 
-Attach `version.txt`, `bench.json`, and `chat.log`. `bench.json` alone usually identifies platform-specific gate questions; `chat.log` alone usually identifies model-loop questions.
+Attach `version.txt`, `bench.json`, `job.json`, and `chat.log`; for N72 also attach the serve stdout/stderr and `plugin.list.live[]` if available. `bench.json` alone usually identifies platform-specific gate questions; `chat.log` alone usually identifies model-loop questions.
 
 ## 6. FAQ
 

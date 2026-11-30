@@ -694,6 +694,25 @@
     }
   }
 
+  async function runPluginSelftest() {
+    setPluginStatus("正在启动自检插件…", "warn");
+    try {
+      const v = await rpc("plugin.selftest", {}, 30000);
+      const job = v.job || {};
+      const jobText = job.in_job
+        ? ` · Job 活动进程 ${job.active_processes ?? "?"}/${job.active_process_limit ?? "无上限"}`
+        : "";
+      if (v.ok) {
+        setPluginStatus(`插件自检通过（${v.elapsed_ms} ms）${jobText}`, "ok");
+      } else {
+        setPluginStatus(`插件自检失败：${v.error || "未知错误"}${jobText}`, "err");
+      }
+      await refreshPlugins();
+    } catch (e) {
+      setPluginStatus(`插件自检失败：${e.message}`, "err");
+    }
+  }
+
   async function togglePlugin(name, enabled) {
     setPluginStatus(`${enabled ? "正在停用" : "正在启用"} ${name}…`, "warn");
     try {
@@ -1176,6 +1195,7 @@
     $("#btn-settings-save").onclick = saveSettings;
     $("#btn-settings-refresh").onclick = refreshModels;
     $("#btn-plugin-refresh").onclick = () => refreshPlugins().then(() => setPluginStatus("插件列表已刷新", "ok")).catch((e) => setPluginStatus("刷新失败：" + e.message, "err"));
+    $("#btn-plugin-selftest").onclick = runPluginSelftest;
     $("#btn-plugin-install").onclick = installPlugin;
     $("#plugin-install-path").addEventListener("keydown", (e) => { if (e.key === "Enter") installPlugin(); });
     for (const b of document.querySelectorAll(".settings-nav .nav-item[data-view]")) {
