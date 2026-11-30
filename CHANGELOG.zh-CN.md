@@ -2,6 +2,21 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.4] - 2026-11-30
+
+### 修复
+- N68/N69：rc.5.3 Windows 真机复测连续 3 轮 `disable→enable` 都报 `plugin crashed`，且 `tool.*` 停在 `stopped`；报告判断两者同源，失败点在插件 **spawn**，不是重试策略。`PluginProc` 现在先关 stdin 让插件读 EOF 自行退出，宽限 300 ms 后才 kill，Windows 与 Unix 共用该流程；`spawn_spec` 会 canonicalize 可执行路径，对 `Crashed`/`Timeout`/`NotReady`/非“文件不存在”类 `Io` 最多重试 3 次（100/200 ms 退避），Windows 子进程加 `CREATE_NO_WINDOW`；`restart`/`unregister` 在进程 map 锁外终止。以上是生命周期加固，不是已确证的 Windows 根因；真实 Windows 复测仍是判据。
+- N70：插件进程静默消失时内核没有日志。现在每 100 ms `try_wait` 的 waiter 会记录 `PluginExit { at_ms, code, success }`，打印 `[plugin] <name> 意外退出: <status>; stderr 尾部: ...`，置 `Crashed` 并清空 pending 调用；`plugin.list.live[]` 新增 `last_exit`。
+- N71：导出 JSON 顶层新增 `app_version`；导出只写 `embedding.normalized: true`；导入兼容旧 `normalization`，统一转成 `normalized: bool`（缺失默认 `true`）。
+
+### 测试
+- 通过 `last_exit` 增加 waiter/退出诊断测试；扩展 KB 导出/导入单测，覆盖扁平 `app_version`、`normalized: true`、无 `normalization`，以及旧索引 `normalization: null` 的导入。
+- Linux 全量：251 项 / 250 通过 / 1 ignored；`plugin_disable_enable_restarts_kb_for_commands` 与 `tool_plugin_crash_is_restarted_once` 通过。
+
+### 文档
+- 归档《Windows真机复测报告-v1.2.1-rc.5.3.md》与 `data/windows-handoff-rc.5.3.csv`；报告索引现为 28 份。
+- 新增 rc.5.4 中英变更说明；README、Windows 测试说明、验证报告、Wire Format 与排查手册同步。
+
 ## [1.2.1-rc.5.3] - 2026-11-30
 
 ### 修复

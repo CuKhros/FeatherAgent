@@ -837,7 +837,12 @@ fn dispatch(
             let live = kernel.plugins.list();
             Ok(json!({
                 "registry": reg,
-                "live": live.iter().map(|(n, st, m)| json!({"name": n, "state": st, "manifest": m})).collect::<Vec<_>>(),
+                "live": live.iter().map(|(n, st, m)| json!({
+                    "name": n,
+                    "state": st,
+                    "manifest": m,
+                    "last_exit": kernel.plugins.last_exit(n),
+                })).collect::<Vec<_>>(),
             }))
         }
         "plugin.settings" => {

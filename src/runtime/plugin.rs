@@ -6,13 +6,11 @@ use std::collections::HashMap;
 use std::io::{BufReader, Read};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Weak};
 use std::thread;
-use std::time::Duration;
-#[cfg(unix)]
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
@@ -51,6 +49,14 @@ pub enum PluginError {
     NotInstalled(String),
 }
 
+/// 子进程退出记录：用于 N70 的“进程消失无日志”诊断。
+#[derive(Debug, Clone, Serialize)]
+pub struct PluginExit {
+    pub at_ms: u64,
+    pub code: Option<i32>,
+    pub success: bool,
+}
+
 impl std::fmt::Display for PluginError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -71,12 +77,14 @@ pub struct PluginProc {
     manifest: RwLock<Option<PluginManifest>>,
     state: RwLock<PluginState>,
     child: Mutex<Child>,
-    stdin: Mutex<ChildStdin>,
+    stdin: Mutex<Option<ChildStdin>>,
     pending: Mutex<HashMap<u64, Sender<Value>>>,
     streams: Mutex<HashMap<u64, Sender<Value>>>,
     next_id: AtomicU64,
     failures: AtomicU32,
     stderr_tail: Mutex<String>,
+    stop_requested: AtomicBool,
+    exit: Mutex<Option<PluginExit>>,
     call_timeout: Duration,
 }
 
@@ -95,6 +103,12 @@ impl PluginProc {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // 子插件是纯 stdio 进程；不要让它继承控制台窗口/控制事件。
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
         sandbox::apply(&mut cmd, sandbox_cfg);
         for (k, v) in env {
             cmd.env(k, v);
@@ -135,12 +149,14 @@ impl PluginProc {
             manifest: RwLock::new(None),
             state: RwLock::new(PluginState::Starting),
             child: Mutex::new(child),
-            stdin: Mutex::new(stdin),
+            stdin: Mutex::new(Some(stdin)),
             pending: Mutex::new(HashMap::new()),
             streams: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
             failures: AtomicU32::new(0),
             stderr_tail: Mutex::new(String::new()),
+            stop_requested: AtomicBool::new(false),
+            exit: Mutex::new(None),
             call_timeout,
         });
 
@@ -180,16 +196,48 @@ impl PluginProc {
             }
         });
 
+        // 子进程存活监控：记录退出码，避免 N70 那种“进程消失但内核无日志”。
+        let weak3: Weak<PluginProc> = Arc::downgrade(&proc);
+        thread::spawn(move || loop {
+            thread::sleep(Duration::from_millis(100));
+            let Some(p) = weak3.upgrade() else { break };
+            let status = {
+                let mut c = p.child.lock();
+                match c.try_wait() {
+                    Ok(Some(s)) => Some(s),
+                    Ok(None) => None,
+                    Err(_) => None,
+                }
+            };
+            if let Some(status) = status {
+                p.record_exit(status);
+                break;
+            }
+        });
+
         // 握手
-        let init = proc.call(
-            "initialize",
-            json!({
-                "contract": "plugin",
-                "api": CONTRACT_API,
-                "client": "featheragent",
-                "codec": "msgpack",
-            }),
-        )?;
+        let init = proc
+            .call(
+                "initialize",
+                json!({
+                    "contract": "plugin",
+                    "api": CONTRACT_API,
+                    "client": "featheragent",
+                    "codec": "msgpack",
+                }),
+            )
+            .map_err(|e| {
+                let stderr = proc.stderr_tail();
+                if stderr.is_empty() {
+                    eprintln!("[plugin] {} 初始化失败: {}", proc.name, e);
+                } else {
+                    eprintln!(
+                        "[plugin] {} 初始化失败: {}; stderr 尾部: {}",
+                        proc.name, e, stderr
+                    );
+                }
+                e
+            })?;
         let manifest: PluginManifest = serde_json::from_value(init)
             .map_err(|e| PluginError::ApiIncompatible(format!("bad manifest: {e}")))?;
         check_api(&manifest.api)?;
@@ -212,6 +260,10 @@ impl PluginProc {
 
     pub fn stderr_tail(&self) -> String {
         self.stderr_tail.lock().clone()
+    }
+
+    pub fn last_exit(&self) -> Option<PluginExit> {
+        self.exit.lock().clone()
     }
 
     fn dispatch(self: &Arc<Self>, v: Value) {
@@ -246,9 +298,37 @@ impl PluginProc {
         self.streams.lock().clear();
     }
 
+    fn record_exit(&self, status: std::process::ExitStatus) {
+        let intentional = self.stop_requested.load(Ordering::Relaxed);
+        *self.exit.lock() = Some(PluginExit {
+            at_ms: crate::util::now_ms() as u64,
+            code: status.code(),
+            success: status.success(),
+        });
+        if intentional {
+            *self.state.write() = PluginState::Stopped;
+            return;
+        }
+        *self.state.write() = PluginState::Crashed;
+        self.pending.lock().clear();
+        self.streams.lock().clear();
+        let stderr = self.stderr_tail();
+        if stderr.is_empty() {
+            eprintln!("[plugin] {} 意外退出: {:?}", self.name, status);
+        } else {
+            eprintln!(
+                "[plugin] {} 意外退出: {:?}; stderr 尾部: {}",
+                self.name, status, stderr
+            );
+        }
+    }
+
     fn write_msg(&self, v: &Value) -> Result<(), PluginError> {
-        let mut w = self.stdin.lock();
-        write_frame(&mut *w, v, self.spec.codec).map_err(|e| PluginError::Io(e.to_string()))
+        let mut guard = self.stdin.lock();
+        let Some(w) = guard.as_mut() else {
+            return Err(PluginError::NotReady);
+        };
+        write_frame(w, v, self.spec.codec).map_err(|e| PluginError::Io(e.to_string()))
     }
 
     pub fn call(&self, method: &str, params: Value) -> Result<Value, PluginError> {
@@ -335,8 +415,14 @@ impl PluginProc {
         }));
     }
 
-    /// SIGTERM → 等待宽限期 → SIGKILL。
+    /// 关闭 stdin → 宽限等待 → SIGKILL/SIGTERM；Windows 也走同一套优雅退出流程。
     pub fn terminate(&self, grace: Duration) {
+        self.stop_requested.store(true, Ordering::Relaxed);
+        // 先关写端：feather-plugin 的主循环读到 EOF 会自行退出，避免 Windows
+        // 上强杀后立刻重拉时旧进程/管道状态干扰新进程。
+        if let Some(stdin) = self.stdin.lock().take() {
+            drop(stdin);
+        }
         #[cfg(unix)]
         {
             let pid = {
@@ -344,28 +430,21 @@ impl PluginProc {
                 c.id() as i32
             };
             unsafe { libc::kill(pid, libc::SIGTERM) };
-            let deadline = Instant::now() + grace;
-            while Instant::now() < deadline {
-                {
-                    let mut c = self.child.lock();
-                    if let Ok(Some(_)) = c.try_wait() {
-                        *self.state.write() = PluginState::Stopped;
-                        return;
-                    }
+        }
+        let deadline = Instant::now() + grace;
+        while Instant::now() < deadline {
+            {
+                let mut c = self.child.lock();
+                if let Ok(Some(_)) = c.try_wait() {
+                    *self.state.write() = PluginState::Stopped;
+                    return;
                 }
-                thread::sleep(Duration::from_millis(50));
             }
-            let mut c = self.child.lock();
-            let _ = c.kill();
-            let _ = c.wait();
+            thread::sleep(Duration::from_millis(20));
         }
-        #[cfg(not(unix))]
-        {
-            let _ = grace;
-            let mut c = self.child.lock();
-            let _ = c.kill();
-            let _ = c.wait();
-        }
+        let mut c = self.child.lock();
+        let _ = c.kill();
+        let _ = c.wait();
         *self.state.write() = PluginState::Stopped;
     }
 
@@ -390,6 +469,8 @@ impl PluginProc {
 
 impl Drop for PluginProc {
     fn drop(&mut self) {
+        self.stop_requested.store(true, Ordering::Relaxed);
+        let _ = self.stdin.lock().take();
         let mut c = self.child.lock();
         let _ = c.kill();
         let _ = c.wait();
@@ -466,11 +547,47 @@ impl PluginHost {
         }
     }
 
-    fn spawn_spec(&self, spec: PluginSpec) -> Result<Arc<PluginProc>, PluginError> {
-        PluginProc::spawn(spec, &self.sandbox, self.call_timeout, &self.env)
+    fn spawn_spec(&self, mut spec: PluginSpec) -> Result<Arc<PluginProc>, PluginError> {
+        // 去掉注册表里的 `..` 段；Windows 上短路径/旧注册表路径异常时，
+        // 直接交给 CreateProcess 容易得到不可诊断的启动失败。
+        if let Ok(p) = std::fs::canonicalize(&spec.program) {
+            spec.program = p;
+        }
+        let mut last_err = None;
+        for attempt in 0..3 {
+            match PluginProc::spawn(spec.clone(), &self.sandbox, self.call_timeout, &self.env) {
+                Ok(p) => return Ok(p),
+                Err(e) => {
+                    let retryable = match &e {
+                        PluginError::Crashed | PluginError::Timeout | PluginError::NotReady => true,
+                        PluginError::Io(s) => {
+                            let lower = s.to_ascii_lowercase();
+                            !lower.contains("not found")
+                                && !lower.contains("no such file")
+                                && !lower.contains("找不到")
+                        }
+                        _ => false,
+                    };
+                    last_err = Some(e);
+                    if !retryable || attempt == 2 {
+                        break;
+                    }
+                    eprintln!(
+                        "[plugin] {} 启动失败（第 {} 次），100–300ms 后重试",
+                        spec.name,
+                        attempt + 1
+                    );
+                    thread::sleep(Duration::from_millis(100 * (attempt + 1) as u64));
+                }
+            }
+        }
+        Err(last_err.unwrap_or_else(|| PluginError::Io("插件启动失败".into())))
     }
 
-    pub fn register_spec(&self, spec: PluginSpec) {
+    pub fn register_spec(&self, mut spec: PluginSpec) {
+        if let Ok(p) = std::fs::canonicalize(&spec.program) {
+            spec.program = p;
+        }
         self.specs.write().insert(spec.name.clone(), spec);
     }
 
@@ -507,11 +624,9 @@ impl PluginHost {
 
     /// 崩溃后重启（重试 1 次用），并清空失败计数。
     pub fn restart(&self, name: &str) -> Result<Arc<PluginProc>, PluginError> {
-        {
-            let mut m = self.procs.write();
-            if let Some(old) = m.remove(name) {
-                old.terminate(Duration::from_millis(300));
-            }
+        let old = self.procs.write().remove(name);
+        if let Some(old) = old {
+            old.terminate(Duration::from_millis(300));
         }
         self.restarts.fetch_add(1, Ordering::Relaxed);
         let spec = self
@@ -529,7 +644,8 @@ impl PluginHost {
     /// 停用一个已启用的插件：从注册表移除运行规格并终止进程。
     pub fn unregister(&self, name: &str) {
         self.specs.write().remove(name);
-        if let Some(p) = self.procs.write().remove(name) {
+        let old = self.procs.write().remove(name);
+        if let Some(p) = old {
             p.terminate(Duration::from_millis(300));
         }
     }
@@ -548,11 +664,16 @@ impl PluginHost {
             .collect()
     }
 
+    /// 最近一次子进程退出信息；供 `plugin.list` 诊断 N70 这类静默退出。
+    pub fn last_exit(&self, name: &str) -> Option<PluginExit> {
+        self.procs.read().get(name).and_then(|p| p.last_exit())
+    }
+
     pub fn stop_all(&self) {
-        for p in self.procs.read().values() {
+        let procs: Vec<_> = self.procs.write().drain().map(|(_, p)| p).collect();
+        for p in procs {
             p.terminate(Duration::from_millis(300));
         }
-        self.procs.write().clear();
     }
 }
 

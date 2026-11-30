@@ -2,6 +2,21 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.4] - 2026-11-30
+
+### Fixed
+- N68/N69: the rc.5.3 Windows retest reproduced `plugin crashed` after `disable→enable` 3/3 and found `tool.*` stuck at `stopped`; the report traced both to plugin spawn, not retry policy. `PluginProc` now stops gracefully by closing stdin first (EOF) and only then kills after a 300 ms grace, on Windows as well as Unix. `spawn_spec` canonicalizes the executable, retries `Crashed`/`Timeout`/`NotReady`/non-missing-file `Io` up to three times with 100/200 ms backoff, and gives Windows children `CREATE_NO_WINDOW`. `restart`/`unregister` terminate outside the process-map lock. These are lifecycle hardenings, not a proven Windows root cause; the real Windows retest remains the gate.
+- N70: a plugin that vanished left no kernel log. A 100 ms `try_wait` waiter now records `PluginExit { at_ms, code, success }`, logs `[plugin] <name> 意外退出: <status>; stderr 尾部: ...`, sets `Crashed` and clears pending calls. `plugin.list.live[]` adds `last_exit`.
+- N71: exported JSON now has a top-level `app_version`; export writes only `embedding.normalized: true`; import accepts legacy `normalization` and canonicalizes it to `normalized: bool` (missing defaults to `true`).
+
+### Tests
+- Added waiter/exit diagnostics through `last_exit`; extended KB export/import tests for flat `app_version`, `normalized: true`, absence of `normalization`, and legacy `normalization: null`.
+- Linux full suite: 251 tests / 250 passed / 1 ignored. `plugin_disable_enable_restarts_kb_for_commands` and `tool_plugin_crash_is_restarted_once` pass.
+
+### Docs
+- Archived `Windows真机复测报告-v1.2.1-rc.5.3.md` and `data/windows-handoff-rc.5.3.csv`; the report index is now 28.
+- Added bilingual rc.5.4 change notes; updated README, Windows test guide, verification report, Wire Format and troubleshooting.
+
 ## [1.2.1-rc.5.3] - 2026-11-30
 
 ### Fixed

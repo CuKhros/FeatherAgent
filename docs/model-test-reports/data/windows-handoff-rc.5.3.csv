@@ -1,0 +1,10 @@
+version,scenario,model,status,score,full_score,baseline_score,seconds,baseline_seconds,detail
+v1.2.1-rc.5.3,kb_export_import_roundtrip,qwen3.5:4b,pass,,,,,,"3 files / 3 chunks / 768 dims; 76,349-byte export; delete index then import restored 3 files / 3 chunks / 768 dims and 506 bytes; search scores unchanged"
+v1.2.1-rc.5.3,N68_disable_enable,qwen3.5:4b,fail,,,,,,3/3 disable then enable returned rpc -32603 plugin crashed; kb absent from plugin.list.live; rc.5.2 same sequence was 3/3 ready
+v1.2.1-rc.5.3,N69_tool_stopped_recovery,qwen3.5:4b,fail,,,,,,tool stayed stopped; tool.fs.list returned tool.failed plugin crashed before tool.call; re-enable and killing leftover feather-plugin.exe both failed; kernel restart recovered
+v1.2.1-rc.5.3,N70_silent_plugin_exit,qwen3.5:4b,fail,,,,,,"after about 1 hour, feather-plugin.exe count 0; chat reported provider crashed; serve stdout had no plugin exit record; observed twice"
+v1.2.1-rc.5.3,N71_export_metadata,qwen3.5:4b,fail,,,,,,export had app_version null and embedding.normalization null; import returned embedding.normalized true
+v1.2.1-rc.5.3,N61_kb_search,qwen3.5:4b,pass,,,,,,kb.search returned status ok with 3 hits and did not poison the next chat turn
+v1.2.1-rc.5.3,N62_empty_model,qwen3.5:4b,pass,,,,,,empty embedding model returned a clear business error; restoring the model did not require a kernel restart
+v1.2.1-rc.5.3,N63_cold_load,qwen3.5:4b,pass,,,14,,"embeddinggemma-2 cold load completed in about 14 s, below the 120 s default"
+v1.2.1-rc.5.3,vector_search_regression,embeddinggemma-2:740m,pass,,,,,,3/3 vector queries; scores 0.759 / 0.683 / 0.779 unchanged before and after export/import

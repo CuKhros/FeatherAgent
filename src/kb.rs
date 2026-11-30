@@ -396,7 +396,7 @@ fn parse_import(value: &Value) -> Result<(Index, Vec<String>, Value, u64), Strin
             })
         })
         .unwrap_or(value);
-    let embedding = value
+    let mut embedding = value
         .get("embedding")
         .filter(|v| v.is_object())
         .or_else(|| {
@@ -407,6 +407,19 @@ fn parse_import(value: &Value) -> Result<(Index, Vec<String>, Value, u64), Strin
         })
         .cloned()
         .unwrap_or_else(|| json!({}));
+    // 旧包可能写 `normalization`；导入后的向量已统一归一化，对外只保留
+    // `normalized: bool`，避免导出/导入字段名不一致（N71）。
+    if let Some(obj) = embedding.as_object_mut() {
+        let normalized = match obj.get("normalized").or_else(|| obj.get("normalization")) {
+            Some(Value::Bool(b)) => *b,
+            Some(Value::String(s)) => {
+                !s.eq_ignore_ascii_case("none") && !s.eq_ignore_ascii_case("false")
+            }
+            _ => true,
+        };
+        obj.insert("normalized".into(), json!(normalized));
+        obj.remove("normalization");
+    }
 
     let mut warnings = Vec::new();
     if format != EXPORT_FORMAT || format_version == 0 {
@@ -590,6 +603,8 @@ pub fn export_bundle(
             "name": "FeatherAgent",
             "version": env!("CARGO_PKG_VERSION"),
         },
+        // 旧版/外部消费者常用扁平字段；保留嵌套 app 的同时给出可直接读取的版本。
+        "app_version": env!("CARGO_PKG_VERSION"),
         "embedding": {
             "provider": settings.provider,
             "model": model,
@@ -1309,8 +1324,12 @@ mod tests {
         assert_eq!(exported["chunks"], 1);
         assert_eq!(exported["model"], "mock-embed");
         let raw = std::fs::read_to_string(ws.join("backup.json")).unwrap();
-        assert!(raw.contains("\"format\": \"featheragent-kb\""));
-        assert!(raw.contains(&format!("\"version\": \"{}\"", env!("CARGO_PKG_VERSION"))));
+        let parsed: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(parsed["format"], "featheragent-kb");
+        assert_eq!(parsed["app_version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(parsed["app"]["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(parsed["embedding"]["normalized"], true);
+        assert!(parsed["embedding"].get("normalization").is_none());
         assert!(!raw.contains("must-not-leak"), "api_key 不得进入导出");
 
         remove_file(d.path(), "notes.md").unwrap();
@@ -1336,6 +1355,7 @@ mod tests {
             "version": "1",
             "model": "legacy-embed",
             "dim": 2,
+            "embedding": {"normalization": null},
             "files": [{"path": "old.md", "name": "old.md", "bytes": 9, "chunks": 1, "sha256": "abc", "added_ms": 1}],
             "chunks": [{"file": "old.md", "seq": 0, "text": "旧版知识库", "vector": [3.0, 4.0]}]
         });
@@ -1348,6 +1368,8 @@ mod tests {
             .unwrap()
             .iter()
             .any(|w| w.as_str().unwrap().contains("旧版")));
+        assert_eq!(imported["embedding"]["normalized"], true);
+        assert!(imported["embedding"].get("normalization").is_none());
         let idx = load(d.path()).unwrap();
         assert!((idx.chunks[0].vector[0] - 0.6).abs() < 1e-5);
         assert!((idx.chunks[0].vector[1] - 0.8).abs() < 1e-5);

@@ -1,9 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.3 · Windows x64 Test Guide
+# FeatherAgent v1.2.1-rc.5.4 · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.5.3-windows-x64.zip`
-> Embedded build version: `1.2.1-rc.5.3`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
+> Package under test: `FeatherAgent-1.2.1-rc.5.4-windows-x64.zip`
+> Embedded build version: `1.2.1-rc.5.4`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
 > Baseline for Windows conclusions: your real-hardware run below. Wine 6.0.3 results are startup/protocol smoke only.
-> Note: v1.2.1-rc.5.3 follows the rc.5.2 hardware retest (N68 3/3 passed) and fixes low-priority N69: generic `tool.*` calls now restart a plugin once and retry when the failure is `plugin crashed` (including the RPC-wrapped form). It also adds `/kb-export` and `/kb-import` for one-file JSON backup/restore of the `kb` library. The bundle records the embedding model, dimension, chunk settings and full vector index; import accepts the bare rc.5–rc.5.2 `index.json`, backs up the current index first, and does not call the embedding endpoint, so it also works with an empty model field. The rc.5.2 enable handshake, rc.5.1 N61–N67 and the WebUI knowledge-base panel are retained. `kb` is disabled by default; when enabled it adds `kb.search` to the model tools and seven `/kb-*` commands to `/help`. Linux tests cover 251 items (250 passed, 1 ignored) and the PTY path; Windows still needs the checks in this guide. Historical rc.5.2 and earlier notes are kept below for context.
+> Note: v1.2.1-rc.5.4 follows the rc.5.3 hardware retest. That report confirmed lossless `kb` export/import but reproduced N68 3/3 (`disable→enable` → `plugin crashed`), found N69 still stuck at `stopped`, N70 (a plugin disappearing with no kernel log) and N71 (`app_version` / `normalization` metadata). This build hardens plugin startup and shutdown: close stdin for EOF before killing, canonicalize the executable path, retry spawn three times with 100/200 ms backoff, use `CREATE_NO_WINDOW` on Windows, terminate outside the process-map lock, and record `last_exit` from a 100 ms waiter. Exports now write a flat `app_version` and canonical `embedding.normalized`. N68/N69 did not reproduce on Linux or Wine, so this package must be tested on real Windows 11; that retest remains the acceptance gate. `kb` is disabled by default; when enabled it adds `kb.search` and seven `/kb-*` commands. Historical rc.5.3 and earlier notes are kept below for context.
 > Troubleshooting: if a turn ends without `chat.finished`, read the [Troubleshooting Guide](Troubleshooting.md) first — `state=idle` plus a 180 s timeout is the backend-stall signature (N60), not a kernel defect.
 > Note: v1.2.1-rc.4.11 hardens **N59** from the rc.4.10H retest. In 82 real-hardware runs, about 14 hit malformed tool calls and all but one recovered to `ok`; the remaining run failed with `finish=tool_calls`, zero text and no `blocked_fallback`, its events not captured. A third attempt can fail with different wording — a truncated `finish=length` reply, for example — which the old fallback ignored because it matched only `空响应` and tool-format messages. The fallback now also fires when the turn already recorded a `tool_format` retry: the user gets a written explanation, `model.retry(reason:"blocked_fallback", error=…)` and `status:"ok"`. A malformed call with no blocked tool still fails by design. **Windows conclusions still come from your real-hardware run.**
 >
@@ -20,7 +20,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.3\
+D:\FeatherAgent-1.2.1-rc.5.4\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -31,10 +31,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.5.3`, then continue.
+Wait for `serve ready: 1.2.1-rc.5.4`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.3
+cd D:\FeatherAgent-1.2.1-rc.5.4
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -249,12 +249,20 @@ v1.2.1-rc.4 regression checks:
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
 
+v1.2.1-rc.5.4 regression checks:
+
+1. **N68: plugin survives disable → enable 3/3.** Start a clean kernel, enable `kb`, then repeat three rounds: disable → enable → run `kb-stats`. Each enable must return `enabled:true`; `plugin.list.live[kb].state` must be `ready`; `kb-stats` must return knowledge-base text, never `plugin crashed`; no kernel restart is allowed. If a round fails, save the serve stdout/stderr, including `[plugin] ... 启动失败` and `plugin.list.live[].last_exit`.
+2. **N69: a stopped tool must recover.** With `kb` enabled, disable and re-enable it, then run a normal `tool.fs.list` (or a chat with a tool) without restarting the kernel. It must not return `tool.failed: plugin crashed` before `tool.call` is entered; one restart + retry is allowed, but a permanent `stopped` state is a failure.
+3. **N70: external kill is visible and recoverable.** Kill only the `feather-plugin.exe` process for `kb` (not storage or the kernel). `plugin.list.live[kb].last_exit` must become non-null with a code/time, and the serve log must contain `[plugin] kb 意外退出: ...`. The next `kb-stats` must recover without restarting the kernel.
+4. **N71: export metadata.** Run `/kb-export`; `app_version` must equal `1.2.1-rc.5.4`, `embedding.normalized` must be `true`, and `embedding.normalization` must be absent. Import an old bundle containing `"normalization": null`; the import result must expose `normalized: true`.
+5. **rc.5.3 retention.** Repeat the rc.5.3 export/import round-trip, legacy bare `index.json` import, and the N69 tool retry check below.
+
 v1.2.1-rc.5.3 regression checks:
 
 1. **N69: tool crash retry on a dirty kernel.** After enabling `kb`, switching the embedding model once and causing one failed call, ask the model to run `tool.fs.list` against a missing directory. It must receive `tool.error: ... 不存在` and the turn must end `ok`; `tool.failed: plugin crashed` is a failure. If the first reply is still a crash message, save the full event log — this release is expected to recover after one restart and retry.
 2. **Export.** `/kb-export` must create `kb-export.json` containing `format`, `format_version`, `embedding`, `settings` and `index`, with no `api_key`/`base_url`. `/kb-export backup/custom.json` must work when the parent exists; an escape path or missing parent must be rejected.
 3. **Import and backup.** Record `/kb-list`; run `/kb-import`. It must back up to `data/knowledge-base/index.json.bak-<UTC>` and restore the same files/chunks. Clear the model field and import again; it must still work (not blocked by the empty-model preflight).
-4. **Legacy format.** Produce a bare `data/knowledge-base/index.json` with the rc.5.2 package, copy it into the rc.5.3 workspace and run `/kb-import <path>`. Files and chunks must be restored; a missing model name must produce a warning, and `/kb-list` must show the old model/dimension.
+4. **Legacy format.** Produce a bare `data/knowledge-base/index.json` with the rc.5.2 package, copy it into the rc.5.4 workspace and run `/kb-import <path>`. Files and chunks must be restored; a missing model name must produce a warning, and `/kb-list` must show the old model/dimension.
 
 v1.2.1-rc.5.2 regression checks:
 
@@ -453,7 +461,7 @@ v1.2.1 additional checks:
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.3-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.4-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and 12 plugin manifests including `plugins/kb/plugin.json`.

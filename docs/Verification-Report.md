@@ -1,8 +1,24 @@
-# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.5.3)
+# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.5.4)
 
-> Date: 2026-11-30 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.5.3` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
+> Date: 2026-11-30 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.5.4` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
 >
 > Principle: **no number without a measurement**. Every number below comes from a real local run. Uncovered items are listed in §8; inference is never presented as measurement.
+
+## v1.2.1-rc.5.4 summary (plugin spawn/lifecycle + N70/N71)
+
+rc.5.4 follows the rc.5.3 Windows retest. That report confirmed lossless `kb` export/import but reproduced N68 3/3 (`disable→enable` → `plugin crashed`), left N69 stuck at `stopped`, and added N70 (a plugin vanishing with no kernel log) and N71 (`app_version` / `normalization` metadata). N68/N69 did not reproduce on the rc.5.3 Linux package or under Wine, so the release hardens process lifecycle and adds diagnostics; the real Windows retest remains the acceptance gate.
+
+| Item | Change | Verification |
+|---|---|---|
+| N68/N69 spawn and shutdown | `PluginProc.stdin` is now `Mutex<Option<ChildStdin>>`; `terminate` closes stdin for EOF, waits 300 ms, then kills, on Windows too. `restart`/`unregister`/`stop_all` terminate outside the process-map lock. `spawn_spec` canonicalizes the executable and retries `Crashed`/`Timeout`/`NotReady`/non-missing-file `Io` up to three times (100/200 ms); Windows children get `CREATE_NO_WINDOW`. Handshake failures print the stderr tail. | Integration `plugin_disable_enable_restarts_kb_for_commands` and `tool_plugin_crash_is_restarted_once` pass. Wine final package: 3/3 disable→enable returned `ready`; `kb-stats` succeeded each round. The reporter's Windows 11 root cause is still unproven; real Windows must rerun the sequence. |
+| N70 exit visibility | A 100 ms `try_wait` waiter records `PluginExit { at_ms, code, success }`, logs `[plugin] <name> 意外退出: <status>; stderr 尾部: ...`, sets `Crashed` and clears pending calls. `plugin.list.live[]` adds `last_exit`. | Wine final package: after `kill -9` on `feather-plugin.exe kb`, the log gained `[plugin] kb 意外退出: ExitStatus(ExitStatus(0))`; `plugin.list` showed `state:"crashed"` and `last_exit:{at_ms:…,code:0,success:true}`; a following `kb-stats` restarted the plugin and returned `state:"ready"` without a kernel restart. |
+| N71 export metadata | Export writes a top-level `app_version` and only `embedding.normalized:true`; import converts legacy `normalization` to `normalized:bool` (missing defaults to `true`). | Wine final package: imported a legacy index with `normalization:null`; the result exposed `normalized:true`. Export produced `app_version:"1.2.1-rc.5.4"`, `app.version:"1.2.1-rc.5.4"`, `embedding.normalized:true`, no `normalization`; 1 file / 1 chunk / 2 dims / 962 bytes. Unit tests assert the same fields. |
+
+Linux full suite: **251 items / 250 passed / 1 ignored** (`local_web_search_tool_via_kernel`, needs public network). Distribution: 100 lib, 38 plugin ×2, 5 kernel, 6 TUI, 4 WebUI ×2, 2 golden, 54 integration (53 passed, 1 ignored). `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, and `scripts/ci.sh` pass; version consistency reports `1.2.1-rc.5.4` across Cargo, the lock file, 12 plugins and both WebUI bundles. Release bench (3 runs, kernel **2,631,680 B**): warm P50 **1.299 / 1.258 / 1.289 ms**, P90 **1.361 / 1.288 / 1.315 ms**; cold P50 **4.696 / 4.614 / 5.426 ms**; RSS **1,920 / 1,920 / 2,048 KiB**; write P95 **6.599 / 7.421 / 7.622 µs**; assemble P95 **0.171 / 0.156 / 0.170 ms**; RPC P95 **0.062 / 0.063 / 0.051 ms**; all eight gates true. All three runs reported `cpu_load_pct:100`, `reliability:"low"`, so `boot_gate_status` and `write_gate_status` are `advisory`; no threshold was relaxed.
+
+Windows x64 cross-compiled **10 exes**; kernel **2,371,584 B**. Final package: `version` prints `1.2.1-rc.5.4 (contract 1.0)`; `doctor` returns `ok:true` with no issues; `serve ready: 1.2.1-rc.5.4`. Wine 6.0.3 with a temporary `bcryptprimitives` stub (not shipped): three `bench --json` runs passed **7/8, 7/8, 7/8**; warm P50 **81.777 / 79.922 / 83.163 ms**; cold **705.954 / 716.008 / 716.284 ms**; RSS **9,600 / 9,600 / 9,600 KiB**; write P95 **4,604.6 / 4,541.2 / 4,619.0 µs**; assemble P95 **0.189 / 0.188 / 0.195 ms**; RPC P95 **0.506 / 0.409 / 0.426 ms**. All runs reported `platform:"windows"`, `reliability:"high"`, `boot_gate_status:"pass"`, `write_gate_status:"pass"`; `cold_spawn_lt_250ms` was the only red gate in all three. Wine is not a Windows baseline.
+
+Package bytes and SHA-256 are recorded in the Release notes; the copies of this report inside the packages intentionally point at the Release assets instead of embedding their own hash. Unverified: N68/N69 and N70 on real Windows hardware, a 1-hour soak, a real `embeddinggemma-2` endpoint in this build, a packaged Windows WebUI/TUI run, a real browser download, near-512 MiB imports, a 20,000-chunk library, and macOS/arm64.
 
 ## v1.2.1-rc.5.3 summary (N69 tool retry + knowledge-base export/import)
 
