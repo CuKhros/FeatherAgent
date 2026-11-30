@@ -12,5 +12,7 @@ pub mod plugin;
 pub mod registry;
 pub mod wasm;
 
-pub use plugin::{PluginError, PluginHost, PluginProc, PluginSpec, PluginState};
+pub use plugin::{
+    PluginError, PluginExit, PluginHost, PluginProc, PluginSpec, PluginStartFailure, PluginState,
+};
 pub use registry::Registry;

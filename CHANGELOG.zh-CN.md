@@ -2,6 +2,22 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.5] - 2026-11-30
+
+### 修复
+- N72：rc.5.4 真机复测确认 N68～N71，但脏内核下第二次外部杀进程后 `provider-ollama` 连续 3 次启动失败并停在 `stopped`。`PluginHost` 现在按插件名给 `ensure_started`、`restart`、`unregister` 加生命周期锁，临界区覆盖“检查 → 终止 → spawn → 插入”。8 线程回归在 rc.5.4 上复现 8 个并发进程，修复后只记录 1 次启动；已停止插件被 8 个线程并发重建时也只启动 1 个替代进程。
+- `PluginProc::terminate` 现在同步记录退出状态；`restart`/`unregister` 把旧进程退出记录复制到宿主级历史，因此 `last_exit` 能跨自动重启保留。
+- `spawn_spec` 最多尝试 4 次，退避 200/400/600 ms（退避合计 1.2 秒），覆盖 Windows Defender 扫描与 `taskkill` 后句柄释放窗口；真正不存在的可执行文件仍不重试。
+
+### 新增
+- `PluginStartFailure { at_ms, attempts, error }`；`plugin.list.live[]` 以 `start_error` 暴露，进程不存在时也能看到最近一次启动失败。
+- WebUI 插件列表/详情显示 `start_error` 与 `last_exit`；启动失败显示“启动失败（N 次）”而不是“按需启动”。中英文 bundle 同步。
+- 回归测试 `concurrent_ensure_started_spawns_one_process` 与 `failed_start_records_attempts_and_error`。
+
+### 文档
+- 归档《Windows真机复测报告-v1.2.1-rc.5.4.md》与 `data/windows-handoff-rc.5.4.csv`；报告索引现为 29 份。
+- 新增 rc.5.5 中英变更说明；README、Windows 测试说明、验证报告、Wire Format 与排查手册同步。
+
 ## [1.2.1-rc.5.4] - 2026-11-30
 
 ### 修复

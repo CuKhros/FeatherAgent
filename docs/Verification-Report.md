@@ -1,8 +1,26 @@
-# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.5.4)
+# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.5.5)
 
-> Date: 2026-11-30 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.5.4` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
+> Date: 2026-11-30 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.5.5` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
 >
 > Principle: **no number without a measurement**. Every number below comes from a real local run. Uncovered items are listed in §8; inference is never presented as measurement.
+
+## v1.2.1-rc.5.5 summary (N72 lifecycle serialization + diagnostics)
+
+rc.5.5 follows the rc.5.4 Windows retest. That report confirmed N68 3/3 `ready`, N69 recovery after two external kills, N70 `[plugin] … 意外退出` + `last_exit`, and N71 `app_version` / `normalized`, all on the reporter's Windows 11 machine. It added one intermittent item, N72: after three N68 toggles, an export and two kills on the same kernel, `provider-ollama` failed three starts with `plugin crashed` and stayed `stopped`; a clean-kernel repeat could not reproduce it.
+
+| Item | Change | Verification |
+|---|---|---|
+| N72 duplicate spawn race | `PluginHost` now holds a per-plugin lifecycle mutex across `ensure_started`, `restart` and `unregister` (check → terminate → spawn → insert). rc.5.4's unlocked path let every concurrent caller pass the "not in map" check and spawn its own process; the last insert won and the rest became orphans. | New `plugin_lifecycle` integration test with eight threads: rc.5.4 produced eight distinct `PluginProc` pointers and eight start-log lines; rc.5.5 produces one pointer and one start. A second phase terminates the process, runs eight concurrent `ensure_started` calls, and observes exactly one replacement. |
+| Spawn and exit diagnostics | `spawn_spec` makes four attempts with 200/400/600 ms backoff. Final failure records `PluginStartFailure { at_ms, attempts, error }`, exposed as `plugin.list.live[].start_error`. `terminate` records the exit synchronously; `restart`/`unregister` copy it into host-level history, so `last_exit` survives automatic restarts. | `failed_start_records_attempts_and_error` asserts a missing executable yields `attempts:1` and a non-empty error without retry. Lifecycle test asserts `last_exit` is present immediately after terminate and still present after restart. |
+| WebUI diagnostics | Plugin list marks a failed start as "启动失败（N 次）"; detail shows `last_exit` and `start_error`. Chinese and English bundles. | Static WebUI tests pass; packaged-browser interaction remains unverified. |
+
+Linux full suite: **253 items / 252 passed / 1 ignored** (`local_web_search_tool_via_kernel`, needs public network). Distribution: 100 lib, 38 plugin ×2, 5 kernel, 6 TUI, 4 WebUI ×2, 2 golden, 53 integration passed + 1 ignored, 2 plugin lifecycle. `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, and `scripts/ci.sh` pass; version consistency reports `1.2.1-rc.5.5` across Cargo, the lock file, 12 plugins and both WebUI bundles. Release bench (3 runs, kernel **2,639,232 B**): warm P50 **1.205 / 1.187 / 1.187 ms**, P90 **1.214 / 1.196 / 1.192 ms**; cold P50 **2.175 / 2.919 / 3.031 ms**; RSS **3,584 / 3,584 / 3,584 KiB**; write P95 **2.714 / 2.654 / 2.644 µs**; assemble P95 **0.137 / 0.128 / 0.126 ms**; RPC P95 **0.047 / 0.041 / 0.040 ms**; all eight gates true. All three reported `cpu_load_pct:62`, `reliability:"high"`, so `boot_gate_status` and `write_gate_status` are `pass`.
+
+Windows x64 cross-compiled **10 exes** (kernel **2,375,680 B**); final zip bytes and SHA-256 are recorded in the Release notes. `objdump -p` shows only Windows system DLLs, no `libgcc`/`libwinpthread`/`libstdc++`.
+
+Wine 6.0.3 smoke (temporary `bcryptprimitives.dll` stub beside the exe, not in the zip): `version` reports `FeatherAgent 1.2.1-rc.5.5`; `doctor` returns `ok:true`, zero issues; `bench` is 6/8 with `boot_gate_status:"pass"` and `write_gate_status:"pass"`; the cold-spawn and idle-RSS gates are red under Wine's process/DLL overhead, as expected. `serve` + two `chat` turns: the first succeeds; after an external SIGKILL of the `provider-mock` plugin, the serve log records `[plugin] provider-mock 意外退出: ExitStatus(ExitStatus(0))` and the second chat succeeds without a kernel restart. A separate start-failure smoke (plugin exe renamed away) returns `provider 崩溃（io: File not found. (os error 2)）` and logs `[plugin] provider-mock 启动放弃（1 次）`; the missing-file class correctly does not retry four times. Wine cannot prove real Windows handle timing, Defender interference, named-pipe concurrency or ConPTY.
+
+The N72 observation itself remains unproven on real Windows; the race fix is verified by the Linux regression, and the dirty-kernel soak is still the acceptance gate.
 
 ## v1.2.1-rc.5.4 summary (plugin spawn/lifecycle + N70/N71)
 

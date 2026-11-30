@@ -1,6 +1,6 @@
 # FeatherAgent 前端契约 · Wire Format v1.0
 
-> 适用版本：FeatherAgent **1.2.1-rc.4.11**（契约 API `1.0`）
+> 适用版本：FeatherAgent **1.2.1-rc.5.5**（契约 API `1.0`）
 > 本文描述**真正在线上传输的字节**，不是设计草案。任何第三方前端（Python / Node / Go / C# / WebSocket 桥）都应按本文实现，不要再靠试错猜测分帧。
 
 ## 1. 传输端点
@@ -376,6 +376,7 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 - 1.2.1-rc.4.9：没有新增帧、端点、事件类型或错误码。`review.warn` 仍是既有事件，payload 增量携带 `source`、`kind`、`model`、`retry`（旧客户端可忽略）。provider 插件的流式 `done` 现在带完整 `text` 与可选 `warn`；这是内核与内置插件之间的协议，不是前端 wire 字段。`review.verdict` 字段不变；N43 与 N45 是解析/提示词行为，不是 wire 变更。
 - 1.2.1-rc.4.8：没有新增帧、端点、事件类型或错误码。`chat.send` 返回值在 `session`、`accepted`、`turn` 之外新增 `run`（u64）；`chat.finished.payload` 新增 `run`（u64），都是增量。订阅共享事件流的客户端应忽略 `run` 不是自己那次 `chat.send` 的 `chat.finished`；否则被强杀的旧回合可能被当成自己的 `stopped` 结果。`session.create` 现在可能先取消同会话旧 holder（属于其他连接）再接管；这是行为修正，不是新方法。
 - 1.2.1-rc.4.7：没有新增帧、端点、事件类型或错误码。`permission_denied` 的 `tool.result` 新增 `hint` 字符串，提示模型不要重复调用同一工具、改用文字完成；旧客户端可忽略。judge evidence 的接受条件只是语义调整（6 个汉字 / 3 个英文词 / 10 个 ASCII 字母数字字符），`review.verdict` 字段不变。数学推导要求是系统提示文本，不是 wire 变更。
+- 1.2.1-rc.5.5：没有新增帧、端点、事件类型或错误码。`plugin.list.live[]` 增量增加 `start_error`（`null` 或 `{at_ms, attempts, error}`）；`last_exit` 形状不变，并额外作为宿主级历史跨自动重启保留。按插件的生命周期串行化、4 次 spawn 窗口与同步退出记录均为内部行为。旧客户端可忽略这两个新增字段。
 - 1.2.1-rc.5.4：没有新增帧、端点、事件类型或错误码。`plugin.list.live[]` 增量增加 `last_exit`（`null` 或 `{at_ms, code, success}`），旧客户端可忽略。插件 spawn/停机、`CREATE_NO_WINDOW`、spawn 重试与 stdin EOF 优雅停止均为内核内部生命周期行为。`kb` 导出增量增加扁平 `app_version`，导入把 `normalization` 统一为 `normalized`；导出包是插件数据，不是前端契约。
 - 1.2.1-rc.5.3：`tool.*` 的技术故障（`Crashed`/`Io`/`Timeout`/`NotReady`，以及 RPC `-32000` 且消息含 `plugin crashed`/`not ready`/`未就绪`）会重启插件并重试一次；业务错误仍是 `tool.error`，不触发重启。新增 `/kb-export`、`/kb-import` 两条已声明命令，仍走既有 `plugin.command`；不改帧、端点、事件类型或错误码。`kb` 导出包只是插件数据文件，不是前端契约。
 - 1.2.1-rc.5.2：`plugin.enable {enabled:true}` 现在先解析运行 spec、启动插件进程并完成 `initialize` 握手，成功后才返回 `enabled:true`；启动/握手失败会回滚注册表并返回 `ERR_INTERNAL`，不再谎报成功。响应形状不变；`plugin.disable` 仍是只注销。这是生命周期保证，不是新帧或新端点。

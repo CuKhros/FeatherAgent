@@ -1,9 +1,10 @@
-# FeatherAgent v1.2.1-rc.5.4 · Windows x64 测试说明
+# FeatherAgent v1.2.1-rc.5.5 · Windows x64 测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.5.4-windows-x64.zip`
-> 二进制内嵌版本：`1.2.1-rc.5.4`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
+> 被测包：`FeatherAgent-1.2.1-rc.5.5-windows-x64.zip`
+> 二进制内嵌版本：`1.2.1-rc.5.5`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
 > Windows 结论仍以你的真机复测为准；Wine 6.0.3 结果只作启动/协议冒烟，不作 Windows 结论。
-> 说明：v1.2.1-rc.5.4 跟进 rc.5.3 真机复测。该报告确认 `kb` 导出/导入往返无损，但 N68 连续 3 轮 `disable→enable` 复现 `plugin crashed`，N69 仍停在 `stopped`，并新报 N70（插件静默消失无日志）与 N71（`app_version`/`normalization` 元数据）。本版加固插件启动与停机：先关 stdin 让插件读 EOF 优雅退出再 kill，canonicalize 可执行路径，spawn 最多 3 次并 100/200 ms 退避，Windows 子进程加 `CREATE_NO_WINDOW`，终止移到进程 map 锁外，并由 100 ms waiter 记录 `last_exit`。导出写扁平 `app_version`，统一只用 `embedding.normalized`。N68/N69 在 Linux 与 Wine 均未复现，因此必须在真实 Windows 11 上复测；真机复测仍是验收判据。`kb` 默认停用；开启后模型工具段出现 `kb.search`，`/help` 追加七条 `/kb-*` 命令。rc.5.3 及更早的历史说明保留在下方。
+> 说明：v1.2.1-rc.5.5 跟进 rc.5.4 真机复测。该报告确认 rc.5.4 四项修复全部生效（N68 3/3 `ready`、N69 两轮杀进程后恢复、N70 `[plugin] … 意外退出` + `last_exit`、N71 元数据正确），并新增 N72：3 轮 toggle、一次导出和两次杀进程后，`provider-ollama` 连续 3 次启动失败并停在 `stopped`。本版按插件名串行化 `ensure_started`/`restart`/`unregister`（rc.5.4 的并发路径已复现 8 个重复进程），spawn 扩到 4 次，暴露 `plugin.list.live[].start_error`，并让 `last_exit` 跨自动重启保留。N72 在干净内核未复现，下方脏内核 soak 仍是验收判据。
+> rc.5.4 说明：v1.2.1-rc.5.4 跟进 rc.5.3 真机复测。该报告确认 `kb` 导出/导入往返无损，但 N68 连续 3 轮 `disable→enable` 复现 `plugin crashed`，N69 仍停在 `stopped`，并新报 N70（插件静默消失无日志）与 N71（`app_version`/`normalization` 元数据）。本版加固插件启动与停机：先关 stdin 让插件读 EOF 优雅退出再 kill，canonicalize 可执行路径，spawn 最多 3 次并 100/200 ms 退避，Windows 子进程加 `CREATE_NO_WINDOW`，终止移到进程 map 锁外，并由 100 ms waiter 记录 `last_exit`。导出写扁平 `app_version`，统一只用 `embedding.normalized`。N68/N69 在 Linux 与 Wine 均未复现，因此必须在真实 Windows 11 上复测；真机复测仍是验收判据。`kb` 默认停用；开启后模型工具段出现 `kb.search`，`/help` 追加七条 `/kb-*` 命令。rc.5.3 及更早的历史说明保留在下方。
 > 排查：回合结束却没有 `chat.finished` 时，先看[排查手册](排查手册.zh-CN.md)——`state=idle` + 180 秒超时是后端卡死信号（N60），不是内核缺陷。
 > 说明：v1.2.1-rc.4.11 加固 rc.4.10H 复测暴露的 **N59**。82 次真机取样里约 14 次出现畸形工具调用，除 1 次外全部恢复为 `ok`；剩下那次以 `finish=tool_calls`、零正文、无 `blocked_fallback` 收场，事件明细未保存。第三次尝试可能换一种措辞失败（例如 `finish=length` 截断），旧兜底只认 `空响应` 与格式错误文案，会漏掉。现在只要本回合记录过 `tool_format` 重试，兜底同样触发：给出文字说明、`model.retry(reason:"blocked_fallback", error=…)` 与 `status:"ok"`。没有受阻工具的纯畸形调用仍按设计判 `failed`。**Windows 结论仍以你的真机复测为准。**
 >
@@ -20,7 +21,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.4\
+D:\FeatherAgent-1.2.1-rc.5.5\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -31,10 +32,10 @@ D:\FeatherAgent-1.2.1-rc.5.4\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.5.4` 后再操作。
+看到 `serve ready: 1.2.1-rc.5.5` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.4
+cd D:\FeatherAgent-1.2.1-rc.5.5
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -249,6 +250,14 @@ v1.2.1-rc.4 回归核对：
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
 
+v1.2.1-rc.5.5 回归核对：
+
+1. **N72：脏内核下连续杀进程后的重建。** 同一个内核上：启用 `kb`，连续 3 轮 `disable → enable`，执行 `/kb-export`，然后 `taskkill /F /IM feather-plugin.exe`；调用会重启 `provider-ollama` 与 `tool` 的工具/对话，再杀一次并再调用。两轮都必须不重启内核恢复；永久 `state:"stopped"` 或 3 次 `plugin crashed` 启动失败即判失败。
+2. **启动诊断。** 启动失败时 `plugin.list.live[]` 必须含 `start_error`，带 `at_ms`、`attempts`（重试耗尽后为 4）与非空 `error`；成功启动后必须为 `null`。日志应出现 `[plugin] <name> 启动失败（第 N 次）: …`，耗尽时出现 `启动放弃（N 次）`。
+3. **退出历史跨重启保留。** 只杀 `feather-plugin.exe kb`；确认 `last_exit` 非空，再执行 `kb-stats` 触发重启。`plugin.list.live[kb].last_exit` 仍应保留旧退出码/时间，而不是变成 `null`。
+4. **WebUI 诊断。** 启动失败的插件在列表里显示“启动失败（N 次）”；详情显示 `last_exit` 与 `start_error`。
+5. **rc.5.4 保留项。** 复跑下方 N68 3/3、N69 恢复、N70 外部杀进程与 N71 元数据检查。
+
 v1.2.1-rc.5.4 回归核对：
 
 1. **N68：关闭→启用后插件必须真的活着（3/3）。** 干净内核启用 `kb`，连续 3 轮：关闭 → 启用 → 执行 `kb-stats`。每次 enable 必须返回 `enabled:true`；`plugin.list.live[kb].state` 必须是 `ready`；`kb-stats` 必须返回知识库文本，不能出现 `plugin crashed`；全程不得重启内核。若某轮失败，保存 serve 的 stdout/stderr（含 `[plugin] ... 启动失败`）与 `plugin.list.live[].last_exit`。
@@ -452,7 +461,7 @@ v1.2.1 追加核对：
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.4-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.5-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`，以及 12 个插件清单（含 `plugins/kb/plugin.json`）。

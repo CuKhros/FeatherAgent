@@ -1,0 +1,6 @@
+version,scenario,model,status,score,full_score,baseline_score,seconds,baseline_seconds,detail
+v1.2.1-rc.5.4,N68_disable_enable,qwen3.5:4b,pass,,,,,,3/3 disable then enable returned ready; each round files=0 chunks=0 dim=0 and kb-stats succeeded
+v1.2.1-rc.5.4,N69_crash_recovery,qwen3.5:4b,pass,,,,,,two external taskkill rounds; fs.list and kb.search recovered without kernel restart; plugin.list reported crashed plus last_exit code 1
+v1.2.1-rc.5.4,N70_exit_visibility,qwen3.5:4b,pass,,,,,,kernel printed [plugin] name 意外退出 ExitStatus(1) and plugin.list.live[] last_exit had at_ms and code; null before crash
+v1.2.1-rc.5.4,N71_export_metadata,qwen3.5:4b,pass,,,,,,export app_version=1.2.1-rc.5.4 and embedding.normalized=true; normalization absent; dim 0 because the index was empty
+v1.2.1-rc.5.4,N72_dirty_provider_restart,qwen3.5:4b,fail,,,,,,after 3 N68 toggles + export + one kill, a second kill left provider-ollama stopped; three starts reported plugin crashed; storage init failure appeared; clean-kernel 4/4 recovery attempts did not reproduce

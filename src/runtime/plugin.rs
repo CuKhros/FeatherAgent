@@ -57,6 +57,15 @@ pub struct PluginExit {
     pub success: bool,
 }
 
+/// 最近一次启动失败：进程没有活下来，`plugin.list` 仍要能看到原因。
+/// N72 的 provider-ollama 在脏内核下连续启动失败，过去只剩一个 `stopped`。
+#[derive(Debug, Clone, Serialize)]
+pub struct PluginStartFailure {
+    pub at_ms: u64,
+    pub attempts: u32,
+    pub error: String,
+}
+
 impl std::fmt::Display for PluginError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -432,20 +441,31 @@ impl PluginProc {
             unsafe { libc::kill(pid, libc::SIGTERM) };
         }
         let deadline = Instant::now() + grace;
+        let mut status = None;
         while Instant::now() < deadline {
             {
                 let mut c = self.child.lock();
-                if let Ok(Some(_)) = c.try_wait() {
-                    *self.state.write() = PluginState::Stopped;
-                    return;
+                if let Ok(Some(s)) = c.try_wait() {
+                    status = Some(s);
+                    break;
                 }
             }
             thread::sleep(Duration::from_millis(20));
         }
-        let mut c = self.child.lock();
-        let _ = c.kill();
-        let _ = c.wait();
-        *self.state.write() = PluginState::Stopped;
+        if status.is_none() {
+            let mut c = self.child.lock();
+            let _ = c.kill();
+            if let Ok(s) = c.wait() {
+                status = Some(s);
+            }
+        }
+        // 同步落一次 exit：调用方紧接着 restart 时，get/list 立刻能读到旧进程退出码，
+        // 不用等 100ms 的 waiter 线程（N72 诊断依赖这个时序）。
+        if let Some(status) = status {
+            self.record_exit(status);
+        } else {
+            *self.state.write() = PluginState::Stopped;
+        }
     }
 
     /// 记录一次失败；返回是否应熔断（连续 3 次）。
@@ -473,7 +493,10 @@ impl Drop for PluginProc {
         let _ = self.stdin.lock().take();
         let mut c = self.child.lock();
         let _ = c.kill();
-        let _ = c.wait();
+        if let Ok(status) = c.wait() {
+            drop(c);
+            self.record_exit(status);
+        }
     }
 }
 
@@ -533,6 +556,11 @@ pub struct PluginHost {
     call_timeout: Duration,
     restarts: AtomicU32,
     env: Vec<(String, String)>,
+    /// 每个插件一条生命周期锁：ensure_started/restart/unregister 必须串行，
+    /// 否则并发请求会各自 spawn 一个进程，最后互相覆盖并留下孤儿（N72）。
+    lifecycle: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    start_failures: RwLock<HashMap<String, PluginStartFailure>>,
+    last_exits: RwLock<HashMap<String, PluginExit>>,
 }
 
 impl PluginHost {
@@ -544,7 +572,18 @@ impl PluginHost {
             call_timeout,
             restarts: AtomicU32::new(0),
             env,
+            lifecycle: Mutex::new(HashMap::new()),
+            start_failures: RwLock::new(HashMap::new()),
+            last_exits: RwLock::new(HashMap::new()),
         }
+    }
+
+    fn lifecycle_slot(&self, name: &str) -> Arc<Mutex<()>> {
+        self.lifecycle
+            .lock()
+            .entry(name.to_string())
+            .or_insert_with(|| Arc::new(Mutex::new(())))
+            .clone()
     }
 
     fn spawn_spec(&self, mut spec: PluginSpec) -> Result<Arc<PluginProc>, PluginError> {
@@ -553,10 +592,16 @@ impl PluginHost {
         if let Ok(p) = std::fs::canonicalize(&spec.program) {
             spec.program = p;
         }
+        // 4 次、退避合计 1.2s：覆盖 Windows Defender 扫描新 exe / 刚 kill 后
+        // 句柄尚未释放的瞬时窗口。不是业务层重试，失败仍会如实上报。
+        const MAX_ATTEMPTS: usize = 4;
         let mut last_err = None;
-        for attempt in 0..3 {
+        for attempt in 0..MAX_ATTEMPTS {
             match PluginProc::spawn(spec.clone(), &self.sandbox, self.call_timeout, &self.env) {
-                Ok(p) => return Ok(p),
+                Ok(p) => {
+                    self.start_failures.write().remove(&spec.name);
+                    return Ok(p);
+                }
                 Err(e) => {
                     let retryable = match &e {
                         PluginError::Crashed | PluginError::Timeout | PluginError::NotReady => true,
@@ -568,16 +613,30 @@ impl PluginHost {
                         }
                         _ => false,
                     };
+                    let detail = e.to_string();
                     last_err = Some(e);
-                    if !retryable || attempt == 2 {
+                    let attempt_no = attempt + 1;
+                    if !retryable || attempt_no == MAX_ATTEMPTS {
+                        self.start_failures.write().insert(
+                            spec.name.clone(),
+                            PluginStartFailure {
+                                at_ms: crate::util::now_ms() as u64,
+                                attempts: attempt_no as u32,
+                                error: detail.clone(),
+                            },
+                        );
+                        eprintln!(
+                            "[plugin] {} 启动放弃（{attempt_no} 次）: {detail}",
+                            spec.name
+                        );
                         break;
                     }
+                    let delay = 200 * attempt_no as u64;
                     eprintln!(
-                        "[plugin] {} 启动失败（第 {} 次），100–300ms 后重试",
-                        spec.name,
-                        attempt + 1
+                        "[plugin] {} 启动失败（第 {attempt_no} 次）: {detail}；{delay}ms 后重试",
+                        spec.name
                     );
-                    thread::sleep(Duration::from_millis(100 * (attempt + 1) as u64));
+                    thread::sleep(Duration::from_millis(delay));
                 }
             }
         }
@@ -602,12 +661,18 @@ impl PluginHost {
     /// 确保插件进程存在且可握手；`plugin.enable` 用它避免“注册表已启用、
     /// 进程仍是 Crashed/Stopped”的假成功（N68）。
     pub fn ensure_started(&self, name: &str) -> Result<Arc<PluginProc>, PluginError> {
+        let slot = self.lifecycle_slot(name);
+        let _guard = slot.lock();
+        self.ensure_started_locked(name)
+    }
+
+    fn ensure_started_locked(&self, name: &str) -> Result<Arc<PluginProc>, PluginError> {
         // 缓存里的进程如果已经崩溃/停止，不能继续把它交给调用方：
         // 一次 kb.search 或 provider 的瞬时崩溃不应污染后续所有请求。
         let existing = self.procs.read().get(name).cloned();
         if let Some(p) = existing {
             if matches!(p.state(), PluginState::Crashed | PluginState::Stopped) {
-                return self.restart(name);
+                return self.restart_locked(name);
             }
             return Ok(p);
         }
@@ -624,9 +689,22 @@ impl PluginHost {
 
     /// 崩溃后重启（重试 1 次用），并清空失败计数。
     pub fn restart(&self, name: &str) -> Result<Arc<PluginProc>, PluginError> {
+        let slot = self.lifecycle_slot(name);
+        let _guard = slot.lock();
+        self.restart_locked(name)
+    }
+
+    fn restart_locked(&self, name: &str) -> Result<Arc<PluginProc>, PluginError> {
         let old = self.procs.write().remove(name);
         if let Some(old) = old {
             old.terminate(Duration::from_millis(300));
+            if let Some(exit) = old.last_exit() {
+                self.last_exits.write().insert(name.to_string(), exit);
+            }
+            // Windows 上进程对象/文件句柄释放比 wait 返回稍晚；给 CreateProcess
+            // 一个很短的落地窗口，避免紧接着 spawn 时撞上共享冲突。
+            #[cfg(windows)]
+            thread::sleep(Duration::from_millis(50));
         }
         self.restarts.fetch_add(1, Ordering::Relaxed);
         let spec = self
@@ -643,11 +721,17 @@ impl PluginHost {
 
     /// 停用一个已启用的插件：从注册表移除运行规格并终止进程。
     pub fn unregister(&self, name: &str) {
+        let slot = self.lifecycle_slot(name);
+        let _guard = slot.lock();
         self.specs.write().remove(name);
         let old = self.procs.write().remove(name);
         if let Some(p) = old {
             p.terminate(Duration::from_millis(300));
+            if let Some(exit) = p.last_exit() {
+                self.last_exits.write().insert(name.to_string(), exit);
+            }
         }
+        self.start_failures.write().remove(name);
     }
 
     pub fn list(&self) -> Vec<(String, PluginState, Option<PluginManifest>)> {
@@ -665,8 +749,17 @@ impl PluginHost {
     }
 
     /// 最近一次子进程退出信息；供 `plugin.list` 诊断 N70 这类静默退出。
+    /// 进程被 restart 移除后仍保留在 host 级历史里。
     pub fn last_exit(&self, name: &str) -> Option<PluginExit> {
-        self.procs.read().get(name).and_then(|p| p.last_exit())
+        if let Some(exit) = self.procs.read().get(name).and_then(|p| p.last_exit()) {
+            return Some(exit);
+        }
+        self.last_exits.read().get(name).cloned()
+    }
+
+    /// 最近一次启动失败（含尝试次数与最后错误）；成功启动后清空。
+    pub fn start_failure(&self, name: &str) -> Option<PluginStartFailure> {
+        self.start_failures.read().get(name).cloned()
     }
 
     pub fn stop_all(&self) {

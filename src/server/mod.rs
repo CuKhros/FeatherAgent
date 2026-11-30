@@ -842,6 +842,7 @@ fn dispatch(
                     "state": st,
                     "manifest": m,
                     "last_exit": kernel.plugins.last_exit(n),
+                    "start_error": kernel.plugins.start_failure(n),
                 })).collect::<Vec<_>>(),
             }))
         }

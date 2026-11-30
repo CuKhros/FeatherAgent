@@ -67,6 +67,28 @@ pub(crate) fn main() {
         cancelled: Mutex::new(HashSet::new()),
     });
 
+    // 仅测试构建：记录每次插件进程启动，并可选延迟握手，用于复现并发重建竞态。
+    // 发布包不会编译这段代码，不影响启动开销。
+    #[cfg(debug_assertions)]
+    {
+        use std::io::Write as _;
+        if let Ok(path) = std::env::var("FEATHER_PLUGIN_START_LOG") {
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+            {
+                let _ = writeln!(f, "{} {}", std::process::id(), role);
+            }
+        }
+        if let Some(ms) = std::env::var("FEATHER_PLUGIN_START_DELAY_MS")
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+        {
+            thread::sleep(Duration::from_millis(ms));
+        }
+    }
+
     let stdin = std::io::stdin();
     let mut lock = stdin.lock();
     loop {

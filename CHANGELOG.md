@@ -2,6 +2,22 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.5] - 2026-11-30
+
+### Fixed
+- N72: the rc.5.4 retest confirmed N68–N71, but on a dirty kernel a second external kill left `provider-ollama` at `stopped` after three failed starts. `PluginHost` now takes a per-plugin lifecycle mutex around `ensure_started`, `restart` and `unregister`, covering check → terminate → spawn → insert. An eight-thread regression reproduced eight concurrent spawns on rc.5.4 and records exactly one after the fix; a stopped plugin restarted by eight threads also starts exactly one replacement.
+- `PluginProc::terminate` records the exit status synchronously, and `restart`/`unregister` copy the old process's exit into a host-level history, so `last_exit` survives automatic restarts.
+- `spawn_spec` now makes four attempts with 200/400/600 ms backoff (1.2 s of backoff in total), covering Windows Defender scans and the post-`taskkill` handle-release window. Missing executables are still not retried.
+
+### Added
+- `PluginStartFailure { at_ms, attempts, error }`; `plugin.list.live[]` exposes it as `start_error`, so a failed start is visible even when no process exists.
+- WebUI plugin list/detail shows `start_error` and `last_exit`; a failed start is labeled "启动失败（N 次）" instead of "按需启动". Chinese and English bundles are both updated.
+- Regression tests `concurrent_ensure_started_spawns_one_process` and `failed_start_records_attempts_and_error`.
+
+### Docs
+- Archived `Windows真机复测报告-v1.2.1-rc.5.4.md` and `data/windows-handoff-rc.5.4.csv`; the report index is now 29.
+- Added bilingual rc.5.5 change notes; updated README, Windows test guide, verification report, Wire Format and troubleshooting.
+
 ## [1.2.1-rc.5.4] - 2026-11-30
 
 ### Fixed

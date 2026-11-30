@@ -670,12 +670,13 @@
     for (const r of regs) {
       const live = pluginLive(r.name);
       const enabled = r.enabled !== false;
+      const startError = live.start_error;
       const row = document.createElement("div");
       row.className = "plugin-row";
       const info = document.createElement("div");
       info.className = "plugin-info";
       info.innerHTML = `<div><strong>${esc(r.name)}</strong> <span class="tag">${esc(r.category || "plugin")}</span></div>
-        <div class="plugin-meta">${enabled ? (live.state === "ready" ? "Running" : "Start on demand") : "Disabled"} · ${esc((r.blake3 || "").slice(0, 12))}</div>
+        <div class="plugin-meta">${enabled ? (live.state === "ready" ? "Running" : startError ? `Start failed (${esc(startError.attempts)} attempts)` : "Start on demand") : "Disabled"} · ${esc((r.blake3 || "").slice(0, 12))}</div>
         <code>${esc(r.program || "")}</code>`;
       const acts = document.createElement("div");
       acts.className = "plugin-actions";
@@ -906,6 +907,10 @@
     const enabled = r.enabled !== false;
     const caps = Array.isArray(m.capabilities) ? m.capabilities : [];
     const perms = Array.isArray(m.permissions) ? m.permissions : [];
+    const lastExit = live.last_exit ? JSON.stringify(live.last_exit) : "-";
+    const startError = live.start_error
+      ? `${live.start_error.attempts} attempts / ${live.start_error.error}`
+      : "-";
     const head = `
       <div class="settings-section">
         <div class="section-title">Plugin Manifest</div>
@@ -920,6 +925,8 @@
           <div><span>permissions</span><code>${esc(perms.join(", ") || "-")}</code></div>
           <div class="wide"><span>program</span><code>${esc(r.program || "-")}</code></div>
           <div class="wide"><span>blake3</span><code>${esc(r.blake3 || "-")}</code></div>
+          <div class="wide"><span>last_exit</span><code>${esc(lastExit)}</code></div>
+          <div class="wide"><span>start_error</span><code>${esc(startError)}</code></div>
         </div>
       </div>`;
 
