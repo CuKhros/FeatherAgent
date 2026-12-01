@@ -2,6 +2,26 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.11] - 2026-12-01
+
+### 变更
+- 模型上下文窗口默认值从 8,192 提升到 **16,384 tokens**，覆盖 `Config`、`ModelProfile`、TUI/WebUI 回退、mock provider 探测与 kernel bench 配置。512–131,072 校验范围不变；`data/config.json` 的显式值仍然优先。
+- `kb.search` 改为检索优先（N77）：系统提示与工具描述要求，涉及项目资料、内部文档、设备、配置、流程、报告或“知识库”的问题必须先检索；命中不足才回退模型知识，并说明未命中。
+
+### 新增
+- N76 缓解：`spawn_probe` 显示 `no_window(/D)`、`no_window(/C)`、`detached(/D)` 全部失败时，宿主在 60 秒内对新插件启动直接快速失败，返回 `spawn 通道不可用 … 请重启内核（serve）后重试`，不再重复 4 次退避（每题约 68 秒）。任一 spawn 成功或 `plugin.selftest` 成功会清除熔断。
+- `plugin.list` 新增顶层 `start_failures` 映射，不依赖 `live[]`；插件被停用或移除后，最近一次启动失败仍可见。
+- WebUI `kb` 面板支持多文件（`<input type="file" multiple>`），按队列逐个执行 `file.attach` → `kb-add` → 下一个文件，显示 `队列 i/N` 与最终成功/失败计数。单文件超过 8 MiB 只拒绝该文件；队列运行期间重复触发会被忽略，按钮在 `finally` 中恢复。
+- 归档 `Windows真机复测报告-v1.2.1-rc.5.10H.md`；报告索引变为 38。
+
+### 验证
+- Linux 全量：**265 项、264 通过、1 ignored**（`local_web_search_tool_via_kernel`，需要公网）。Clippy `-D warnings` 与 `scripts/ci.sh` 通过。
+- 真实 headless Chromium 对本地内核做端到端：在 WebUI `kb` 面板一次选择两个文件，得到 `队列完成：成功 2，失败 0`；索引按选择顺序写入 2 个文件 / 2 个块，无控制台错误。
+
+### 说明
+- N75 已在真机确认（`options.num_ctx:22784`）；rc.5.11 不再改动。
+- N72 仍开放。快速失败只降低日常代价；旧 data 同内核两轮 Windows soak 仍是唯一关闭判据。
+
 ## [1.2.1-rc.5.10H] - 2026-12-01
 
 ### 修复

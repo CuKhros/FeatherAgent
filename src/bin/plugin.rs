@@ -325,7 +325,7 @@ fn provider_mock(method: &str, params: &Value, io: &Arc<Io>, id: u64) -> Result<
             "capabilities": ["chat", "stream", "tools", "embed"],
             "model": params.get("model").cloned().unwrap_or(json!("mock-7b")),
             "models": [params.get("model").cloned().unwrap_or(json!("mock-7b"))],
-            "context_window": 8192,
+            "context_window": 16_384,
         })),
         "embed" => {
             let text = params.get("text").and_then(|x| x.as_str()).unwrap_or("");

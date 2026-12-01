@@ -1,9 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.10H · Windows x64 Test Guide
+# FeatherAgent v1.2.1-rc.5.11 · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.5.10H-windows-x64.zip`
-> Embedded build version: `1.2.1-rc.5.10H`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
+> Package under test: `FeatherAgent-1.2.1-rc.5.11-windows-x64.zip`
+> Embedded build version: `1.2.1-rc.5.11`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
 > Baseline for Windows conclusions: your real-hardware run below. Wine 6.0.3 results are startup/protocol smoke only.
-> Note: v1.2.1-rc.5.10H follows the rc.5.9 retest and the revised knowledge-base report. It fixes **N75**: `context_window` is passed to the provider and mapped to Ollama `num_ctx`, so a `kb.search` result is no longer rejected because FA thought it had 22K while Ollama used 4K. For **N72**, `plugin.selftest` returns `spawn_probe`, `start_failure` carries `spawn_probe` / `job`, and the host probes after the first exit 5 and may switch to `DETACHED_PROCESS` or `CREATE_BREAKAWAY_FROM_JOB`. rc.5.9's probe already showed `cmd /C exit 0` from the kernel returns **5** while the same command from a normal Python process returns **0**; this is a child-process-channel problem, not the plugin binary. N72 remains **open**; the old-data same-kernel two-round soak is still the acceptance gate.
+> Note: v1.2.1-rc.5.11 follows the rc.5.10H real-hardware retest. N75 (`num_ctx`) passed on hardware and is unchanged. The default `context_window` is raised to **16,384**; `kb.search` is retrieval-first for project material, internal documents, devices, configuration, process, reports, or any mention of the knowledge base (N77). When `spawn_probe` shows all three Windows spawn variants dead, a new plugin start fast-fails for 60 s with a restart hint, and `plugin.list` exposes a top-level `start_failures` map (N76 mitigation; N72 remains **open**). The rc.5.10H report still measured old `data/` at **0/3** in both soak rounds and `spawn_probe` at exit 5 for all three variants; the old-data same-kernel two-round soak remains the N72 acceptance gate.
 > Note: v1.2.1-rc.5.8 followed the rc.5.7 report. That report attributed N72 to accumulated `data/` state: old `data/` failed both soak rounds, a clean `data/` passed both, and restoring the old directory reproduced the failure. The later rc.5.4–rc.5.8 bisection did **not** reproduce it, so the current reading is intermittent/flaky, not a deterministic old-data trigger. The rc.5.8 build itself adds built-in registry self-healing (stale absolute `program` paths are refreshed from the current `plugins/<name>/plugin.json` with `enabled` preserved), a host-wide plugin-spawn gate, and `workspace_root` validation. N72 is **not declared fixed**; the acceptance gate is still the **old-data** same-kernel two-round soak below.
 > Note: v1.2.1-rc.5.7 followed the rc.5.6 hardware retest. That report confirmed the rc.5.6 diagnostics and described N72 as deterministic: round 1 passed, then round 2 on the same kernel failed at the first toggle before any new kill, with `exit.code=5` (`ERROR_ACCESS_DENIED`), empty stderr, 142 ms elapsed, `reaped=0`, and `job.total_processes=336` / `total_terminated_processes=0`. This build explicitly `take()`s and closes the `Child` on every post-create failure (N73), probes exited processes before reusing a cached `Ready` process, adds `closed_attempts` / `start_failure.child_closed`, adds `JobStatus.pid`, and writes a `FEATHER_TRACE_SPAWN` breadcrumb (N74). N72 is **not declared fixed**; the same-kernel two-round soak below remains the acceptance gate. The later bisection did not reproduce this determinism; keep it as history, not as the current trigger model.
 > rc.5.4 note: v1.2.1-rc.5.4 followed the rc.5.3 hardware retest. That report confirmed lossless `kb` export/import but reproduced N68 3/3 (`disable→enable` → `plugin crashed`), found N69 still stuck at `stopped`, N70 (a plugin disappearing with no kernel log) and N71 (`app_version` / `normalization` metadata). This build hardens plugin startup and shutdown: close stdin for EOF before killing, canonicalize the executable path, retry spawn three times with 100/200 ms backoff, use `CREATE_NO_WINDOW` on Windows, terminate outside the process-map lock, and record `last_exit` from a 100 ms waiter. Exports now write a flat `app_version` and canonical `embedding.normalized`. N68/N69 did not reproduce on Linux or Wine, so this package must be tested on real Windows 11; that retest remains the acceptance gate. `kb` is disabled by default; when enabled it adds `kb.search` and seven `/kb-*` commands. Historical rc.5.3 and earlier notes are kept below for context.
@@ -23,7 +23,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.10H\
+D:\FeatherAgent-1.2.1-rc.5.11\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -34,10 +34,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.5.10H`, then continue.
+Wait for `serve ready: 1.2.1-rc.5.11`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.10H
+cd D:\FeatherAgent-1.2.1-rc.5.11
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -252,12 +252,14 @@ v1.2.1-rc.4 regression checks:
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
 
-v1.2.1-rc.5.10H regression checks:
+v1.2.1-rc.5.11 regression checks:
 
-1. **N75: `num_ctx` is actually sent.** Keep a real Ollama without a `num_ctx` model variant. Set FA `context_window=32768`, enable a KB with at least 5 hits, and ask the question that failed on rc.5.9. After `kb.search`, the turn must finish `status:"ok"` instead of `chat.finished.error` = `HTTP 400: the prompt is longer than the context length`. Record `ctx.snapshot.window_tokens=32768` and, if `ollama ps` exposes a `CONTEXT` column, its value. Also check `plugin_settings.kb.top_k=5` returns 5 hits. A failure with a default-window Ollama and a long KB prompt is an N75 regression.
-2. **N72: probe is visible in RPC and start_failure.** Run `plugin.selftest`; the JSON must include `spawn_probe`. Force a retryable plugin failure (temporarily rename one plugin exe, or point `program` at an invalid file), then read `plugin.list.live[].start_error` / `start_failure`: it must include `spawn_probe` and a `job` object. The serve log must include `spawn 通道探测（重试前）` after the first exit 5, and, if the mode changed, `spawn 创建标志切换: 0x...`. Record the first exit code, the probe string, and whether the next attempt used `detached` or `no_window+breakaway`. Do **not** mark N72 fixed from a single success.
-3. **Release docs whitelist.** The zip's `docs/` must contain only the 8 run/test documents plus `README.md`: Windows test guide, verification report, troubleshooting, current change notes (EN/ZH), and no historical version notes, architecture/audit files or `model-test-reports/`. `START-HERE.md` and `START-HERE.zh-CN.md` must still exist at the package root.
-4. **N75 boundary.** With `context_window=512` (the minimum), a normal short prompt must still work; with a value above 131072, config validation must reject it. Do not use a model variant that already pins `num_ctx` for this check.
+1. **Default 16k.** Delete or rename `data/config.json`, start fresh, and `config.get` must return `context_window:16384`; the TUI/WebUI settings default must also show 16,384. Saving 512 or 131072 must work; 131073 must be rejected. A value already saved in an old config must not be silently overwritten.
+2. **N77: retrieval trigger rate.** Enable `kb`, index at least eight project documents, and ask eight questions about what the docs say, a device address, a process, or a report conclusion, without saying "knowledge base". Record per question whether `tool.call(kb.search)` appeared, how many hits `tool.result` returned, and the final answer. The rc.5.10H baseline was 1/12; this version should retrieve first on this class of question. If the model still answers from memory, attach the question and event chain.
+3. **N76: spawn-channel fast fail.** First get `plugin.selftest` to return `ok:false` with all three `spawn_probe` variants failing. Then `plugin.enable` a `stopped` plugin or make its first call: it must return `spawn 通道不可用 … 请重启内核` in about one second, not the old ~68-second wait; `plugin.list.start_failures["<name>"].attempts` must be 0 or 1 and carry `spawn_probe` / `job`. After a kernel restart the same operation must recover. **Do not fake this check without the all-variants-failed condition.**
+4. **N75 regression.** Keep a real Ollama, set `context_window=32768`, use a KB with at least five hits, and ensure the turn finishes `status:"ok"` after `kb.search`; record `ctx.snapshot.window_tokens=32768`. The request body must carry `options.num_ctx:32768`. A failure with a default-window Ollama and a long KB prompt is an N75 regression.
+5. **WebUI multi-file queue.** In the `kb` plugin panel, select three small UTF-8 files at once. The status must advance `Queue 1/3` → `2/3` → `3/3`; each file must complete `file.attach` and `kb-add` before the next starts; the final result must report 3 added. Then include one file over 8 MiB: it must be rejected but the remaining files must still be added. `kb-stats` must show the expected file count.
+6. **Release docs whitelist.** The zip's `docs/` must contain only the 8 run/test documents plus `README.md`: Windows test guide, verification report, troubleshooting, current change notes (EN/ZH), and no historical version notes, architecture/audit files or `model-test-reports/`. `START-HERE.md` and `START-HERE.zh-CN.md` must still exist at the package root.
 
 v1.2.1-rc.5.9 regression checks (carried forward):
 
@@ -267,7 +269,7 @@ v1.2.1-rc.5.9 regression checks (carried forward):
 3. **Old-data two-round soak (N72 acceptance).** Unchanged: back up the old `data/`, run two full rounds on one kernel, and use a clean `data/` only as the control. Record `plugin.selftest` (`ok`, `closed_attempts`, `reaped`, `live`, `job.pid`, active/total/terminated) and the new probe line.
 4. **Heavy-KB diagnostic (not a closure criterion).** With `kb` enabled, add 7 source files / about 259 chunks, run `/kb-export` (about 9.2 MB), `/kb-import`, then immediately enable `provider-ollama` and `storage` and run `plugin.selftest`. Record whether spawn returns exit 5 and what the probe says. All three 2026-12-01 crashes happened after this kind of load.
 5. **Job wording.** When `total>0` and `terminated==0`, the summary must not say “handle leak”; it must say the counter was not updated and that the active count is authoritative.
-6. **Package integrity.** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.10H-windows-x64.zip -Algorithm SHA256` must match the Release asset; record the kernel exe size and confirm system-DLL-only imports.
+6. **Package integrity.** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.11-windows-x64.zip -Algorithm SHA256` must match the Release asset; record the kernel exe size and confirm system-DLL-only imports.
 
 v1.2.1-rc.5.8 regression checks:
 
@@ -333,7 +335,7 @@ v1.2.1-rc.5.1 regression checks:
 4. **N64: args type.** Call `plugin.command` with `args:["ocean.txt"]`; it must return `args 必须是字符串`, not “缺少文件路径”.
 5. **N66: explicit disable.** Call `plugin.enable` with `{"name":"kb","enabled":false}`; the result must be `enabled:false`, `/help` must drop the `kb-*` commands, and the next chat's tool section must drop `kb.search`.
 6. **Default values.** Open `/plugins` → `kb` without saving first. `provider`, `model`, `top_k`, `chunk_chars`, `overlap`, `min_score` and `timeout_secs` must show declared defaults; pressing Save must succeed without “需配置”.
-7. **WebUI KB panel.** Open the WebUI plugin page, choose a local UTF-8 file, click **Upload and add**, then run `/kb-list` and `/kb-search`; the file must appear and be searchable. Also run `/kb-remove` and `/kb-stats` from the same panel.
+7. **WebUI KB panel.** Open the WebUI plugin page, select multiple local UTF-8 files, click **Upload and queue**, wait for each to finish, then run `/kb-list` and `/kb-search`; every file must appear and be searchable. Also run `/kb-remove` and `/kb-stats` from the same panel.
 8. **N67: missing list path.** Ask the model to list a non-existent directory; the turn must emit `tool.error` for `tool.fs.list` and still finish `ok`, not spin with no result.
 
 v1.2.1-rc.5 regression checks:
@@ -510,13 +512,13 @@ v1.2.1 additional checks:
 - N14: 4B models can drift on multi-task long flows; use a ≥7B exec model and repeat the test baseline. Single 4B runs are observational.
 - Old `<workspace_root>/<session>/` empty directories are not auto-cleaned; delete manually after confirming they are empty.
 - WebUI Markdown/icons were verified in a real Linux browser; TUI Markdown is unit-tested only. rc.5.2's plugin-command relay, N68 enable lifecycle and KB flow have Linux integration coverage; Windows TUI keyboard remains untested.
-- Wine 6.0.3 smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.5.10H (contract 1.0)`; `doctor` passes; `doctor --job` returns `pid:32`, `in_job:false`; `FEATHER_TRACE_SPAWN=1` prints the spawn trace; `serve ready: 1.2.1-rc.5.10H`; `chat` returns `status:"ok"`. Three `bench --json` runs complete at **6/8** gates each; `cold_spawn_lt_250ms` and `rss_le_15mb` are red under Wine. Warm P50 **89.322 / 89.042 / 92.287 ms**; cold **448.368 / 467.455 / 443.871 ms**; RSS **18,688 / 18,560 / 18,432 KiB**; write P95 **4,697.8 / 4,666.0 / 4,696.0 µs**. `platform:"windows"`, `reliability:"high"`, boot/write `pass`. This is a smoke result, not a Windows conclusion; the stub is **not** in the package.
+- Wine 6.0.3 smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.5.11 (contract 1.0)`; `doctor --root .` is `ok:true` with zero issues; `doctor --job` returns `pid:32`, `in_job:false`; `serve ready: 1.2.1-rc.5.11`; `chat` returns `status:"ok"` and `ctx.snapshot.window_tokens=16384`; `plugin.selftest` returns `ok:true`, `elapsed_ms:286`, `live:1`, `spawn_probe` all three variants `ok`. Three `bench --json` runs complete at **6/8** gates each; `boot_lt_100ms` and `cold_spawn_lt_250ms` are red under Wine. Warm P50 **135.307 / 148.826 / 141.598 ms**; cold **671.104 / 640.501 / 663.814 ms**; RSS **9,856 / 9,984 / 9,984 KiB**; write P95 **4,621.0 / 4,484.7 / 4,486.9 µs**; assemble P95 **0.218 / 0.248 / 0.182 ms**; RPC P95 **0.715 / 0.910 / 0.645 ms**. `platform:"windows"`, `reliability:"high"`, write gate `pass`. This is a smoke result, not a Windows conclusion; the stub is **not** in the package.
 - Still untested: high-DPI/Chinese rendering, real Ollama 7B/4B metrics, proxy environments, network/sync drives, 24h soak.
 
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.10H-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.11-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and 12 plugin manifests including `plugins/kb/plugin.json`.

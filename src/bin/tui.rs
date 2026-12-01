@@ -542,7 +542,7 @@ impl App {
             context_window: cfg
                 .get("context_window")
                 .and_then(|x| x.as_u64())
-                .unwrap_or(8192)
+                .unwrap_or(16_384)
                 .to_string(),
             max_turns: cfg
                 .get("max_turns")
@@ -944,7 +944,7 @@ impl App {
                                 format!("{:.2}", (v + dir as f64 * 0.05).clamp(0.0, 2.0));
                         }
                         5 => {
-                            let v = s.context_window.parse::<u64>().unwrap_or(8192) as i64;
+                            let v = s.context_window.parse::<u64>().unwrap_or(16_384) as i64;
                             s.context_window =
                                 (v + dir as i64 * 256).clamp(512, 131072).to_string();
                         }
@@ -2580,7 +2580,7 @@ fn draw(f: &mut Frame, app: &mut App) {
         ctx_lines.push(Line::from("（尚无快照，发送一条消息后出现）"));
     } else {
         let st = &app.ctx["stats"];
-        let window = st["window_tokens"].as_u64().unwrap_or(8192) as usize;
+        let window = st["window_tokens"].as_u64().unwrap_or(16_384) as usize;
         let total_tokens = st["total_tokens"].as_u64().unwrap_or(0) as usize;
         let pct = total_tokens
             .saturating_mul(100)

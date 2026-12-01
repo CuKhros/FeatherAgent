@@ -93,6 +93,23 @@ fn spawn_flags() -> u32 {
     SPAWN_FLAGS.load(Ordering::Relaxed)
 }
 
+/// rc.5.11：判断 `spawn_probe` 是否证明三条 Windows 创建路径全部失败。
+/// 只要有一条 `ok`（含 breakaway 成功），就不能熔断。
+fn probe_all_variants_failed(probe: &str) -> bool {
+    if probe.contains("n/a") || probe.contains("breakaway(/D)=ok") {
+        return false;
+    }
+    ["no_window(/D)=", "no_window(/C)=", "detached(/D)="]
+        .iter()
+        .all(|label| {
+            probe
+                .split('；')
+                .find_map(|part| part.trim().strip_prefix(label))
+                .map(|v| v.trim() != "ok")
+                .unwrap_or(false)
+        })
+}
+
 /// N72：在插件启动失败后探测“当前进程还能不能创建任何子进程”。
 /// rc.5.9 真机已经证明 `cmd /C exit 0` 本身会以 5 退出；因此探测不能只报
 /// ok/失败，而要分别测试：
@@ -901,6 +918,11 @@ pub struct PluginHost {
     /// 撞上 Job/安全软件的瞬时限制；这里把创建串行化，代价只是一次
     /// 几十毫秒的握手排队。
     spawn_gate: Mutex<()>,
+    /// rc.5.11：Win32 spawn 探测三变体全部失败后的快速熔断。
+    /// N72 真机在 KB 建库后会让 `cmd.exe /C exit 0` 也返回 5；此时再做
+    /// 4 次退避只会让每个问题白等约 68 秒。熔断期内直接返回重启提示，
+    /// 60 秒后允许一次重新探测（`plugin.selftest` 成功会立即清除）。
+    spawn_channel_dead: Mutex<Option<(Instant, String)>>,
 }
 
 impl PluginHost {
@@ -918,7 +940,60 @@ impl PluginHost {
             last_states: RwLock::new(HashMap::new()),
             closed_attempts: AtomicU64::new(0),
             spawn_gate: Mutex::new(()),
+            spawn_channel_dead: Mutex::new(None),
         }
+    }
+
+    fn spawn_channel_failure(&self) -> Option<String> {
+        const COOLDOWN: Duration = Duration::from_secs(60);
+        let mut guard = self.spawn_channel_dead.lock();
+        if let Some((at, probe)) = guard.as_ref() {
+            if at.elapsed() < COOLDOWN {
+                return Some(probe.clone());
+            }
+            *guard = None;
+        }
+        None
+    }
+
+    fn record_spawn_channel_failure(&self, probe: &str) {
+        if probe_all_variants_failed(probe) {
+            *self.spawn_channel_dead.lock() = Some((Instant::now(), probe.to_string()));
+        }
+    }
+
+    fn clear_spawn_channel_failure(&self) {
+        *self.spawn_channel_dead.lock() = None;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn remember_start_failure(
+        &self,
+        name: &str,
+        attempts: u32,
+        error: String,
+        exit: Option<PluginExit>,
+        stderr: String,
+        child_closed: bool,
+        probe: Option<String>,
+    ) {
+        self.start_failures.write().insert(
+            name.to_string(),
+            PluginStartFailure {
+                at_ms: crate::util::now_ms() as u64,
+                attempts,
+                error,
+                exit,
+                stderr: if stderr.is_empty() {
+                    None
+                } else {
+                    Some(stderr)
+                },
+                child_closed,
+                spawn_probe: probe.clone(),
+                job: probe.as_ref().map(|_| crate::runtime::job::status()),
+            },
+        );
     }
 
     fn lifecycle_slot(&self, name: &str) -> Arc<Mutex<()>> {
@@ -939,6 +1014,24 @@ impl PluginHost {
         // 先清扫所有已退出插件，再拉起目标。失败重试前也再清一次。
         self.sweep_exited();
 
+        // rc.5.11：如果刚探测到 spawn 通道三变体全部失败，不再做 4 次退避。
+        // 这不会修复 N72（根因在 Windows Job/进程创建通道），但能把“建库后
+        // 每个问题都卡 68 秒”降成一次快速失败 + 明确重启提示。
+        if let Some(probe) = self.spawn_channel_failure() {
+            let error =
+                format!("spawn 通道不可用（{probe}）；已跳过重复启动，请重启内核（serve）后重试");
+            self.remember_start_failure(
+                &spec.name,
+                0,
+                error.clone(),
+                None,
+                String::new(),
+                false,
+                Some(probe),
+            );
+            return Err(PluginError::Io(error));
+        }
+
         // 4 次、退避合计 1.2s：覆盖 Windows Defender 扫描新 exe / 刚 kill 后
         // 句柄尚未释放的瞬时窗口。不是业务层重试，失败仍会如实上报。
         const MAX_ATTEMPTS: usize = 4;
@@ -957,6 +1050,7 @@ impl PluginHost {
             drop(spawn_guard);
             match spawned {
                 Ok(p) => {
+                    self.clear_spawn_channel_failure();
                     self.start_failures.write().remove(&spec.name);
                     self.last_states.write().remove(&spec.name);
                     return Ok(p);
@@ -982,10 +1076,24 @@ impl PluginHost {
                     last_detail = detail.clone();
                     last_retryable = retryable;
                     let attempt_no = attempt + 1;
-                    if !retryable || attempt_no == MAX_ATTEMPTS {
+
+                    // 先探测再决定是否重试：如果 `cmd.exe /C exit 0` 三种启动
+                    // 方式都失败，说明不是插件二进制问题，继续退避没有意义。
+                    let exit5 = failure.exit.as_ref().and_then(|e| e.code) == Some(5);
+                    if exit5 && last_probe.is_none() {
+                        let probe = spawn_probe();
+                        eprintln!("[plugin] {} spawn 通道探测（重试前）: {probe}", spec.name);
+                        self.record_spawn_channel_failure(&probe);
+                        if self.spawn_channel_failure().is_some() {
+                            eprintln!("[plugin] {} spawn 通道快速熔断: {probe}", spec.name);
+                        }
+                        last_probe = Some(probe);
+                    }
+                    let channel_dead = self.spawn_channel_failure().is_some();
+                    if !retryable || attempt_no == MAX_ATTEMPTS || channel_dead {
                         // 永久失败时把唯一已知恢复动作写进 start_error/start_failure：
                         // rc.5.5 真机报告只能看到 `plugin crashed`，不知道要重启内核。
-                        let probe = if retryable && attempt_no == MAX_ATTEMPTS {
+                        let probe = if retryable && (attempt_no == MAX_ATTEMPTS || channel_dead) {
                             Some(last_probe.clone().unwrap_or_else(spawn_probe))
                         } else {
                             None
@@ -998,22 +1106,15 @@ impl PluginHost {
                         } else {
                             detail.clone()
                         };
-                        self.start_failures.write().insert(
-                            spec.name.clone(),
-                            PluginStartFailure {
-                                at_ms: crate::util::now_ms() as u64,
-                                attempts: attempt_no as u32,
-                                error: stored_error,
-                                exit,
-                                stderr: if stderr.is_empty() {
-                                    None
-                                } else {
-                                    Some(stderr)
-                                },
-                                child_closed: failure.child_closed,
-                                spawn_probe: probe.clone(),
-                                job: probe.as_ref().map(|_| crate::runtime::job::status()),
-                            },
+                        last_detail = stored_error.clone();
+                        self.remember_start_failure(
+                            &spec.name,
+                            attempt_no as u32,
+                            stored_error,
+                            exit,
+                            stderr,
+                            failure.child_closed,
+                            probe,
                         );
                         eprintln!(
                             "[plugin] {} 启动放弃（{attempt_no} 次）: {detail}",
@@ -1024,12 +1125,6 @@ impl PluginHost {
                     // `ERROR_ACCESS_DENIED` 常见于安全软件/加载器尚未释放上一次
                     // 扫描窗口；比普通 crash 多等一档，避免 200/400/600ms 内把
                     // 可恢复的瞬时拒绝打成“连续 4 次失败”。
-                    let exit5 = failure.exit.as_ref().and_then(|e| e.code) == Some(5);
-                    if exit5 && last_probe.is_none() {
-                        let probe = spawn_probe();
-                        eprintln!("[plugin] {} spawn 通道探测（重试前）: {probe}", spec.name);
-                        last_probe = Some(probe);
-                    }
                     let delay = if exit5 {
                         1_000 * attempt_no as u64
                     } else {
@@ -1044,15 +1139,12 @@ impl PluginHost {
                 }
             }
         }
-        let attempts = self
-            .start_failures
-            .read()
-            .get(&spec.name)
-            .map(|f| f.attempts)
-            .unwrap_or(MAX_ATTEMPTS as u32);
         if last_retryable {
+            if let Some(f) = self.start_failure(&spec.name) {
+                return Err(PluginError::Io(f.error));
+            }
             return Err(PluginError::Io(format!(
-                "{last_detail}；连续 {attempts} 次无法启动插件进程，请重启内核（serve）后重试"
+                "{last_detail}；连续 4 次无法启动插件进程，请重启内核（serve）后重试"
             )));
         }
         match last_err {
@@ -1246,6 +1338,11 @@ impl PluginHost {
         // rc.5.10H：RPC 直接返回 spawn 通道探测，避免像 rc.5.9 报告那样
         // 只能从 serve 日志里抄 `cmd /C exit 0` 的结果。
         let probe = spawn_probe();
+        if probe_all_variants_failed(&probe) {
+            self.record_spawn_channel_failure(&probe);
+        } else {
+            self.clear_spawn_channel_failure();
+        }
         let specs = self.specs();
         let Some(mut spec) = specs.into_iter().find(|s| s.program.exists()) else {
             return json!({
@@ -1312,6 +1409,13 @@ impl PluginHost {
         self.start_failures.read().get(name).cloned()
     }
 
+    /// rc.5.11：所有插件的启动失败历史。`plugin.list.live[]` 只覆盖仍登记在
+    /// specs 里的插件；已停用/已移除的 kb 失败会在这里保留，便于直接定位
+    /// “已经不在 live 列表、但 spawn 通道已经坏了”的情况。
+    pub fn start_failures(&self) -> HashMap<String, PluginStartFailure> {
+        self.start_failures.read().clone()
+    }
+
     pub fn stop_all(&self) {
         let procs: Vec<_> = self.procs.write().drain().map(|(_, p)| p).collect();
         for p in procs {
@@ -1330,6 +1434,46 @@ mod tests {
         assert!(check_api(">=2.0 <3.0").is_err());
         assert!(check_api(">=0.5 <1.0").is_err());
         assert!(check_api(">=1.0").is_ok());
+    }
+
+    #[test]
+    fn probe_all_variants_failed_detects_dead_spawn_channel() {
+        let dead = "cmd=C:\\Windows\\System32\\cmd.exe；no_window(/D)=exit5；no_window(/C)=exit5；detached(/D)=exit5；选用 no_window(0x08000000)";
+        assert!(probe_all_variants_failed(dead));
+        assert!(!probe_all_variants_failed(
+            "no_window(/D)=ok；no_window(/C)=ok；detached(/D)=ok"
+        ));
+        assert!(!probe_all_variants_failed(
+            "no_window(/D)=exit5；no_window(/C)=exit5；detached(/D)=ok"
+        ));
+        assert!(!probe_all_variants_failed(
+            "no_window(/D)=exit5；no_window(/C)=exit5；detached(/D)=exit5；breakaway(/D)=ok"
+        ));
+        assert!(!probe_all_variants_failed("n/a（非 Windows）"));
+    }
+
+    #[test]
+    fn spawn_channel_failure_fast_fails_without_spawn() {
+        let host = PluginHost::new(SandboxCfg::default(), Duration::from_secs(1), vec![]);
+        let dead = "cmd=C:\\Windows\\System32\\cmd.exe；no_window(/D)=exit5；no_window(/C)=exit5；detached(/D)=exit5；选用 no_window(0x08000000)";
+        host.record_spawn_channel_failure(dead);
+        let spec = PluginSpec {
+            name: "kb".into(),
+            program: "definitely-not-a-real-plugin.exe".into(),
+            args: vec![],
+            codec: Codec::MsgPack,
+        };
+        let err = match host.spawn_spec(spec) {
+            Ok(_) => panic!("dead spawn channel must fail before creating a process"),
+            Err(e) => e,
+        };
+        let msg = match err {
+            PluginError::Io(msg) => msg,
+            other => panic!("expected Io, got {other:?}"),
+        };
+        assert!(msg.contains("spawn 通道不可用"), "{msg}");
+        assert!(msg.contains("请重启内核"), "{msg}");
+        assert!(host.start_failures().contains_key("kb"));
     }
 
     #[test]

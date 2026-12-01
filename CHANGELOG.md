@@ -2,6 +2,26 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.11] - 2026-12-01
+
+### Changed
+- The default model context window is raised from 8,192 to **16,384 tokens** in `Config`, `ModelProfile`, the TUI/WebUI fallbacks, the mock provider probe and the kernel bench profile. The 512–131,072 validation range is unchanged; an explicit `data/config.json` value still wins.
+- `kb.search` is now retrieval-first (N77): the system prompt and tool description require a search before answering questions about project material, internal documents, devices, configuration, process, reports, or the knowledge base; model knowledge is only a fallback when hits are insufficient, and the answer must say so.
+
+### Added
+- N76 mitigation: when `spawn_probe` reports all of `no_window(/D)`, `no_window(/C)` and `detached(/D)` failing, the host fast-fails new plugin starts for 60 s with `spawn 通道不可用 … 请重启内核（serve）后重试` instead of retrying four times (~68 s per question). A successful spawn or `plugin.selftest` clears the breaker.
+- `plugin.list` gains a top-level `start_failures` map, independent of `live[]`, so a plugin that was disabled or removed still shows its last start failure.
+- WebUI `kb` panel accepts multiple files (`<input type="file" multiple>`) and processes them in a queue: `file.attach` → `kb-add` → next file, with `队列 i/N` and a final success/failure count. Files over 8 MiB are rejected without stopping the queue; overlapping queue triggers are ignored and the button is restored in `finally`.
+- Archived `Windows真机复测报告-v1.2.1-rc.5.10H.md`; report index is now 38.
+
+### Verification
+- Full Linux suite: **265 tests, 264 passed, 1 ignored** (`local_web_search_tool_via_kernel`, needs public network). Clippy `-D warnings` and `scripts/ci.sh` pass.
+- Real headless Chromium E2E against a local kernel: selecting two files on the WebUI `kb` panel produced `队列完成：成功 2，失败 0`; the index contained two files / two chunks in selection order, with no console errors.
+
+### Notes
+- N75 was confirmed on real hardware (`options.num_ctx:22784`); rc.5.11 does not change it.
+- N72 remains open. The fast fail reduces its daily cost; the old-data same-kernel two-round Windows soak is still the only closure gate.
+
 ## [1.2.1-rc.5.10H] - 2026-12-01
 
 ### Fixed

@@ -1,6 +1,6 @@
 # FeatherAgent Frontend Contract · Wire Format v1.0
 
-> Applies to FeatherAgent **1.2.1-rc.5.10H** (contract API `1.0`).
+> Applies to FeatherAgent **1.2.1-rc.5.11** (contract API `1.0`).
 > This document describes **the bytes actually on the wire**, not a design draft. Any third-party frontend (Python / Node / Go / C# / WebSocket bridge) should implement this rather than guessing framing.
 
 ## 1. Transport endpoints
@@ -236,6 +236,7 @@ Plugin management is entirely RPC; do not edit `data/plugins/registry.json`:
 {"method":"plugin.list","params":{}}
 // → {"registry":[{"name":"tool","program":"...","args":[],"category":"tool",
 //                 "enabled":true,"blake3":"..."}],
+//    "start_failures":{"kb":{"at_ms":...,"attempts":1,"error":"...","child_closed":false,...}},
 //    "live":[{"name":"tool","state":"ready|stopped","manifest":{...}}]}
 
 // install: path is an absolute directory containing plugin.json
@@ -257,6 +258,7 @@ Plugin management is entirely RPC; do not edit `data/plugins/registry.json`:
 
 - A successful `plugin.install` with an enabled plugin registers the spec immediately; `plugin.enable` re-registers and starts on demand; `plugin.disable` terminates the running process.
 - `plugin.list.registry` can drive dynamic sidebars; `live.state=ready` means running, `stopped` means on-demand.
+- `plugin.list.start_failures` is a host-level map `{plugin_name: PluginStartFailure}` and survives disable/remove, unlike `live[].start_failure`. It lets a frontend show why a plugin failed even after it left `live[]`.
 - Plugin manifest `api` must satisfy `>=1.0 <2.0`; otherwise installation fails.
 - `manifest.settings` (optional, v1.2.1-rc.3; extended in v1.2.1-rc.3.1) is the only source of plugin settings UI:
   - `root` — config path holding these fields (default `plugin_settings.<name>`);
@@ -376,6 +378,7 @@ A local file inside the install root returns `copied:false` and its canonical pa
 - 1.2.1-rc.4.9: no new frame, endpoint, event kind, or error code. `review.warn` keeps its event kind; its payload now additively carries `source`, `kind`, `model` and `retry` (all optional to old clients). The provider plugin stream now carries `text` and optional `warn` in `done`; this is internal kernel/plugin protocol, not a front-end wire field. `review.verdict` fields are unchanged. N43 and N45 are parser/prompt behavior, not wire changes.
 - 1.2.1-rc.4.8: no new frame, endpoint, event kind, or error code. `chat.send` now returns `run` (u64) beside `session`, `accepted` and `turn`; `chat.finished.payload` adds `run` (u64). Both are additive. Clients that subscribe to a shared event stream should ignore `chat.finished` whose `run` is not their own; otherwise a force-killed old turn can surface as their `stopped` result. `session.create` may now cancel an old same-session holder owned by another connection before taking over; this is a behavior correction, not a new method.
 - 1.2.1-rc.4.7: no new frame, endpoint, event kind, or error code. A `permission_denied` `tool.result` now carries `hint` (string) telling the model not to retry the same tool and to finish in prose; old clients can ignore it. Judge evidence acceptance is semantic only: 6 CJK characters, 3 English words, or 10 ASCII alphanumeric characters; `review.verdict` fields are unchanged. The math-derivation requirement is system-prompt text, not a wire change.
+- 1.2.1-rc.5.11: no frame, endpoint, event kind or error code change. `plugin.list` additively gains a top-level `start_failures` map (`{name: {at_ms, attempts, error, exit?, stderr?, child_closed, spawn_probe?, job?}}`) that is host-level history, independent of `live[]`. The 60 s dead-spawn-channel fast fail is internal; clients see the usual `start_error` / `start_failure` plus a `重启内核（serve）` hint. Model context default 16,384 and the retrieval-first prompt are internal policy, not wire fields. WebUI multi-file upload uses the existing `file.attach` then `kb-add` calls, one file at a time; no new endpoint.
 - 1.2.1-rc.5.10H: no frame, endpoint, event kind or error code change. `plugin.selftest` additively returns `spawn_probe` (string). `plugin.list.live[].start_failure` additively carries `spawn_probe` (string) and `job` (the same `JobStatus` object as `plugin.selftest`). The provider `context_window` → Ollama `num_ctx` mapping is internal kernel/provider behavior, not a front-end field. The spawn-flag fallback is internal; consumers only see the additive probe strings.
 - 1.2.1-rc.5.9: no frame, endpoint, event kind or error code change. The model-facing `kb.search` tool no longer declares `top_k`; the kernel strips a model-supplied `top_k` and uses `plugin_settings.kb.top_k`. The plugin result keeps its existing `{query,model,top_k,hits:[…]}` shape. Direct plugin RPC and TUI `kb-search` may still pass `top_k`. Spawn failures now append a `spawn 探测: …` note to `start_error`; `JobStatus.summary()` no longer labels `total_terminated_processes=0` as a handle leak. All additive/observability changes.
 - 1.2.1-rc.5.7: no new frame, endpoint, event kind or error code. `plugin.selftest` adds `closed_attempts` (host-lifetime cumulative count of failed post-create attempts whose `Child` was explicitly closed); `plugin.list.live[].start_failure` adds `child_closed:bool`; `JobStatus` adds `pid` (the querying process; Windows only, `null` elsewhere) and the startup/summary text adds cumulative/terminated counts. The `Child` representation and `close_child()` are internal. Old clients can ignore the additive fields.

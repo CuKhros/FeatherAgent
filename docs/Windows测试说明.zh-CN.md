@@ -1,9 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.10H · Windows x64 测试说明
+# FeatherAgent v1.2.1-rc.5.11 · Windows x64 测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.5.10H-windows-x64.zip`
-> 二进制内嵌版本：`1.2.1-rc.5.10H`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
+> 被测包：`FeatherAgent-1.2.1-rc.5.11-windows-x64.zip`
+> 二进制内嵌版本：`1.2.1-rc.5.11`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
 > Windows 结论仍以你的真机复测为准；Wine 6.0.3 结果只作启动/协议冒烟，不作 Windows 结论。
-> 说明：v1.2.1-rc.5.10H 跟进 rc.5.9 复测与修订版知识库报告。本版修复 **N75**：`context_window` 传给 provider 并映射为 Ollama `num_ctx`，`kb.search` 结果不再因为“FA 以为有 22K、Ollama 实际只有 4K”而被 HTTP 400 拒绝。**N72** 方面，`plugin.selftest` 返回 `spawn_probe`，`start_failure` 带 `spawn_probe` / `job`，宿主在第一次 exit 5 后探测，并可能切到 `DETACHED_PROCESS` 或 `CREATE_BREAKAWAY_FROM_JOB`。rc.5.9 探测已经证明：内核跑 `cmd /C exit 0` 返回 **5**，同一命令从普通 Python 进程返回 **0**；这是子进程通道问题，不是插件二进制。N72 仍**开放**；旧 data 同内核两轮 soak 仍是验收判据。
+> 说明：v1.2.1-rc.5.11 跟进 rc.5.10H 真机复测。N75（`num_ctx`）已在真机实测通过，本版保留不动。默认 `context_window` 提升到 **16,384**；`kb.search` 对项目资料、内部文档、设备、配置、流程、报告或“知识库”问题改为先检索（N77）。`spawn_probe` 显示三种 Windows spawn 方式全部失败时，新插件启动在 60 秒内快速失败并提示重启，`plugin.list` 顶层新增 `start_failures`（N76，缓解；N72 仍**开放**）。rc.5.10H 报告确认旧 `data/` 两轮 soak 仍为 0/3，`spawn_probe` 三变体全 exit5；**旧 data 同内核两轮 soak 仍是 N72 验收判据**。
 > 说明：v1.2.1-rc.5.8 跟进 rc.5.7 报告。该报告已把 N72 二分到历史 `data/` 状态：旧 `data/` 两轮 soak 都失败，干净 `data/` 两轮都通过，还原旧目录立刻复发。本版新增内置注册表自愈（旧绝对 `program` 路径按当前 `plugins/<name>/plugin.json` 刷新，保留 `enabled`）、宿主级插件 spawn 闸门与 `workspace_root` 校验。**不宣称 N72 已修复**；验收判据是下方**旧 data** 的同一内核两轮 soak。
 > 说明：v1.2.1-rc.5.7 跟进 rc.5.6 真机复测。该报告确认 rc.5.6 的诊断能力，但把 N72 变成确定性失败：第 1 轮通过，同一内核第 2 轮在未新增 kill 前、第一个 toggle 就失败，`exit.code=5`（`ERROR_ACCESS_DENIED`）、stderr 为空、142 ms 退出、`reaped=0`，且 `job.total_processes=336` / `total_terminated_processes=0`。本版在所有“进程已创建”的失败路径上显式 `take()` 并关闭 `Child`（N73），在复用缓存 `Ready` 进程前先探测退出，新增 `closed_attempts` / `start_failure.child_closed`、`JobStatus.pid` 与 `FEATHER_TRACE_SPAWN` breadcrumb（N74）。**不宣称 N72 已修复**；下方“同一内核两轮 soak”仍是验收判据。
 > rc.5.4 说明：v1.2.1-rc.5.4 跟进 rc.5.3 真机复测。该报告确认 `kb` 导出/导入往返无损，但 N68 连续 3 轮 `disable→enable` 复现 `plugin crashed`，N69 仍停在 `stopped`，并新报 N70（插件静默消失无日志）与 N71（`app_version`/`normalization` 元数据）。本版加固插件启动与停机：先关 stdin 让插件读 EOF 优雅退出再 kill，canonicalize 可执行路径，spawn 最多 3 次并 100/200 ms 退避，Windows 子进程加 `CREATE_NO_WINDOW`，终止移到进程 map 锁外，并由 100 ms waiter 记录 `last_exit`。导出写扁平 `app_version`，统一只用 `embedding.normalized`。N68/N69 在 Linux 与 Wine 均未复现，因此必须在真实 Windows 11 上复测；真机复测仍是验收判据。`kb` 默认停用；开启后模型工具段出现 `kb.search`，`/help` 追加七条 `/kb-*` 命令。rc.5.3 及更早的历史说明保留在下方。
@@ -23,7 +23,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.10H\
+D:\FeatherAgent-1.2.1-rc.5.11\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -34,10 +34,10 @@ D:\FeatherAgent-1.2.1-rc.5.10H\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.5.10H` 后再操作。
+看到 `serve ready: 1.2.1-rc.5.11` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.10H
+cd D:\FeatherAgent-1.2.1-rc.5.11
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -252,12 +252,14 @@ v1.2.1-rc.4 回归核对：
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
 
-v1.2.1-rc.5.10H 回归核对：
+v1.2.1-rc.5.11 回归核对：
 
-1. **N75：`num_ctx` 确实发出。** 保留真实 Ollama，不使用已固定 `num_ctx` 的模型变体。把 FA `context_window` 设为 32768，启用一个至少 5 条命中的知识库，问 rc.5.9 失败过的同一问题。`kb.search` 后回合必须以 `status:"ok"` 结束，而不是 `chat.finished.error` = `HTTP 400: the prompt is longer than the context length`。记录 `ctx.snapshot.window_tokens=32768`，以及 `ollama ps` 若显示 `CONTEXT` 列时的值。同时确认 `plugin_settings.kb.top_k=5` 返回 5 条。使用默认窗口 Ollama + 长知识库 prompt 仍失败，即 N75 回归。
-2. **N72：探测进入 RPC 与 start_failure。** 运行 `plugin.selftest`，JSON 必须含 `spawn_probe`。制造一次可重试的插件启动失败（临时改名一个插件 exe，或把 `program` 指向无效文件），读 `plugin.list.live[].start_error` / `start_failure`：必须含 `spawn_probe` 与 `job` 对象。serve 日志应在第一次 exit 5 后出现 `spawn 通道探测（重试前）`；若模式切换，还应出现 `spawn 创建标志切换: 0x...`。记录第一次退出码、探测串，以及下一次尝试用的是 `detached` 还是 `no_window+breakaway`。**不要**凭一次成功就宣称 N72 已修复。
-3. **发布包 docs 白名单。** zip 的 `docs/` 只能有 8 份运行/测试文档加 `README.md`：Windows 测试说明、验证报告、排查手册、当前版本变更说明（中英），不得包含历史版本说明、架构/审计文件或 `model-test-reports/`。包根仍须有 `START-HERE.md` 与 `START-HERE.zh-CN.md`。
-4. **N75 边界。** `context_window=512`（下限）时普通短 prompt 仍能工作；超过 131072 时配置校验必须拒绝。不要用已固定 `num_ctx` 的模型变体做这项检查。
+1. **默认 16k。** 删除或改名 `data/config.json` 后首次启动，`config.get` 必须返回 `context_window:16384`；TUI/WebUI 设置页显示的缺省值也必须是 16,384。手动改成 512 或 131072 应可保存，131073 应被拒绝。已保存的旧值不应被静默覆盖。
+2. **N77：检索触发率。** 启用 `kb`，准备至少 8 份项目文档，连续问 8 个“文档里写过什么/设备地址/流程/报告结论”类问题，不主动说“知识库”。记录每题是否出现 `tool.call(kb.search)`、`tool.result` 命中数和最终答案。rc.5.10H 基线是 1/12；本版目标是让这类问题稳定先检索。若模型仍直接凭记忆回答，附上原问题与事件链。
+3. **N76：spawn 通道快速失败。** 先让 `plugin.selftest` 返回 `ok:false` 且 `spawn_probe` 三变体全失败，再对一个 `stopped` 插件执行 `plugin.enable` 或首次调用：应在约 1 秒内返回 `spawn 通道不可用 … 请重启内核`，不得再卡约 68 秒；`plugin.list.start_failures["<name>"].attempts` 应为 0 或 1，且带 `spawn_probe` / `job`。重启内核后同一操作必须恢复。**若没有三变体全失败的条件，不要伪造该测试。**
+4. **N75 回归。** 保留真实 Ollama，`context_window=32768` + 至少 5 条命中的知识库，`kb.search` 后回合必须以 `status:"ok"` 结束，并记录 `ctx.snapshot.window_tokens=32768`；请求体应带 `options.num_ctx:32768`。使用默认窗口 Ollama + 长知识库 prompt 仍失败，即 N75 回归。
+5. **WebUI 多文件队列。** 在 `kb` 插件面板一次选择 3 个小 UTF-8 文件。状态必须依次显示 `队列 1/3` → `2/3` → `3/3`；每个文件完成 `file.attach` 与 `kb-add` 后才开始下一个；最终结果应报告 3 个成功。再加入一个超过 8 MiB 的文件：它应被拒绝，但其余文件仍继续加入。`kb-stats` 的文件数必须符合预期。
+6. **发布包 docs 白名单。** zip 的 `docs/` 只能有 8 份运行/测试文档加 `README.md`：Windows 测试说明、验证报告、排查手册、当前版本变更说明（中英），不得包含历史版本说明、架构/审计文件或 `model-test-reports/`。包根仍须有 `START-HERE.md` 与 `START-HERE.zh-CN.md`。
 
 v1.2.1-rc.5.9 回归核对（继续保留）：
 
@@ -267,7 +269,7 @@ v1.2.1-rc.5.9 回归核对（继续保留）：
 3. **旧 data 两轮 soak（N72 验收）。** 不变：备份旧 `data/`，同一内核跑满两轮；干净 `data/` 只作对照。记录 `plugin.selftest`（`ok`、`closed_attempts`、`reaped`、`live`、`job.pid`、active/total/terminated）与新的探测行。
 4. **知识库重负载诊断（不作为关闭判据）。** 启用 `kb`，加入 7 份源文件、约 259 块，执行 `/kb-export`（约 9.2 MB）、`/kb-import`，随后立即启用 `provider-ollama` 与 `storage` 并跑 `plugin.selftest`。记录是否退出码 5、探测行是什么。2026-12-01 的三次崩溃都发生在这类重负载之后。
 5. **Job 文案。** `total>0` 且 `terminated==0` 时，摘要不得说“句柄泄漏”，必须说明终止计数未更新、以活动进程数为准。
-6. **包完整性。** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.10H-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；记录内核 exe 字节数，并确认仅依赖系统 DLL。
+6. **包完整性。** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.11-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；记录内核 exe 字节数，并确认仅依赖系统 DLL。
 
 v1.2.1-rc.5.8 回归核对：
 
@@ -333,7 +335,7 @@ v1.2.1-rc.5.1 回归核对：
 4. **N64：args 类型。** 用 `args:["ocean.txt"]` 调 `plugin.command`；必须返回“args 必须是字符串”，不能误报“缺少文件路径”。
 5. **N66：显式停用。** 调 `plugin.enable` 传 `{"name":"kb","enabled":false}`；结果必须是 `enabled:false`，`/help` 不再出现 `kb-*`，下一回合工具段不再出现 `kb.search`。
 6. **默认值。** 打开 `/plugins` → `kb`，不先保存；`provider`、`model`、`top_k`、`chunk_chars`、`overlap`、`min_score`、`timeout_secs` 都应显示清单默认值；直接保存不得再提示“需配置”。
-7. **WebUI 知识库面板。** 打开 WebUI 插件页，选择本地 UTF-8 文件，点“上传并加入”，再执行 `/kb-list` 与 `/kb-search`；文件应出现且可检索；同一面板再跑 `/kb-remove` 与 `/kb-stats`。
+7. **WebUI 知识库面板。** 打开 WebUI 插件页，一次选择多个本地 UTF-8 文件，点“上传并加入队列”，确认逐个完成后再执行 `/kb-list` 与 `/kb-search`；全部文件应出现且可检索；同一面板再跑 `/kb-remove` 与 `/kb-stats`。
 8. **N67：列目录路径不存在。** 让模型列一个不存在的目录；回合应发 `tool.error`（`tool.fs.list`）并以 `ok` 结束，不能无结果空转。
 
 v1.2.1-rc.5 回归核对：
@@ -501,13 +503,13 @@ v1.2.1 追加核对：
 - N14：4B 在多任务长流程上会漂移；建议用 ≥7B exec，并对基线多次取样。单次 4B 结果只作观测。
 - 旧版 `<workspace_root>/<session>/` 空目录不会自动清理；确认无内容后手动删。
 - WebUI Markdown/图标已在 Linux 真实浏览器验证；TUI Markdown 只做单测。rc.5.2 的插件命令转述、N68 启用生命周期与知识库流程已有 Linux 集成测试覆盖；Windows TUI 键盘仍未测。
-- Wine 6.0.3 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.5.10H (contract 1.0)`；`doctor` 通过；`doctor --job` 返回 `pid:32`、`in_job:false`；`FEATHER_TRACE_SPAWN=1` 打印 spawn trace；`serve ready: 1.2.1-rc.5.10H`；`chat` 返回 `status:"ok"`。三次 `bench --json` 均为 **6/8** 门禁；Wine 下 `cold_spawn_lt_250ms` 与 `rss_le_15mb` 红。热启动 P50 **89.322 / 89.042 / 92.287 ms**；冷启动 **448.368 / 467.455 / 443.871 ms**；RSS **18,688 / 18,560 / 18,432 KiB**；写入 P95 **4,697.8 / 4,666.0 / 4,696.0 µs**。`platform:"windows"`、`reliability:"high"`、boot/write `pass`。这是冒烟结果，不是 Windows 结论；stub **未打进包**。
+- Wine 6.0.3 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.5.11 (contract 1.0)`；`doctor --root .` 为 `ok:true` 且零问题；`doctor --job` 返回 `pid:32`、`in_job:false`；`serve ready: 1.2.1-rc.5.11`；`chat` 返回 `status:"ok"`，`ctx.snapshot.window_tokens=16384`；`plugin.selftest` 返回 `ok:true`、`elapsed_ms:286`、`live:1`，`spawn_probe` 三变体全 `ok`。三次 `bench --json` 均为 **6/8** 门禁；Wine 下 `boot_lt_100ms` 与 `cold_spawn_lt_250ms` 红。热启动 P50 **135.307 / 148.826 / 141.598 ms**；冷启动 **671.104 / 640.501 / 663.814 ms**；RSS **9,856 / 9,984 / 9,984 KiB**；写入 P95 **4,621.0 / 4,484.7 / 4,486.9 µs**；组装 P95 **0.218 / 0.248 / 0.182 ms**；RPC P95 **0.715 / 0.910 / 0.645 ms**。`platform:"windows"`、`reliability:"high"`、write gate `pass`。这是冒烟结果，不是 Windows 结论；stub **未打进包**。
 - 仍需复测：高 DPI/中文渲染、真实 Ollama 7B/4B 指标、代理环境、网络盘/同步盘、24h 浸泡。
 
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.10H-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.11-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`，以及 12 个插件清单（含 `plugins/kb/plugin.json`）。

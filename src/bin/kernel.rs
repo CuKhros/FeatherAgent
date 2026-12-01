@@ -996,7 +996,7 @@ fn bench_run(args: &featheragent::util::Args) -> Result<(), String> {
     }
     let profile = ModelProfile {
         name: "bench".into(),
-        context_window: 8192,
+        context_window: 16_384,
         max_output: 512,
         ..Default::default()
     };

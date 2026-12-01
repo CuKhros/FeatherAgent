@@ -205,7 +205,7 @@
       const v = await rpc("ctx.inspect", { session: current });
       const snap = v.snapshot || {};
       const st = snap.stats || {};
-      const world = (cfg && cfg.context_window) || 8192;
+      const world = (cfg && cfg.context_window) || 16384;
       const total = st.total_tokens || 0;
       const pct = Math.min(100, Math.round((total / world) * 100));
       const layers = st.layers || {};
@@ -855,11 +855,13 @@
     return "pc-" + String(command).replace(/[^a-zA-Z0-9_-]/g, "_");
   }
 
-  async function runPluginCommand(command, args) {
+  async function runPluginCommand(command, args, opts = {}) {
     const st = document.getElementById("plugin-command-status");
     const out = document.getElementById("plugin-command-result");
-    if (st) { st.textContent = `Running /${command}…`; st.className = "form-hint"; }
-    if (out) out.textContent = "";
+    if (!opts.quiet) {
+      if (st) { st.textContent = `Running /${command}…`; st.className = "form-hint"; }
+      if (out) out.textContent = "";
+    }
     try {
       const params = { command, args: String(args || "") };
       if (current) params.session = current;
@@ -867,30 +869,81 @@
       const text = v && v.result && typeof v.result.text === "string"
         ? v.result.text
         : JSON.stringify(v && v.result ? v.result : v, null, 2);
-      if (out) out.textContent = text;
-      if (st) { st.textContent = `/${command} finished`; st.className = "form-hint ok"; }
+      if (!opts.quiet) {
+        if (out) out.textContent = text;
+        if (st) { st.textContent = `/${command} finished`; st.className = "form-hint ok"; }
+      }
+      return { ok: true, text };
     } catch (e) {
-      if (st) { st.textContent = `/${command} failed: ${e.message}`; st.className = "form-hint err"; }
+      if (!opts.quiet && st) { st.textContent = `/${command} failed: ${e.message}`; st.className = "form-hint err"; }
+      return { ok: false, text: e.message };
     }
   }
 
-  async function uploadKbFile(file) {
+  async function uploadKbFile(file, opts = {}) {
     const st = document.getElementById("plugin-command-status");
     const out = document.getElementById("plugin-command-result");
     if (file.size > 8 * 1024 * 1024) {
-      if (st) { st.textContent = `${file.name} is over 8 MiB; kb will not accept it`; st.className = "form-hint err"; }
-      return;
+      const msg = `${file.name} is over 8 MiB; kb will not accept it`;
+      if (!opts.quiet && st) { st.textContent = msg; st.className = "form-hint err"; }
+      return { ok: false, text: msg };
     }
-    if (st) { st.textContent = `Uploading ${file.name}…`; st.className = "form-hint"; }
+    if (!opts.quiet && st) { st.textContent = `Uploading ${file.name}…`; st.className = "form-hint"; }
     try {
       const data = await readFileBase64(file);
       const params = { name: file.name, data_base64: data };
       if (current) params.session = current;
       const v = await httpRpc("file.attach", params, 60000);
-      await runPluginCommand("kb-add", current ? (v.rel || v.path) : v.path);
+      return await runPluginCommand("kb-add", current ? (v.rel || v.path) : v.path, { quiet: true });
     } catch (e) {
-      if (st) { st.textContent = `Upload failed: ${e.message}`; st.className = "form-hint err"; }
-      if (out) out.textContent = "";
+      const msg = `Upload failed: ${e.message}`;
+      if (!opts.quiet) {
+        if (st) { st.textContent = msg; st.className = "form-hint err"; }
+        if (out) out.textContent = "";
+      }
+      return { ok: false, text: msg };
+    }
+  }
+
+  /// Multi-select only queues; file.attach and kb-add must await one by one
+  /// so concurrent embedding/index writes cannot corrupt the kb process.
+  let kbQueueBusy = false;
+  async function uploadKbFiles(files) {
+    const list = Array.from(files || []);
+    if (!list.length || kbQueueBusy) return;
+    kbQueueBusy = true;
+    const st = document.getElementById("plugin-command-status");
+    const out = document.getElementById("plugin-command-result");
+    const btn = document.getElementById("kb-file-add");
+    if (btn) btn.disabled = true;
+    if (out) out.textContent = "";
+    const lines = [];
+    let ok = 0;
+    let failed = 0;
+    try {
+      for (let i = 0; i < list.length; i++) {
+        const file = list[i];
+        if (st) {
+          st.textContent = `Queue ${i + 1}/${list.length}: uploading ${file.name}…`;
+          st.className = "form-hint";
+        }
+        const r = await uploadKbFile(file, { quiet: true });
+        if (r.ok) {
+          ok += 1;
+          lines.push(`[${i + 1}/${list.length}] added: ${file.name}\n${r.text}`);
+        } else {
+          failed += 1;
+          lines.push(`[${i + 1}/${list.length}] failed: ${file.name}\n${r.text}`);
+        }
+        if (out) out.textContent = lines.join("\n\n");
+      }
+      if (st) {
+        st.textContent = `Queue finished: ${ok} added, ${failed} failed`;
+        st.className = failed ? "form-hint err" : "form-hint ok";
+      }
+    } finally {
+      kbQueueBusy = false;
+      if (btn) btn.disabled = false;
     }
   }
 
@@ -1006,8 +1059,8 @@
       }).join("");
       const upload = name === "kb" ? `
         <div class="plugin-command-upload">
-          <label>Choose a local file to add<input type="file" id="kb-file-input"></label>
-          <button type="button" id="kb-file-add">Upload and add</button>
+          <label>Choose local files (multi-select) to add<input type="file" id="kb-file-input" multiple></label>
+          <button type="button" id="kb-file-add">Upload and queue</button>
         </div>` : "";
       commandPanel = `
       <div class="settings-section">
@@ -1033,9 +1086,9 @@
       const fileBtn = document.getElementById("kb-file-add");
       if (fileBtn) fileBtn.onclick = () => fileInput.click();
       if (fileInput) fileInput.onchange = async () => {
-        const file = fileInput.files && fileInput.files[0];
-        if (!file) return;
-        await uploadKbFile(file);
+        const files = fileInput.files;
+        if (!files || !files.length) return;
+        await uploadKbFiles(files);
         fileInput.value = "";
       };
     }
@@ -1068,7 +1121,7 @@
       $("#cfg-model").value = cfg.model || "qwen2.5:7b";
       syncModelSelect();
       $("#cfg-temperature").value = String(cfg.temperature ?? 0.7);
-      $("#cfg-context-window").value = String(cfg.context_window ?? 8192);
+      $("#cfg-context-window").value = String(cfg.context_window ?? 16384);
       $("#cfg-max-turns").value = String(cfg.max_turns ?? 6);
       $("#cfg-auto-allow-safe").checked = cfg.auto_allow_safe !== false;
       $("#cfg-workspace-root").value = cfg.workspace_root || "";
@@ -1100,7 +1153,7 @@
     const model = ($("#cfg-model").value || "").trim();
     const baseUrl = ($("#cfg-base-url").value || "").trim();
     const temperature = Number($("#cfg-temperature").value || 0);
-    const contextWindow = Number($("#cfg-context-window").value || 8192);
+    const contextWindow = Number($("#cfg-context-window").value || 16384);
     const maxTurns = Number($("#cfg-max-turns").value || 6);
     if (!model || !baseUrl) {
       setSettingsStatus("Model name and Base URL must not be empty", "err");

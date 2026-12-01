@@ -837,6 +837,8 @@ fn dispatch(
             let live = kernel.plugins.list();
             Ok(json!({
                 "registry": reg,
+                // rc.5.11：不与 live 绑定，保留已停用/已移除插件的最近启动失败。
+                "start_failures": kernel.plugins.start_failures(),
                 "live": live.iter().map(|(n, st, m)| json!({
                     "name": n,
                     "state": st,

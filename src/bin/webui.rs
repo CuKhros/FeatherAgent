@@ -825,6 +825,13 @@ mod tests {
         assert!(INDEX_HTML_EN.contains("btn-attach"));
         assert!(APP_JS_EN.contains("file.attach"));
         assert!(APP_JS_EN.contains("outgoingText"));
+        assert!(APP_JS_EN.contains("uploadKbFiles"));
+        assert!(APP_JS_EN.contains("id=\"kb-file-input\" multiple"));
+        assert!(APP_JS_EN.contains("for (let i = 0; i < list.length; i++)"));
+        assert!(APP_JS_EN.contains("await uploadKbFile(file, { quiet: true })"));
+        assert!(!APP_JS_EN.contains("Promise.all"));
+        assert!(APP_JS_EN.contains("Queue finished"));
+        assert!(APP_JS_EN.contains("kbQueueBusy"));
     }
 
     #[test]
@@ -851,6 +858,13 @@ mod tests {
         assert!(INDEX_HTML.contains("file-input"));
         assert!(APP_JS.contains("file.attach"));
         assert!(APP_JS.contains("renderAttachments"));
+        assert!(APP_JS.contains("uploadKbFiles"));
+        assert!(APP_JS.contains("id=\"kb-file-input\" multiple"));
+        assert!(APP_JS.contains("for (let i = 0; i < list.length; i++)"));
+        assert!(APP_JS.contains("await uploadKbFile(file, { quiet: true })"));
+        assert!(!APP_JS.contains("Promise.all"));
+        assert!(APP_JS.contains("队列完成：成功"));
+        assert!(APP_JS.contains("kbQueueBusy"));
     }
 
     fn masked_frame(opcode: u8, fin: bool, text: &str) -> Vec<u8> {

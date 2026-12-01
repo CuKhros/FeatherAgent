@@ -254,7 +254,7 @@ impl Default for Config {
             sync: "interval".into(),
             strict_temp: true,
             segment_size: 4 * 1024 * 1024,
-            context_window: 8192,
+            context_window: 16_384,
             max_output: default_max_output(),
             quota_bytes: 4 * 1024 * 1024 * 1024,
             auto_allow_safe: true,
@@ -4073,7 +4073,7 @@ fn default_tools() -> Vec<Value> {
         json!({"name": "web.suggest", "description": "读取 DuckDuckGo 搜索建议，用于补全关键词。", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}),
         json!({"name": "web.status", "description": "查看本地联网搜索服务状态与可用引擎。", "parameters": {"type": "object", "properties": {}}}),
         // 只有 kb 插件启用时才会出现在实际工具段（available_tools 过滤）。
-        json!({"name": "kb.search", "description": "检索本地向量知识库：按语义相似度返回来自用户已归档文件的分块。回答项目内知识、文档、代码约定时先用它，不要凭空猜测。返回条数由插件设置 top_k 决定，不提供 per-call 覆盖。", "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "自然语言检索词"}}, "required": ["query"]}}),
+        json!({"name": "kb.search", "description": "检索本地向量知识库：按语义相似度返回来自用户已归档文件的分块。kb 插件启用时，凡涉及项目资料、内部文档、设备、配置、流程、报告，或用户提到“知识库”的问题，必须先调用它检索；命中结果不足以回答时才用模型自身知识，并说明未命中，不能凭记忆直接作答。返回条数由插件设置 top_k 决定，不提供 per-call 覆盖。", "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "自然语言检索词"}}, "required": ["query"]}}),
     ]
 }
 
@@ -4293,6 +4293,23 @@ mod tests {
         ));
         assert!(is_tool_format_error("invalid tool call format"));
         assert!(!is_tool_format_error("ollama 返回空响应"));
+    }
+
+    #[test]
+    fn config_default_uses_16k_context() {
+        assert_eq!(Config::default().context_window, 16_384);
+    }
+
+    #[test]
+    fn kb_search_description_requires_retrieval_first() {
+        let tools = default_tools();
+        let kb = tools
+            .iter()
+            .find(|t| t.get("name").and_then(|v| v.as_str()) == Some("kb.search"))
+            .expect("kb.search must be in default tools");
+        let desc = kb["description"].as_str().unwrap_or("");
+        assert!(desc.contains("必须先调用"), "{desc}");
+        assert!(desc.contains("不能凭记忆直接作答"), "{desc}");
     }
 
     #[test]
