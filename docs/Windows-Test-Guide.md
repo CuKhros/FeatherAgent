@@ -1,8 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.12 · Windows x64 Test Guide
+# FeatherAgent v1.2.1-rc.5.13 · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.5.12-windows-x64.zip`
-> Embedded build version: `1.2.1-rc.5.12`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
+> Package under test: `FeatherAgent-1.2.1-rc.5.13-windows-x64.zip`
+> Embedded build version: `1.2.1-rc.5.13`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
 > Baseline for Windows conclusions: your real-hardware run below. Wine 6.0.3 results are startup/protocol smoke only.
+> Note: v1.2.1-rc.5.13 follows the rc.5.12 knowledge-base scale retest. At 201 files / 724 chunks / 11.05 MB, retrieval was 170–177 ms and the main model dominated turn time; normal daily use stayed stable. The WebUI now renders GFM tables (alignment, inline formatting, escaped pipes, horizontal scrolling) and warns that a long bulk build can make `kb` exit (N80), recommending batches of ≤50 files and a restart-and-continue path. rc.5.13 does **not** claim N72/N80 is fixed; the old-data same-kernel two-round soak is still the acceptance gate. The rc.5.12 note is kept on the next line.
 > Note: v1.2.1-rc.5.12 follows the rc.5.11 real-hardware retest. N77 retrieval-first is confirmed (1/12 → 11/12, 11/11 correct document hits), and the WebUI multi-file queue passed on both sides. This build fixes N78 (the enable rollback deleted `start_failures`) and mitigates the clean-install first-question failure (N79: warm provider/storage after built-in registration, 6-attempt first spawn). N72 remains **open**; the old-data same-kernel two-round soak is still the acceptance gate. The rc.5.11 note is kept on the next line.
 > Note: v1.2.1-rc.5.11 follows the rc.5.10H real-hardware retest. N75 (`num_ctx`) passed on hardware and is unchanged. The default `context_window` is raised to **16,384**; `kb.search` is retrieval-first for project material, internal documents, devices, configuration, process, reports, or any mention of the knowledge base (N77). When `spawn_probe` shows all three Windows spawn variants dead, a new plugin start fast-fails for 60 s with a restart hint, and `plugin.list` exposes a top-level `start_failures` map (N76 mitigation; N72 remains **open**). The rc.5.10H report still measured old `data/` at **0/3** in both soak rounds and `spawn_probe` at exit 5 for all three variants; the old-data same-kernel two-round soak remains the N72 acceptance gate.
 > Note: v1.2.1-rc.5.8 followed the rc.5.7 report. That report attributed N72 to accumulated `data/` state: old `data/` failed both soak rounds, a clean `data/` passed both, and restoring the old directory reproduced the failure. The later rc.5.4–rc.5.8 bisection did **not** reproduce it, so the current reading is intermittent/flaky, not a deterministic old-data trigger. The rc.5.8 build itself adds built-in registry self-healing (stale absolute `program` paths are refreshed from the current `plugins/<name>/plugin.json` with `enabled` preserved), a host-wide plugin-spawn gate, and `workspace_root` validation. N72 is **not declared fixed**; the acceptance gate is still the **old-data** same-kernel two-round soak below.
@@ -24,7 +25,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.12\
+D:\FeatherAgent-1.2.1-rc.5.13\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -35,10 +36,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.5.12`, then continue.
+Wait for `serve ready: 1.2.1-rc.5.13`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.12
+cd D:\FeatherAgent-1.2.1-rc.5.13
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -253,13 +254,20 @@ v1.2.1-rc.4 regression checks:
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
 
-v1.2.1-rc.5.12 regression checks:
+v1.2.1-rc.5.13 regression checks:
+
+1. **WebUI Markdown table.** Ask the model to return a GFM table with a header, `:---` / `---:` / `:---:` alignment, bold and inline-code cells, and one escaped `\|`. The WebUI must render a real table with aligned columns and a horizontal scrollbar on a narrow window; the raw pipe text must not remain a paragraph. A malformed delimiter row must stay plain text, and a table inside a fenced code block must stay code.
+2. **Large-build warning.** The `kb` upload panel must show the batch guidance: hundreds of files can crash `kb`, use batches of ≤50, and already indexed content is preserved after a restart. Confirm the text is visible without opening the browser console.
+3. **N80 crash visibility and recovery.** With `kb` enabled, start a multi-file upload and terminate the `kb` process (or rename its exe before a `/kb-add`) so `plugin.command` fails. The result pane must show the original error plus the restart-and-continue hint; an empty `/kb-stats` must also show a possible-crash hint, not a silent success. Close and reopen FeatherAgent, run `/kb-stats`, and confirm the previously indexed file/chunk count is unchanged; continue the remaining files in a batch of ≤50.
+4. **Package integrity.** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.13-windows-x64.zip -Algorithm SHA256` must match the Release asset; the `docs/` whitelist and ten exes must still match item 6.
+
+v1.2.1-rc.5.13 regression checks:
 
 1. **N78: rollback no longer erases the failure.** Temporarily rename one plugin exe so `plugin.enable` fails; immediately call `plugin.list`. The top-level `start_failures` must contain that plugin with `error`/`attempts`; if a spawn was attempted, it must also carry `spawn_probe`/`job`, and the plugin must not be in `live[]`. Restore the exe and restart; a successful start must clear the entry. If `start_failures` is still empty, this check fails.
-2. **N79: clean-install first question.** Start rc.5.12 on a fresh `data/`. The log must first show `first run registered N built-in plugins` and `[init] warming core plugin provider…` / `storage…`, then `serve ready`; `plugin.list` should show provider/storage live. Ask one plain chat question immediately; it must not report `spawn 通道不可用`. If it still fails, record `spawn_probe`, `start_failures`, startup time and whether 12 plugins were registered.
+2. **N79: clean-install first question.** Start rc.5.13 on a fresh `data/`. The log must first show `first run registered N built-in plugins` and `[init] warming core plugin provider…` / `storage…`, then `serve ready`; `plugin.list` should show provider/storage live. Ask one plain chat question immediately; it must not report `spawn 通道不可用`. If it still fails, record `spawn_probe`, `start_failures`, startup time and whether 12 plugins were registered.
 3. **N76 wording.** In an environment that can still make all three spawn variants fail, trigger one failure. The message must end with `请重启内核（serve；桌面端关闭并重新打开 FeatherAgent）后重试` and still return in about 1 s, not fall back to the ~68 s wait.
 4. **N77 latency retest.** Use the same 12 questions, model and knowledge base as rc.5.11. Record triggered retrievals, correct document hits, average turn time and average context. The rc.5.11 baseline is 11/12, 11/11, 89.5 s, 3,587 tokens; attach the event chain if it is clearly slower or triggers less often.
-5. **WebUI hint and package integrity.** The `kb` upload panel must show the “close and reopen FeatherAgent” hint; `Get-FileHash .\FeatherAgent-1.2.1-rc.5.12-windows-x64.zip -Algorithm SHA256` must match the Release asset; the `docs/` whitelist and ten exes must still match item 6.
+5. **WebUI hint and package integrity.** The `kb` upload panel must show the “close and reopen FeatherAgent” hint; `Get-FileHash .\FeatherAgent-1.2.1-rc.5.13-windows-x64.zip -Algorithm SHA256` must match the Release asset; the `docs/` whitelist and ten exes must still match item 6.
 
 v1.2.1-rc.5.11 regression checks:
 
@@ -521,13 +529,15 @@ v1.2.1 additional checks:
 - N14: 4B models can drift on multi-task long flows; use a ≥7B exec model and repeat the test baseline. Single 4B runs are observational.
 - Old `<workspace_root>/<session>/` empty directories are not auto-cleaned; delete manually after confirming they are empty.
 - WebUI Markdown/icons were verified in a real Linux browser; TUI Markdown is unit-tested only. rc.5.2's plugin-command relay, N68 enable lifecycle and KB flow have Linux integration coverage; Windows TUI keyboard remains untested.
-- Wine 6.0.3 smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.5.12 (contract 1.0)`; `doctor --root .` is `ok:true` with zero issues; `doctor --job` returns `pid:32`, `in_job:false`; `serve ready: 1.2.1-rc.5.12`; the first `chat` returns `status:"ok"` and `ctx.snapshot.window_tokens=16384`. Three `bench --json` runs complete at **6/8** gates each; `cold_spawn_lt_250ms` and `rss_le_15mb` are red under Wine. Warm P50 **82.246 / 80.112 / 79.246 ms**; cold **683.212 / 690.360 / 682.999 ms**; RSS **18,688 KiB**; write P95 **4,652.0 / 4,773.7 / 4,544.4 µs**; assemble P95 **0.170 / 0.182 / 0.210 ms**; RPC P95 **0.206 / 0.355 / 0.188 ms**. `platform:"windows"`, `reliability:"high"`, write gate `pass`. This is a smoke result, not a Windows conclusion; the stub is **not** in the package.
+- N80: the rc.5.12 scale report observed `kb` crash at about 5.1 MB / 75 files during a long embedding build, with empty `stats` afterwards; a kernel restart let the remaining files finish. rc.5.13 adds WebUI warnings and recovery text only. It does not fix the exit-5 path or auto-restart the plugin. Keep batches ≤50 and record `plugin.list.start_failures` if it recurs. N72 remains open.
+- Markdown table rendering is covered by static embedding assertions and a Node behavior test; real Windows browser visual QA is still required and is not claimed here.
+- Wine 6.0.3 smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.5.13 (contract 1.0)`; `doctor --root .` is `ok:true` with zero issues; `doctor --job` returns `pid:32`, `in_job:false`; a clean first start registers 12 built-in plugins, warms provider-mock/storage, and prints `serve ready: 1.2.1-rc.5.13`; the first `chat` returns `status:"ok"` and `ctx.snapshot.window_tokens=16384`. The packaged WebUI starts and prints a tokenized `127.0.0.1` URL; the bundled `web/app.js` / `web/app.en.js` contain `renderTable` and `style.css` contains `.table-wrap`. Three `bench --json` runs complete at **6/8** gates each; `boot_lt_100ms` and `cold_spawn_lt_250ms` are red under Wine. Warm P50 **113.874 / 115.146 / 112.034 ms**; cold **767.390 / 752.992 / 775.737 ms**; RSS **9,600 KiB**; write P95 **4,799.2 / 4,809.5 / 4,811.5 µs**; assemble P95 **0.1658 / 0.1653 / 0.1719 ms**; RPC P95 **0.6674 / 0.6608 / 0.8088 ms**. `platform:"windows"`, `reliability:"high"`, boot gate `fail` on the 100 ms threshold, write gate `pass`. This is a smoke result, not a Windows conclusion; the stub is **not** in the package.
 - Still untested: high-DPI/Chinese rendering, real Ollama 7B/4B metrics, proxy environments, network/sync drives, 24h soak.
 
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.12-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.13-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and 12 plugin manifests including `plugins/kb/plugin.json`.

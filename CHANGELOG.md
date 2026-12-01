@@ -2,6 +2,23 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.13] - 2026-12-01
+
+### Added
+- WebUI Markdown tables: both `app.js` and `app.en.js` parse GFM pipe tables, apply `:---` / `---:` / `:---:` alignment, render `<table>` with inline formatting, escaped pipes, code spans, missing-cell padding and a horizontal-scroll wrapper. Malformed separators fall back to paragraphs; fenced code blocks are untouched. `style.css` gains table/header/border/zebra styles.
+- The WebUI `kb` panel now warns that a build of hundreds of files can make `kb` exit under a long embedding load, recommends batches of no more than 50 files, and states that already indexed content survives a restart.
+- A failed `/kb-*` command now shows its error in the result pane. `plugin crashed`, exit code 5, `ERROR_ACCESS_DENIED`, spawn-channel/not-ready errors, and an empty `/kb-stats` append an explicit restart-and-continue hint; the multi-file queue reports a suspected crash in its final summary.
+- Archived `Windows真机复测报告-v1.2.1-rc.5.12-知识库规模负载.md`; report index is now 40.
+
+### Changed
+- Documented rc.5.12's scale result: 201 files / 724 chunks / 11.05 MB index, retrieval 170–177 ms, and main-model generation dominating turn time. N80 (the `kb` crash at ~5.1 MB during a long build) remains the same risk surface as N72.
+
+### Verification
+- Linux: **270 tests, 269 passed, 1 ignored**; `cargo fmt --check`, Clippy with `-D warnings`, `scripts/ci.sh`, `scripts/version-check.sh` and `check-en-web.py` pass. Release bench: three runs, all 8 gates true, warm P50 1.384 / 1.352 / 1.353 ms. Windows/Wine numbers and final package hashes are in `docs/Verification-Report.md` and the Release assets.
+
+### Notes
+- N72 remains open. The old-`data/`, same-kernel, two-round Windows soak is still the only closure gate. N80 is documented and warned about; rc.5.13 does not claim a root-cause fix and does not auto-restart the plugin.
+
 ## [1.2.1-rc.5.12] - 2026-12-01
 
 ### Fixed

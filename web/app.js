@@ -104,6 +104,56 @@
     return t;
   }
 
+  function splitTableRow(line) {
+    let s = String(line).trim();
+    if (s.startsWith("|")) s = s.slice(1);
+    if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+    const cells = [];
+    let cur = "";
+    let code = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === "\\" && s[i + 1] === "|") { cur += "|"; i++; continue; }
+      if (ch === "\x60") { code = !code; cur += ch; continue; }
+      if (ch === "|" && !code) { cells.push(cur.trim()); cur = ""; continue; }
+      cur += ch;
+    }
+    cells.push(cur.trim());
+    return cells;
+  }
+
+  function tableAlign(cell) {
+    const c = String(cell).trim();
+    if (/^:-+:$/.test(c)) return "center";
+    if (/^-+:$/.test(c)) return "right";
+    return "left";
+  }
+
+  function tableSeparator(line, cols) {
+    const cells = splitTableRow(line);
+    if (cols < 2 || cells.length !== cols) return null;
+    if (!cells.every((c) => /^:?-{3,}:?$/.test(String(c).replace(/\s+/g, "")))) return null;
+    return cells;
+  }
+
+  function renderTable(header, aligns, rows) {
+    const head = header.map((c, i) =>
+      `<th${aligns[i] !== "left" ? ` style="text-align:${aligns[i]}"` : ""}>${mdInline(c)}</th>`
+    ).join("");
+    const body = rows.map((row) => {
+      const cells = row.slice();
+      while (cells.length < header.length) cells.push("");
+      if (cells.length > header.length) {
+        cells.splice(header.length - 1, cells.length - header.length + 1,
+          cells.slice(header.length - 1).join(" | "));
+      }
+      return "<tr>" + cells.map((c, i) =>
+        `<td${aligns[i] !== "left" ? ` style="text-align:${aligns[i]}"` : ""}>${mdInline(c)}</td>`
+      ).join("") + "</tr>";
+    }).join("");
+    return `<div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+
   function renderMarkdown(text) {
     const lines = String(text || "").replace(/\r/g, "").split("\n");
     const out = [];
@@ -123,7 +173,8 @@
       flushPara();
       if (list !== kind) { closeList(); out.push(`<${kind}>`); list = kind; }
     };
-    for (const raw of lines) {
+    for (let li = 0; li < lines.length; li++) {
+      const raw = lines[li];
       const line = raw.replace(/\s+$/g, "");
       if (/^```/.test(line.trim())) {
         flushPara(); closeList();
@@ -139,6 +190,25 @@
       }
       if (inCode) { out.push(esc(raw) + "\n"); continue; }
       if (!line.trim()) { flushPara(); closeList(); continue; }
+      if (line.includes("|") && li + 1 < lines.length) {
+        const header = splitTableRow(line);
+        const sep = tableSeparator(lines[li + 1], header.length);
+        if (sep) {
+          flushPara(); closeList();
+          const aligns = sep.map(tableAlign);
+          const rows = [];
+          let j = li + 2;
+          while (j < lines.length) {
+            const rowLine = lines[j].replace(/\s+$/g, "");
+            if (!rowLine.trim() || !rowLine.includes("|")) break;
+            rows.push(splitTableRow(rowLine));
+            j += 1;
+          }
+          out.push(renderTable(header, aligns, rows));
+          li = j - 1;
+          continue;
+        }
+      }
       const h = line.match(/^(#{1,6})\s+(.*)$/);
       if (h) {
         flushPara(); closeList();
@@ -854,6 +924,18 @@
     return "pc-" + String(command).replace(/[^a-zA-Z0-9_-]/g, "_");
   }
 
+  function kbCrashHint(command, message) {
+    if (!String(command || "").startsWith("kb")) return "";
+    const text = String(message || "");
+    if (!/(plugin crashed|退出码\s*5|exit code\s*5|ERROR_ACCESS_DENIED|spawn 通道不可用|spawn channel unavailable|未就绪|not ready)/i.test(text)) return "";
+    return "知识库插件可能已闪退。已入库内容会保留；请重启内核（桌面端关闭并重新打开 FeatherAgent）后继续，建议每批不超过 50 个文件。";
+  }
+
+  function kbEmptyHint(command, text) {
+    if (command !== "kb-stats" || String(text || "").trim()) return "";
+    return "知识库没有返回统计信息，插件可能已闪退。已入库内容会保留；请重启内核后重试。";
+  }
+
   async function runPluginCommand(command, args, opts = {}) {
     const st = document.getElementById("plugin-command-status");
     const out = document.getElementById("plugin-command-result");
@@ -865,17 +947,27 @@
       const params = { command, args: String(args || "") };
       if (current) params.session = current;
       const v = await rpc("plugin.command", params, 180000);
-      const text = v && v.result && typeof v.result.text === "string"
+      const rawText = v && v.result && typeof v.result.text === "string"
         ? v.result.text
         : JSON.stringify(v && v.result ? v.result : v, null, 2);
+      const emptyHint = kbEmptyHint(command, rawText);
+      const text = emptyHint || rawText;
       if (!opts.quiet) {
         if (out) out.textContent = text;
-        if (st) { st.textContent = `/${command} 已执行`; st.className = "form-hint ok"; }
+        if (st) {
+          st.textContent = emptyHint ? `/${command} 没有返回统计信息` : `/${command} 已执行`;
+          st.className = emptyHint ? "form-hint err" : "form-hint ok";
+        }
       }
-      return { ok: true, text };
+      return { ok: true, text, warn: Boolean(emptyHint) };
     } catch (e) {
-      if (!opts.quiet && st) { st.textContent = `/${command} 失败：${e.message}`; st.className = "form-hint err"; }
-      return { ok: false, text: e.message };
+      const hint = kbCrashHint(command, e.message);
+      const text = hint ? `${e.message}\n\n${hint}` : e.message;
+      if (!opts.quiet) {
+        if (out) out.textContent = text;
+        if (st) { st.textContent = `/${command} 失败：${e.message}`; st.className = "form-hint err"; }
+      }
+      return { ok: false, text, crash: Boolean(hint) };
     }
   }
 
@@ -919,6 +1011,7 @@
     const lines = [];
     let ok = 0;
     let failed = 0;
+    let crashed = false;
     try {
       for (let i = 0; i < list.length; i++) {
         const file = list[i];
@@ -932,12 +1025,14 @@
           lines.push(`[${i + 1}/${list.length}] 已加入：${file.name}\n${r.text}`);
         } else {
           failed += 1;
+          if (r.crash) crashed = true;
           lines.push(`[${i + 1}/${list.length}] 失败：${file.name}\n${r.text}`);
         }
         if (out) out.textContent = lines.join("\n\n");
       }
       if (st) {
-        st.textContent = `队列完成：成功 ${ok}，失败 ${failed}`;
+        st.textContent = `队列完成：成功 ${ok}，失败 ${failed}` +
+          (crashed ? "；kb 可能已闪退，请重启内核后继续" : "");
         st.className = failed ? "form-hint err" : "form-hint ok";
       }
     } finally {
@@ -1059,7 +1154,7 @@
         <div class="plugin-command-upload">
           <label>选择本地文件（可多选）加入知识库<input type="file" id="kb-file-input" multiple></label>
           <button type="button" id="kb-file-add">上传并加入队列</button>
-          <p class="form-hint">建库或追加资料后，如首次提问提示“spawn 通道不可用”，关闭并重新打开 FeatherAgent 即可恢复；知识库和历史不会丢失。</p>
+          <p class="form-hint">建库或追加资料后，如首次提问提示“spawn 通道不可用”，关闭并重新打开 FeatherAgent 即可恢复；知识库和历史不会丢失。大规模建库（数百文件）时 kb 可能因长时 embedding 负载闪退，建议每批不超过 50 个文件；闪退后重启内核继续即可，已入库内容保留。</p>
         </div>` : "";
       commandPanel = `
       <div class="settings-section">

@@ -2,6 +2,23 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.13] - 2026-12-01
+
+### 新增
+- WebUI Markdown 表格：`app.js` 与 `app.en.js` 均解析 GFM 管道表格，支持 `:---` / `---:` / `:---:` 对齐，输出 `<table>`，单元格支持行内格式、转义管道、代码跨度与缺列补空，并带横向滚动容器。非法分隔行回落为段落，围栏代码块不受影响。`style.css` 增加表格、表头、边框与斑马行样式。
+- WebUI 的 `kb` 面板新增提示：数百文件的大规模建库可能因长时 embedding 负载让 `kb` 退出，建议每批不超过 50 个文件；已入库内容在重启后保留。
+- `/kb-*` 命令失败时错误现在显示在结果区。`plugin crashed`、退出码 5、`ERROR_ACCESS_DENIED`、spawn 通道/未就绪错误，以及空 `/kb-stats` 都会追加“重启内核后继续”的明确提示；多文件队列在最终摘要中报告疑似闪退。
+- 归档《Windows真机复测报告-v1.2.1-rc.5.12-知识库规模负载.md》；报告索引 40 份。
+
+### 变更
+- 记录 rc.5.12 的规模结论：201 文件 / 724 块 / 11.05 MB 索引，检索 170–177 ms，问答耗时由主模型生成主导。N80（长时建库约 5.1 MB 时 `kb` 崩溃）仍是与 N72 相同的风险面。
+
+### 验证
+- Linux：**270 项、269 通过、1 ignored**；`cargo fmt --check`、Clippy `-D warnings`、`scripts/ci.sh`、`scripts/version-check.sh` 与 `check-en-web.py` 通过。release bench 三次八项门禁全过，热启动 P50 1.384 / 1.352 / 1.353 ms。Windows/Wine 数字与最终包哈希见 `docs/验证报告.zh-CN.md` 与 Release 资产。
+
+### 备注
+- N72 仍开放。旧 `data/`、同一内核、两轮 Windows soak 仍是唯一关闭判据。N80 只做记录与提示；rc.5.13 不宣称根因修复，也不会自动重启插件。
+
 ## [1.2.1-rc.5.12] - 2026-12-01
 
 ### 修复

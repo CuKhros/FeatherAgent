@@ -832,6 +832,11 @@ mod tests {
         assert!(!APP_JS_EN.contains("Promise.all"));
         assert!(APP_JS_EN.contains("Queue finished"));
         assert!(APP_JS_EN.contains("kbQueueBusy"));
+        assert!(APP_JS_EN.contains("The knowledge-base plugin may have crashed"));
+        assert!(APP_JS_EN.contains("restart the kernel and continue"));
+        assert!(APP_JS_EN.contains("function kbEmptyHint"));
+        assert!(APP_JS_EN.contains("returned no statistics"));
+        assert!(APP_JS_EN.contains("if (r.crash) crashed = true;"));
     }
 
     #[test]
@@ -865,6 +870,25 @@ mod tests {
         assert!(!APP_JS.contains("Promise.all"));
         assert!(APP_JS.contains("队列完成：成功"));
         assert!(APP_JS.contains("kbQueueBusy"));
+        assert!(APP_JS.contains("知识库插件可能已闪退"));
+        assert!(APP_JS.contains("请重启内核后继续"));
+        assert!(APP_JS.contains("function kbEmptyHint"));
+        assert!(APP_JS.contains("没有返回统计信息"));
+        assert!(APP_JS.contains("if (r.crash) crashed = true;"));
+    }
+
+    #[test]
+    fn markdown_table_renderer_is_embedded() {
+        for js in [APP_JS, APP_JS_EN] {
+            assert!(js.contains("function splitTableRow"));
+            assert!(js.contains("function tableSeparator"));
+            assert!(js.contains("function renderTable"));
+            assert!(js.contains("<div class=\"table-wrap\"><table><thead>"));
+            assert!(js.contains("function tableAlign"));
+        }
+        assert!(STYLE_CSS.contains(".msg.md .table-wrap"));
+        assert!(STYLE_CSS.contains("overflow-x: auto"));
+        assert!(STYLE_CSS.contains(".msg.md th, .msg.md td"));
     }
 
     fn masked_frame(opcode: u8, fin: bool, text: &str) -> Vec<u8> {

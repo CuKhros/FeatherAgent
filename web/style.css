@@ -271,6 +271,13 @@ button.danger { background: #5a2027; border-color: #8d303a; }
 .msg.md pre.code { margin: .5em 0; padding: .65em .8em; overflow-x: auto; background: #0b0f14; border: 1px solid #2b3541; border-radius: 6px; }
 .msg.md pre.code code { font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; color: #d8e2ec; white-space: pre; }
 .msg.md code.inline { padding: .1em .35em; border-radius: 4px; background: #10161d; border: 1px solid #2a3542; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .92em; color: #e5c07b; }
+.msg.md .table-wrap { margin: .55em 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
+.msg.md table { width: 100%; border-collapse: collapse; font-size: .94em; }
+.msg.md th, .msg.md td { padding: .38em .62em; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); vertical-align: top; }
+.msg.md th:last-child, .msg.md td:last-child { border-right: 0; }
+.msg.md thead th { background: #151b23; color: #eaf2f8; font-weight: 600; white-space: nowrap; }
+.msg.md tbody tr:nth-child(even) { background: #121820; }
+.msg.md tbody tr:last-child td { border-bottom: 0; }
 
 /* File attachments: the + button opens the native file picker; chips show the
    kernel-returned model path, which may be a copy inside the default workspace. */

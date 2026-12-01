@@ -1,8 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.12 · Windows x64 测试说明
+# FeatherAgent v1.2.1-rc.5.13 · Windows x64 测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.5.12-windows-x64.zip`
-> 二进制内嵌版本：`1.2.1-rc.5.12`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
+> 被测包：`FeatherAgent-1.2.1-rc.5.13-windows-x64.zip`
+> 二进制内嵌版本：`1.2.1-rc.5.13`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
 > Windows 结论仍以你的真机复测为准；Wine 6.0.3 结果只作启动/协议冒烟，不作 Windows 结论。
+> 说明：v1.2.1-rc.5.13 跟进 rc.5.12 知识库规模负载复测。201 文件 / 724 块 / 11.05 MB 下检索为 170–177 ms，问答耗时由主模型生成主导，普通日常使用保持稳定。WebUI 现在渲染 GFM 表格（对齐、行内格式、转义管道、横向滚动），并提示长时大规模建库可能让 `kb` 退出（N80），建议每批 ≤50 个文件、重启后续跑。rc.5.13 **不宣称** N72/N80 已修复，旧 data 同内核两轮 soak 仍是验收判据。rc.5.12 说明保留在下一行。
 > 说明：v1.2.1-rc.5.12 跟进 rc.5.11 真机复测。N77 检索优先已确认（触发 1/12 → 11/12，命中文档 11/11），WebUI 多文件队列前后端均通过。本版修复 N78（启用回滚把 `start_failures` 删空），并缓解全新安装首问失败（N79：登记内置插件后预热 provider/storage，第一次 spawn 使用 6 次窗口）。N72 仍**开放**，旧 `data/` 同内核两轮 soak 仍是验收判据。rc.5.11 说明保留在下一行。
 > 说明：v1.2.1-rc.5.11 跟进 rc.5.10H 真机复测。N75（`num_ctx`）已在真机实测通过，本版保留不动。默认 `context_window` 提升到 **16,384**；`kb.search` 对项目资料、内部文档、设备、配置、流程、报告或“知识库”问题改为先检索（N77）。`spawn_probe` 显示三种 Windows spawn 方式全部失败时，新插件启动在 60 秒内快速失败并提示重启，`plugin.list` 顶层新增 `start_failures`（N76，缓解；N72 仍**开放**）。rc.5.10H 报告确认旧 `data/` 两轮 soak 仍为 0/3，`spawn_probe` 三变体全 exit5；**旧 data 同内核两轮 soak 仍是 N72 验收判据**。
 > 说明：v1.2.1-rc.5.8 跟进 rc.5.7 报告。该报告已把 N72 二分到历史 `data/` 状态：旧 `data/` 两轮 soak 都失败，干净 `data/` 两轮都通过，还原旧目录立刻复发。本版新增内置注册表自愈（旧绝对 `program` 路径按当前 `plugins/<name>/plugin.json` 刷新，保留 `enabled`）、宿主级插件 spawn 闸门与 `workspace_root` 校验。**不宣称 N72 已修复**；验收判据是下方**旧 data** 的同一内核两轮 soak。
@@ -24,7 +25,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.12\
+D:\FeatherAgent-1.2.1-rc.5.13\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -35,10 +36,10 @@ D:\FeatherAgent-1.2.1-rc.5.12\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.5.12` 后再操作。
+看到 `serve ready: 1.2.1-rc.5.13` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.12
+cd D:\FeatherAgent-1.2.1-rc.5.13
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -253,13 +254,20 @@ v1.2.1-rc.4 回归核对：
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
 
-v1.2.1-rc.5.12 回归核对：
+v1.2.1-rc.5.13 回归核对：
+
+1. **WebUI Markdown 表格。** 让模型返回一张 GFM 表格，包含表头、`:---` / `---:` / `:---:` 对齐、粗体与行内代码单元格，以及一个转义 `\|`。WebUI 必须渲染成真实表格，列按对齐显示，窄窗口出现横向滚动条；原始管道文本不得仍是一段普通文字。非法分隔行必须保持普通文本，围栏代码块内的表格必须仍是代码。
+2. **大规模建库提示。** `kb` 上传面板必须可见：数百文件可能让 `kb` 闪退，建议每批 ≤50 个文件，已入库内容重启后保留。无需打开浏览器控制台即可看到该提示。
+3. **N80 闪退可见与恢复。** 启用 `kb` 后开始多文件上传，在上传过程中结束 `kb` 进程（或在 `/kb-add` 前改掉其 exe 名），让 `plugin.command` 失败。结果区必须显示原始错误和“重启内核后继续”提示；`/kb-stats` 返回空内容也必须提示可能闪退，不能静默成功。关闭并重新打开 FeatherAgent，执行 `/kb-stats`，确认原文件/块数与闪退前一致；剩余文件按每批 ≤50 个继续。
+4. **包完整性。** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.13-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
+
+v1.2.1-rc.5.13 回归核对：
 
 1. **N78：失败历史不再被回滚删除。** 临时改名某个插件的 exe，使其 `plugin.enable` 启动失败；记录返回错误后立刻执行 `plugin.list`。顶层 `start_failures` 必须含该插件名与 `error`/`attempts`；若已进入 spawn，还应带 `spawn_probe`/`job`；该插件不应出现在 `live[]`。恢复 exe 并重启内核，成功启动后该条目应被清除。若 `start_failures` 仍为空，本项失败。
 2. **N79：全新安装首问。** 用全新 `data/` 启动 rc.5.12，日志必须先出现 `首次登记 N 个内置插件` 与 `[init] 预热核心插件 provider…` / `storage…`，再出现 `serve ready`；`plugin.list` 中 provider/storage 已启动。随后立即问第一个纯闲聊问题，不应再出现 `spawn 通道不可用`。若仍失败，记录 `spawn_probe`、`start_failures`、首启耗时与是否 12 次登记。
 3. **N76 文案。** 在仍能让三变体全失败的环境中触发一次失败，文案必须是 `请重启内核（serve；桌面端关闭并重新打开 FeatherAgent）后重试`，且仍在约 1 秒内返回；不得退回约 68 秒等待。
 4. **N77 延迟复测。** 用与 rc.5.11 相同的 12 题、同一模型与知识库，记录触发检索题数、命中文档数、平均耗时与平均上下文。rc.5.11 基线为 11/12、11/11、89.5s、3,587 tokens；若明显更慢或触发率下降，附事件链。
-5. **WebUI 提示与包完整性。** `kb` 上传区应显示“关闭并重新打开 FeatherAgent”提示；`Get-FileHash .\FeatherAgent-1.2.1-rc.5.12-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
+5. **WebUI 提示与包完整性。** `kb` 上传区应显示“关闭并重新打开 FeatherAgent”提示；`Get-FileHash .\FeatherAgent-1.2.1-rc.5.13-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
 
 v1.2.1-rc.5.11 回归核对：
 
@@ -512,13 +520,15 @@ v1.2.1 追加核对：
 - N14：4B 在多任务长流程上会漂移；建议用 ≥7B exec，并对基线多次取样。单次 4B 结果只作观测。
 - 旧版 `<workspace_root>/<session>/` 空目录不会自动清理；确认无内容后手动删。
 - WebUI Markdown/图标已在 Linux 真实浏览器验证；TUI Markdown 只做单测。rc.5.2 的插件命令转述、N68 启用生命周期与知识库流程已有 Linux 集成测试覆盖；Windows TUI 键盘仍未测。
-- Wine 6.0.3 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.5.12 (contract 1.0)`；`doctor --root .` 为 `ok:true` 且零问题；`doctor --job` 返回 `pid:32`、`in_job:false`；`serve ready: 1.2.1-rc.5.12`；首次 `chat` 返回 `status:"ok"`，`ctx.snapshot.window_tokens=16384`。三次 `bench --json` 均为 **6/8** 门禁；Wine 下 `cold_spawn_lt_250ms` 与 `rss_le_15mb` 红。热启动 P50 **82.246 / 80.112 / 79.246 ms**；冷启动 **683.212 / 690.360 / 682.999 ms**；RSS **18,688 KiB**；写入 P95 **4,652.0 / 4,773.7 / 4,544.4 µs**；组装 P95 **0.170 / 0.182 / 0.210 ms**；RPC P95 **0.206 / 0.355 / 0.188 ms**。`platform:"windows"`、`reliability:"high"`、write gate `pass`。这是冒烟结果，不是 Windows 结论；stub **未打进包**。
+- N80：rc.5.12 规模报告在长时建库约 5.1 MB / 75 个文件时观察到 `kb` 崩溃，之后 `stats` 为空；重启内核后剩余文件能跑完。rc.5.13 只增加 WebUI 提示与恢复文案，不修复 exit-5 路径，也不自动重启插件。继续按每批 ≤50 个操作；复现时记录 `plugin.list.start_failures`。N72 仍开放。
+- Markdown 表格渲染由静态嵌入断言与 Node 行为测试覆盖；Windows 真实浏览器视觉验收仍需补做，本版不作此宣称。
+- Wine 6.0.3 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.5.13 (contract 1.0)`；`doctor --root .` 为 `ok:true` 且零问题；`doctor --job` 返回 `pid:32`、`in_job:false`；干净首次启动登记 12 个内置插件、预热 provider-mock/storage 后打印 `serve ready: 1.2.1-rc.5.13`；首次 `chat` 返回 `status:"ok"`，`ctx.snapshot.window_tokens=16384`。包内 WebUI 可启动并打印带 token 的 `127.0.0.1` URL；包内 `web/app.js` / `web/app.en.js` 含 `renderTable`，`style.css` 含 `.table-wrap`。三次 `bench --json` 均为 **6/8** 门禁；Wine 下 `boot_lt_100ms` 与 `cold_spawn_lt_250ms` 红。热启动 P50 **113.874 / 115.146 / 112.034 ms**；冷启动 **767.390 / 752.992 / 775.737 ms**；RSS **9,600 KiB**；写入 P95 **4,799.2 / 4,809.5 / 4,811.5 µs**；组装 P95 **0.1658 / 0.1653 / 0.1719 ms**；RPC P95 **0.6674 / 0.6608 / 0.8088 ms**。`platform:"windows"`、`reliability:"high"`、boot gate 因 100 ms 阈值 `fail`、write gate `pass`。这是冒烟结果，不是 Windows 结论；stub **未打进包**。
 - 仍需复测：高 DPI/中文渲染、真实 Ollama 7B/4B 指标、代理环境、网络盘/同步盘、24h 浸泡。
 
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.12-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.13-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`，以及 12 个插件清单（含 `plugins/kb/plugin.json`）。
