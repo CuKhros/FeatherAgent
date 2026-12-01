@@ -1,10 +1,11 @@
-# FeatherAgent v1.2.1-rc.5.8 · Windows x64 Test Guide
+# FeatherAgent v1.2.1-rc.5.9 · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.5.8-windows-x64.zip`
-> Embedded build version: `1.2.1-rc.5.8`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
+> Package under test: `FeatherAgent-1.2.1-rc.5.9-windows-x64.zip`
+> Embedded build version: `1.2.1-rc.5.9`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
 > Baseline for Windows conclusions: your real-hardware run below. Wine 6.0.3 results are startup/protocol smoke only.
-> Note: v1.2.1-rc.5.8 follows the rc.5.7 report. That report bisected N72 to accumulated `data/` state: old `data/` fails both soak rounds, a clean `data/` passes both, and restoring the old directory reproduces the failure. This build adds built-in registry self-healing (stale absolute `program` paths are refreshed from the current `plugins/<name>/plugin.json` with `enabled` preserved), a host-wide plugin-spawn gate, and `workspace_root` validation. N72 is **not declared fixed**; the acceptance gate is the **old-data** same-kernel two-round soak below.
-> Note: v1.2.1-rc.5.7 follows the rc.5.6 hardware retest. That report confirmed the rc.5.6 diagnostics and made N72 deterministic: round 1 passed, then round 2 on the same kernel failed at the first toggle before any new kill, with `exit.code=5` (`ERROR_ACCESS_DENIED`), empty stderr, 142 ms elapsed, `reaped=0`, and `job.total_processes=336` / `total_terminated_processes=0`. This build explicitly `take()`s and closes the `Child` on every post-create failure (N73), probes exited processes before reusing a cached `Ready` process, adds `closed_attempts` / `start_failure.child_closed`, adds `JobStatus.pid`, and writes a `FEATHER_TRACE_SPAWN` breadcrumb (N74). N72 is **not declared fixed**; the same-kernel two-round soak below remains the acceptance gate.
+> Note: v1.2.1-rc.5.9 follows the rc.5.8 retest, the rc.5.4–rc.5.8 version bisection and the 2026-12-01 knowledge-base test. It makes `plugin_settings.kb.top_k` authoritative (the model tool schema no longer exposes `top_k`), widens exit-code-5 spawn retries to 1/2/3 s, adds a `cmd /C exit 0` spawn-channel probe after final failure, and corrects the Job “possible handle leak” wording. The bisection passed the same old `data/` on rc.5.4–5.8 and on three consecutive rc.5.8 kernels, so N72 is **intermittent**, not a deterministic old-data failure. N72 remains **open**; the old-data same-kernel two-round soak is still the acceptance gate, and the heavy-KB sequence below is an additional diagnostic.
+> Note: v1.2.1-rc.5.8 followed the rc.5.7 report. That report attributed N72 to accumulated `data/` state: old `data/` failed both soak rounds, a clean `data/` passed both, and restoring the old directory reproduced the failure. The later rc.5.4–rc.5.8 bisection did **not** reproduce it, so the current reading is intermittent/flaky, not a deterministic old-data trigger. The rc.5.8 build itself adds built-in registry self-healing (stale absolute `program` paths are refreshed from the current `plugins/<name>/plugin.json` with `enabled` preserved), a host-wide plugin-spawn gate, and `workspace_root` validation. N72 is **not declared fixed**; the acceptance gate is still the **old-data** same-kernel two-round soak below.
+> Note: v1.2.1-rc.5.7 followed the rc.5.6 hardware retest. That report confirmed the rc.5.6 diagnostics and described N72 as deterministic: round 1 passed, then round 2 on the same kernel failed at the first toggle before any new kill, with `exit.code=5` (`ERROR_ACCESS_DENIED`), empty stderr, 142 ms elapsed, `reaped=0`, and `job.total_processes=336` / `total_terminated_processes=0`. This build explicitly `take()`s and closes the `Child` on every post-create failure (N73), probes exited processes before reusing a cached `Ready` process, adds `closed_attempts` / `start_failure.child_closed`, adds `JobStatus.pid`, and writes a `FEATHER_TRACE_SPAWN` breadcrumb (N74). N72 is **not declared fixed**; the same-kernel two-round soak below remains the acceptance gate. The later bisection did not reproduce this determinism; keep it as history, not as the current trigger model.
 > rc.5.4 note: v1.2.1-rc.5.4 followed the rc.5.3 hardware retest. That report confirmed lossless `kb` export/import but reproduced N68 3/3 (`disable→enable` → `plugin crashed`), found N69 still stuck at `stopped`, N70 (a plugin disappearing with no kernel log) and N71 (`app_version` / `normalization` metadata). This build hardens plugin startup and shutdown: close stdin for EOF before killing, canonicalize the executable path, retry spawn three times with 100/200 ms backoff, use `CREATE_NO_WINDOW` on Windows, terminate outside the process-map lock, and record `last_exit` from a 100 ms waiter. Exports now write a flat `app_version` and canonical `embedding.normalized`. N68/N69 did not reproduce on Linux or Wine, so this package must be tested on real Windows 11; that retest remains the acceptance gate. `kb` is disabled by default; when enabled it adds `kb.search` and seven `/kb-*` commands. Historical rc.5.3 and earlier notes are kept below for context.
 > Troubleshooting: if a turn ends without `chat.finished`, read the [Troubleshooting Guide](Troubleshooting.md) first — `state=idle` plus a 180 s timeout is the backend-stall signature (N60), not a kernel defect.
 > Note: v1.2.1-rc.4.11 hardens **N59** from the rc.4.10H retest. In 82 real-hardware runs, about 14 hit malformed tool calls and all but one recovered to `ok`; the remaining run failed with `finish=tool_calls`, zero text and no `blocked_fallback`, its events not captured. A third attempt can fail with different wording — a truncated `finish=length` reply, for example — which the old fallback ignored because it matched only `空响应` and tool-format messages. The fallback now also fires when the turn already recorded a `tool_format` retry: the user gets a written explanation, `model.retry(reason:"blocked_fallback", error=…)` and `status:"ok"`. A malformed call with no blocked tool still fails by design. **Windows conclusions still come from your real-hardware run.**
@@ -22,7 +23,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.8\
+D:\FeatherAgent-1.2.1-rc.5.9\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -33,10 +34,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.5.8`, then continue.
+Wait for `serve ready: 1.2.1-rc.5.9`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.8
+cd D:\FeatherAgent-1.2.1-rc.5.9
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -251,6 +252,15 @@ v1.2.1-rc.4 regression checks:
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
 
+v1.2.1-rc.5.9 regression checks:
+
+1. **`top_k` is settings-owned.** Set `plugin_settings.kb.top_k=3`, ask a chat question that triggers `kb.search` on the same corpus; the tool result must carry `top_k:3` and at most 3 fragments. Set it to 8 through the settings path, restart the kernel if the setting requires it, and repeat: `top_k:8`, up to 8 fragments. The model tool schema must not show a `top_k` property. A direct plugin RPC with `arguments.top_k=8` may still override, but chat/tool calls may not.
+2. **Exit-5 probe.** Force a plugin start failure (temporarily rename a plugin exe or point at a bad program). After four attempts, `start_failure.error` must contain `spawn 探测:`; serve must print `[plugin] <name> spawn 通道探测: …`. `ok（CreateProcess 可用）` means the OS can still create a child and the failure is in the plugin loader before `main`; a creation error means the OS/Job/security software blocks the whole spawn channel. Attach the exact line.
+3. **Old-data two-round soak (N72 acceptance).** Unchanged: back up the old `data/`, run two full rounds on one kernel, and use a clean `data/` only as the control. Record `plugin.selftest` (`ok`, `closed_attempts`, `reaped`, `live`, `job.pid`, active/total/terminated) and the new probe line.
+4. **Heavy-KB diagnostic (not a closure criterion).** With `kb` enabled, add 7 source files / about 259 chunks, run `/kb-export` (about 9.2 MB), `/kb-import`, then immediately enable `provider-ollama` and `storage` and run `plugin.selftest`. Record whether spawn returns exit 5 and what the probe says. All three 2026-12-01 crashes happened after this kind of load.
+5. **Job wording.** When `total>0` and `terminated==0`, the summary must not say “handle leak”; it must say the counter was not updated and that the active count is authoritative.
+6. **Package integrity.** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.9-windows-x64.zip -Algorithm SHA256` must match the Release asset; record the kernel exe size and confirm system-DLL-only imports.
+
 v1.2.1-rc.5.8 regression checks:
 
 1. **Startup registry repair (old data).** Keep a copy of the old `data/plugins/registry.json` whose `program` points at the previous install directory. Start rc.5.8 with that data. The log must print `[init] 修复内置插件 <name> 的旧注册表路径（enabled=...）` for each repaired built-in entry; `plugin.list` must show the current `<install>/feather-plugin.exe`, and a plugin the user had disabled must remain disabled. A missing repair log with a still-stale path is a failure.
@@ -268,7 +278,7 @@ v1.2.1-rc.5.7 regression checks:
    - **If round 2 still fails:** attach `doctor --job` before/after, `plugin.selftest`, `plugin.list.live[]` (`start_error`, `start_failure` including `child_closed`, `last_exit`), the serve `[plugin] …` lines, and any `[feather-plugin] spawn-trace pid=… role=…` line. `closed_attempts=0` means the failure happened before a child existed; `closed_attempts>0` plus exit 5 means the handle close ran but another cause remains.
 2. **N73: explicit close is visible.** Force a start failure (rename one plugin binary or use a bad mock), then inspect `plugin.list.live[].start_failure`: after a post-create failure it must carry `exit`, `stderr` and `child_closed:true`; the error text must append `Child 句柄已关闭` (Chinese build). The host log must not claim the child is still running.
 3. **N74: spawn breadcrumb.** Set `FEATHER_TRACE_SPAWN=1` in the serve environment (the host also sets it for children); the plugin's stderr tail must contain `[feather-plugin] spawn-trace pid=<pid> role=<role>` when the process reaches Rust `main`. If a later failure has empty stderr and no breadcrumb, report that fact: it means the process stopped before `main` (loader/Job/security software), not in an RPC handler.
-4. **Job diagnostics.** `doctor --job` output must contain `pid`; `plugin.selftest`'s `job` object must contain `pid`, `in_job`, `active_processes`, `active_process_limit`, `total_processes`, `total_terminated_processes`, breakaway flags and memory limits where the OS provides them. The startup line must include `累计 N，已终止 M`; if `total>0` and `terminated==0`, the summary appends the handle-leak warning.
+4. **Job diagnostics.** `doctor --job` output must contain `pid`; `plugin.selftest`'s `job` object must contain `pid`, `in_job`, `active_processes`, `active_process_limit`, `total_processes`, `total_terminated_processes`, breakaway flags and memory limits where the OS provides them. The startup line must include `累计 N，已终止 M`; if `total>0` and `terminated==0`, the summary must say the counter was not updated and must **not** call it a handle leak.
 5. **Start diagnostics retained.** On a failed start, `plugin.list.live[]` must contain `start_error` with `at_ms`, `attempts` (4 after retry exhaustion), `exit`, `stderr` when present, and `child_closed`; after a successful start it must be `null`. Logs must show `[plugin] <name> 启动失败（第 N 次）: …` and, on exhaustion, `启动放弃（N 次）`.
 6. **Exit history survives restart.** Kill only `feather-plugin.exe kb`; confirm `last_exit` is non-null, then call `kb-stats` to trigger restart. `plugin.list.live[kb].last_exit` must still show the old code/time instead of becoming `null`.
 7. **WebUI diagnostics.** The plugin list must show “Start failed (N attempts)” for a failed plugin; detail must show `last_exit`, `start_error` and `start_failure.child_closed` when present. The self-test panel must display `closed_attempts`.
@@ -492,13 +502,13 @@ v1.2.1 additional checks:
 - N14: 4B models can drift on multi-task long flows; use a ≥7B exec model and repeat the test baseline. Single 4B runs are observational.
 - Old `<workspace_root>/<session>/` empty directories are not auto-cleaned; delete manually after confirming they are empty.
 - WebUI Markdown/icons were verified in a real Linux browser; TUI Markdown is unit-tested only. rc.5.2's plugin-command relay, N68 enable lifecycle and KB flow have Linux integration coverage; Windows TUI keyboard remains untested.
-- Wine smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.5.2 (contract 1.0)`; `doctor` passes; `serve ready: 1.2.1-rc.5.2`; `chat` returns `status:"ok"`; three `bench --json` runs complete. Warm P50 **97.958 / 101.198 / 96.735 ms**; cold spawn **643.282 / 629.748 / 681.378 ms**; RSS **18,560 / 18,560 / 18,560 KiB**; write P95 **4,932.5 / 4,954.5 / 4,864.5 µs**. The three runs passed 6/8, 5/8 and 6/8 gates. `cold_spawn_lt_250ms` and `rss_le_15mb` are red in all three; `boot_lt_100ms` is red only in the 101.198 ms run. `diagnostics.platform:"windows"`, `write_gate_status:"pass"`, `reliability:"high"`. The same Wine prefix measured the rc.5.1 kernel at 18,560 KiB as a control, so the RSS red is environmental, not a rc.5.2 size regression. The stub was in the test directory only and is **not** in the package. Wine remains a smoke test, not a Windows conclusion.
+- Wine 6.0.3 smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.5.9 (contract 1.0)`; `doctor` passes; `doctor --job` returns `pid:32`, `in_job:false`; `FEATHER_TRACE_SPAWN=1` prints the spawn trace; `serve ready: 1.2.1-rc.5.9`; `chat` returns `status:"ok"`. Three `bench --json` runs complete at **6/8** gates each; `cold_spawn_lt_250ms` and `rss_le_15mb` are red under Wine. Warm P50 **89.322 / 89.042 / 92.287 ms**; cold **448.368 / 467.455 / 443.871 ms**; RSS **18,688 / 18,560 / 18,432 KiB**; write P95 **4,697.8 / 4,666.0 / 4,696.0 µs**. `platform:"windows"`, `reliability:"high"`, boot/write `pass`. This is a smoke result, not a Windows conclusion; the stub is **not** in the package.
 - Still untested: high-DPI/Chinese rendering, real Ollama 7B/4B metrics, proxy environments, network/sync drives, 24h soak.
 
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.8-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.9-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and 12 plugin manifests including `plugins/kb/plugin.json`.

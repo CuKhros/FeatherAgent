@@ -75,6 +75,29 @@ pub struct PluginStartFailure {
     pub child_closed: bool,
 }
 
+/// N72：在插件启动失败后探测“当前进程还能不能创建任何子进程”。
+/// 普通 `cmd /C exit 0` 成功说明 CreateProcess 本身可用，问题限定在插件
+/// 二进制/加载器；失败则说明外部 Job/安全软件已封死整条 spawn 通道。
+fn spawn_probe() -> String {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let shell = std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".into());
+        let mut cmd = std::process::Command::new(shell);
+        cmd.args(["/C", "exit", "0"]);
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        match cmd.output() {
+            Ok(out) if out.status.success() => "ok（CreateProcess 可用）".into(),
+            Ok(out) => format!("异常退出码 {:?}", out.status.code()),
+            Err(e) => format!("创建失败: {e}"),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        "n/a（非 Windows）".into()
+    }
+}
+
 /// 一次 spawn 尝试的完整失败信息。`spawn_spec` 用它区分“CreateProcess 失败”
 /// 与“进程创建成功、握手前退出”，并把退出码/stderr 带进 `start_error`。
 #[derive(Debug)]
@@ -871,8 +894,10 @@ impl PluginHost {
                         // 永久失败时把唯一已知恢复动作写进 start_error/start_failure：
                         // rc.5.5 真机报告只能看到 `plugin crashed`，不知道要重启内核。
                         let stored_error = if retryable && attempt_no == MAX_ATTEMPTS {
+                            let probe = spawn_probe();
+                            eprintln!("[plugin] {} spawn 通道探测: {probe}", spec.name);
                             format!(
-                                "{detail}；连续 {attempt_no} 次无法启动插件进程，请重启内核（serve）后重试"
+                                "{detail}；spawn 探测: {probe}；连续 {attempt_no} 次无法启动插件进程，请重启内核（serve）后重试"
                             )
                         } else {
                             detail.clone()
@@ -898,7 +923,15 @@ impl PluginHost {
                         );
                         break;
                     }
-                    let delay = 200 * attempt_no as u64;
+                    // `ERROR_ACCESS_DENIED` 常见于安全软件/加载器尚未释放上一次
+                    // 扫描窗口；比普通 crash 多等一档，避免 200/400/600ms 内把
+                    // 可恢复的瞬时拒绝打成“连续 4 次失败”。
+                    let exit5 = failure.exit.as_ref().and_then(|e| e.code) == Some(5);
+                    let delay = if exit5 {
+                        1_000 * attempt_no as u64
+                    } else {
+                        200 * attempt_no as u64
+                    };
                     eprintln!(
                         "[plugin] {} 启动失败（第 {attempt_no} 次）: {detail}；{delay}ms 后重试",
                         spec.name

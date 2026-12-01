@@ -1,0 +1,7 @@
+version,old_data_run,toggles,result,note
+v1.2.1-rc.5.4,same _olddata,3/3,pass,no plugin.selftest API in this version
+v1.2.1-rc.5.5,same _olddata,3/3,pass,no plugin.selftest API in this version
+v1.2.1-rc.5.6,same _olddata,3/3,pass,two hard kills then enable recovered
+v1.2.1-rc.5.7,same _olddata,3/3,pass,two hard kills then enable recovered
+v1.2.1-rc.5.8,same _olddata,3/3,pass,three consecutive kernel starts all pass
+v1.2.1-rc.5.8,morning-failure-sequence-replay,3/3,pass,selftest twice then immediate toggle

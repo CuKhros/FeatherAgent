@@ -1,0 +1,7 @@
+phase,item,result,active,total,terminated,closed_attempts,note
+old-data,round-1-first-enable,fail,8,45,0,,exit 5 ERROR_ACCESS_DENIED; 0/3 toggle; all later spawns fail until kernel restart
+old-data,registry-heal,pass,,,,,12/12 stale rc.5.7 program paths rewritten to rc.5.8; 0 remaining
+old-data,baseline-plugin.selftest,ok,8,107,0,0,two samples total=107 then total=113; both ok=True
+old-data,job-diagnostic,observed,8,147,0,,active=8 no limit; total 45->147; terminated 0 (field not updated)
+new-data,round-1,pass,,,,,3/3 toggles; export ok; two taskkills recovered
+new-data,round-2,pass,10,136,0,,3/3 toggles; no new kill; final ok=True closed=0

@@ -51,7 +51,10 @@ impl JobStatus {
         {
             s.push_str(&format!("，累计 {total}，已终止 {terminated}"));
             if total > 0 && terminated == 0 {
-                s.push_str("（终止计数为 0，可能存在句柄泄漏）");
+                // Windows 在部分 Job/嵌套 Job 环境下 TotalTerminatedProcesses
+                // 不更新（rc.5.8 真机：active=8、total=147、terminated=0，
+                // 但进程实际已退出）。不要把它当成已证实的句柄泄漏。
+                s.push_str("（终止计数未更新；以活动进程为准，不能据此判定句柄泄漏）");
             }
         }
         if let Some(m) = self.job_memory_limit {

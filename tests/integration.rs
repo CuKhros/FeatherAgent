@@ -2554,7 +2554,7 @@ fn kb_tool_crash_is_isolated_and_recovers() {
     let (h, conn) = start("kb-crash", |cfg| {
         cfg.plugin_settings.insert(
             "kb".into(),
-            json!({"provider": "provider-mock", "model": "mock-embed", "top_k": 3, "min_score": 0.0}),
+            json!({"provider": "provider-mock", "model": "mock-embed", "top_k": 2, "min_score": 0.0}),
         );
     });
     conn.client
@@ -2584,6 +2584,11 @@ fn kb_tool_crash_is_isolated_and_recovers() {
     let text = last_model_text(&seen);
     assert!(text.contains("KB_TOOL_RESULT"), "{text}");
     assert!(text.contains("\"hits\""), "{text}");
+    // The mock model asks for top_k=3; plugin_settings.kb.top_k=2 must win.
+    assert!(
+        text.contains("\"top_k\":2"),
+        "settings top_k should override model args: {text}"
+    );
     assert!(!text.contains("plugin crashed"), "{text}");
 }
 

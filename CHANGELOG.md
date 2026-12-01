@@ -2,6 +2,21 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.9] - 2026-12-01
+
+### Fixed
+- `kb.search` now treats `plugin_settings.kb.top_k` as authoritative: the model-facing schema no longer exposes `top_k`, and the kernel strips a model-supplied `top_k` before forwarding the call. Direct RPC/TUI calls may still pass an explicit value for debugging. Regression: settings 2 + model request 3 must return `top_k:2`.
+- Exit-code-5 (`ERROR_ACCESS_DENIED`) spawn retries now wait 1 s / 2 s / 3 s instead of 200 / 400 / 600 ms, covering a transient loader/security-software scan window.
+- `JobStatus.summary()` no longer calls `total_terminated_processes=0` a “possible handle leak”; the rc.5.8 sample (`active=8`, `total=147`, `terminated=0`) is impossible as 147 live processes, so the field is treated as unavailable and the active count is authoritative.
+
+### Added
+- Spawn-channel probe after final retryable failure: `%COMSPEC% /C exit 0` with `CREATE_NO_WINDOW`; `start_error` and serve logs record `spawn 探测: ok（CreateProcess 可用）` or the exact error, separating an OS/Job/security block from a plugin loader exit before Rust `main`.
+- Archived the rc.5.8 Windows retest, the rc.5.4–rc.5.8 version bisection and the 2026-12-01 knowledge-base test, plus three CSV extracts; report index 33 → 36.
+- Bilingual rc.5.9 change notes; README, Windows test guide and verification report updated.
+
+### Notes
+- N72 remains open. The bisection shows it is intermittent, not a deterministic old-data failure; a clean-data pass is only the control. The old-data same-kernel two-round soak remains the gate. All three knowledge-base plugin crashes followed heavy KB work, so rc.5.9 adds a heavy-load diagnostic sequence.
+
 ## [1.2.1-rc.5.8] - 2026-12-01
 
 ### Fixed

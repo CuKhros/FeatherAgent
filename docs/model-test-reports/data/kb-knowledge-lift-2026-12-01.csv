@@ -1,0 +1,14 @@
+stage,metric,value,note
+build,source-files,7,normalized to 11 markdown files
+build,chunks,259,507734 bytes index; 70 s including bge-m3 cold load
+build,dimensions,1024,bge-m3:latest
+build,export-size,9.2 MB,259 x 1024 vectors
+retrieval,questions-hit,6/6,scores 0.648-0.702
+knowledge-lift,bare-model,2/6,33%
+knowledge-lift,with-kb,5/6,83%; +3 questions
+context,1000-chars-tokens,450,approximate
+context,5-fragments,2160 chars / 1188 tokens,reported sample
+context,all-259-chunks,~60000 tokens,exceeds 33K local window
+settings,top-k-3,5 hits,2148 injected chars; per-call/model args likely override
+settings,top-k-8,5 hits,2148 injected chars
+n72,kb-heavy-load-crash,3/3,provider-ollama/storage exit 5 after build/load/import; kernel restart required

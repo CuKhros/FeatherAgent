@@ -1,8 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.8 · Windows x64 测试说明
+# FeatherAgent v1.2.1-rc.5.9 · Windows x64 测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.5.8-windows-x64.zip`
-> 二进制内嵌版本：`1.2.1-rc.5.8`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
+> 被测包：`FeatherAgent-1.2.1-rc.5.9-windows-x64.zip`
+> 二进制内嵌版本：`1.2.1-rc.5.9`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
 > Windows 结论仍以你的真机复测为准；Wine 6.0.3 结果只作启动/协议冒烟，不作 Windows 结论。
+> 说明：v1.2.1-rc.5.9 跟进 rc.5.8 复测、rc.5.4～rc.5.8 版本二分与 2026-12-01 知识库测试。本版让 `plugin_settings.kb.top_k` 成为权威值（模型工具 schema 不再暴露 `top_k`），退出码 5 的 spawn 重试延长到 1/2/3 秒，最终失败后执行 `cmd /C exit 0` spawn 通道探测，并纠正 Job“可能存在句柄泄漏”的文案。版本二分用同一份旧 `data/` 在 rc.5.4～5.8 及 rc.5.8 连续三次内核上全部通过，因此 N72 是**间歇性**的，不是旧 data 的确定性失败。N72 仍**开放**；旧 data 同内核两轮 soak 仍是验收判据，下方“知识库重负载”序列只是附加诊断。
 > 说明：v1.2.1-rc.5.8 跟进 rc.5.7 报告。该报告已把 N72 二分到历史 `data/` 状态：旧 `data/` 两轮 soak 都失败，干净 `data/` 两轮都通过，还原旧目录立刻复发。本版新增内置注册表自愈（旧绝对 `program` 路径按当前 `plugins/<name>/plugin.json` 刷新，保留 `enabled`）、宿主级插件 spawn 闸门与 `workspace_root` 校验。**不宣称 N72 已修复**；验收判据是下方**旧 data** 的同一内核两轮 soak。
 > 说明：v1.2.1-rc.5.7 跟进 rc.5.6 真机复测。该报告确认 rc.5.6 的诊断能力，但把 N72 变成确定性失败：第 1 轮通过，同一内核第 2 轮在未新增 kill 前、第一个 toggle 就失败，`exit.code=5`（`ERROR_ACCESS_DENIED`）、stderr 为空、142 ms 退出、`reaped=0`，且 `job.total_processes=336` / `total_terminated_processes=0`。本版在所有“进程已创建”的失败路径上显式 `take()` 并关闭 `Child`（N73），在复用缓存 `Ready` 进程前先探测退出，新增 `closed_attempts` / `start_failure.child_closed`、`JobStatus.pid` 与 `FEATHER_TRACE_SPAWN` breadcrumb（N74）。**不宣称 N72 已修复**；下方“同一内核两轮 soak”仍是验收判据。
 > rc.5.4 说明：v1.2.1-rc.5.4 跟进 rc.5.3 真机复测。该报告确认 `kb` 导出/导入往返无损，但 N68 连续 3 轮 `disable→enable` 复现 `plugin crashed`，N69 仍停在 `stopped`，并新报 N70（插件静默消失无日志）与 N71（`app_version`/`normalization` 元数据）。本版加固插件启动与停机：先关 stdin 让插件读 EOF 优雅退出再 kill，canonicalize 可执行路径，spawn 最多 3 次并 100/200 ms 退避，Windows 子进程加 `CREATE_NO_WINDOW`，终止移到进程 map 锁外，并由 100 ms waiter 记录 `last_exit`。导出写扁平 `app_version`，统一只用 `embedding.normalized`。N68/N69 在 Linux 与 Wine 均未复现，因此必须在真实 Windows 11 上复测；真机复测仍是验收判据。`kb` 默认停用；开启后模型工具段出现 `kb.search`，`/help` 追加七条 `/kb-*` 命令。rc.5.3 及更早的历史说明保留在下方。
@@ -22,7 +23,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.8\
+D:\FeatherAgent-1.2.1-rc.5.9\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -33,10 +34,10 @@ D:\FeatherAgent-1.2.1-rc.5.8\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.5.8` 后再操作。
+看到 `serve ready: 1.2.1-rc.5.9` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.8
+cd D:\FeatherAgent-1.2.1-rc.5.9
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -251,6 +252,15 @@ v1.2.1-rc.4 回归核对：
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
 
+v1.2.1-rc.5.9 回归核对：
+
+1. **`top_k` 由设置决定。** 把 `plugin_settings.kb.top_k` 设为 3，用同一语料触发一次 `kb.search`；工具结果必须为 `top_k:3`，最多 3 条片段。再经设置路径改为 8（若设置需重启则重启内核），重复后必须 `top_k:8`、最多 8 条。模型工具 schema 不得再出现 `top_k` 属性。直接插件 RPC 传 `arguments.top_k=8` 仍可覆盖，但聊天/工具调用不得覆盖。
+2. **退出码 5 探测。** 制造一次插件启动失败（临时改名插件 exe 或指向坏 program）。4 次尝试后，`start_failure.error` 必须含 `spawn 探测:`，serve 必须打印 `[plugin] <name> spawn 通道探测: …`。`ok（CreateProcess 可用）` 说明系统仍能创建子进程，失败在插件加载器、Rust `main` 之前；创建报错说明系统/Job/安全软件封死了整条 spawn 通道。把原文附回报告。
+3. **旧 data 两轮 soak（N72 验收）。** 不变：备份旧 `data/`，同一内核跑满两轮；干净 `data/` 只作对照。记录 `plugin.selftest`（`ok`、`closed_attempts`、`reaped`、`live`、`job.pid`、active/total/terminated）与新的探测行。
+4. **知识库重负载诊断（不作为关闭判据）。** 启用 `kb`，加入 7 份源文件、约 259 块，执行 `/kb-export`（约 9.2 MB）、`/kb-import`，随后立即启用 `provider-ollama` 与 `storage` 并跑 `plugin.selftest`。记录是否退出码 5、探测行是什么。2026-12-01 的三次崩溃都发生在这类重负载之后。
+5. **Job 文案。** `total>0` 且 `terminated==0` 时，摘要不得说“句柄泄漏”，必须说明终止计数未更新、以活动进程数为准。
+6. **包完整性。** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.9-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；记录内核 exe 字节数，并确认仅依赖系统 DLL。
+
 v1.2.1-rc.5.8 回归核对：
 
 1. **旧 data 注册表自愈。** 保留一份旧 `data/plugins/registry.json`，其 `program` 指向上一个安装目录；用该 data 启动 rc.5.8。日志应为每个修复的内置条目打印 `[init] 修复内置插件 <name> 的旧注册表路径（enabled=...）`，`plugin.list` 的 `program` 应指向当前 `<install>/feather-plugin.exe`，用户之前禁用的插件仍保持禁用。若路径仍旧且没有修复日志，判失败。
@@ -268,7 +278,7 @@ v1.2.1-rc.5.7 回归核对：
    - **若第 2 轮仍失败：** 附前后两份 `doctor --job`、`plugin.selftest`、`plugin.list.live[]`（`start_error`、`start_failure`（含 `child_closed`）、`last_exit`）、serve 的 `[plugin] …` 日志，以及任何 `[feather-plugin] spawn-trace pid=… role=…` 行。`closed_attempts=0` 说明失败发生在子进程创建前；`closed_attempts>0` 但仍是退出码 5，说明关闭路径已执行，但还有别的原因。
 2. **N73：显式关闭可见。** 制造一次启动失败（改名一个插件二进制或使用坏 mock），检查 `plugin.list.live[].start_failure`：进程已创建后的失败必须带 `exit`、`stderr` 与 `child_closed:true`；中文版错误文本必须追加 `Child 句柄已关闭`。宿主日志不得再把该进程当作仍在运行。
 3. **N74：启动 breadcrumb。** 在 serve 环境中设置 `FEATHER_TRACE_SPAWN=1`（宿主也会给子进程设置）；进程进入 Rust `main` 时，stderr 尾部必须出现 `[feather-plugin] spawn-trace pid=<pid> role=<role>`。若后续失败仍 stderr 为空且没有 breadcrumb，请如实记录：这说明进程在 `main` 之前就停了（加载器/Job/安全软件），不是卡在某个 RPC。
-4. **Job 诊断。** `doctor --job` 输出必须含 `pid`；`plugin.selftest` 的 `job` 对象必须含 `pid`、`in_job`、`active_processes`、`active_process_limit`、`total_processes`、`total_terminated_processes`，以及 OS 能提供的 breakaway 标志与内存上限。启动行必须包含 `累计 N，已终止 M`；若 `total>0` 且 `terminated==0`，摘要会追加句柄泄漏警告。
+4. **Job 诊断。** `doctor --job` 输出必须含 `pid`；`plugin.selftest` 的 `job` 对象必须含 `pid`、`in_job`、`active_processes`、`active_process_limit`、`total_processes`、`total_terminated_processes`，以及 OS 能提供的 breakaway 标志与内存上限。启动行必须包含 `累计 N，已终止 M`；若 `total>0` 且 `terminated==0`，摘要必须说明“终止计数未更新”，**不得**判定为句柄泄漏。
 5. **启动诊断保留。** 启动失败时 `plugin.list.live[]` 必须含 `start_error`，带 `at_ms`、`attempts`（重试耗尽后为 4）、`exit`、存在时的 `stderr` 与 `child_closed`；成功启动后必须为 `null`。日志应出现 `[plugin] <name> 启动失败（第 N 次）: …`，耗尽时出现 `启动放弃（N 次）`。
 6. **退出历史跨重启保留。** 只杀 `feather-plugin.exe kb`；确认 `last_exit` 非空，再执行 `kb-stats` 触发重启。`plugin.list.live[kb].last_exit` 仍应保留旧退出码/时间，而不是变成 `null`。
 7. **WebUI 诊断。** 启动失败的插件在列表中显示“启动失败（N 次）”；详情在存在时显示 `last_exit`、`start_error` 与 `start_failure.child_closed`；自检面板显示 `closed_attempts`。
@@ -483,13 +493,13 @@ v1.2.1 追加核对：
 - N14：4B 在多任务长流程上会漂移；建议用 ≥7B exec，并对基线多次取样。单次 4B 结果只作观测。
 - 旧版 `<workspace_root>/<session>/` 空目录不会自动清理；确认无内容后手动删。
 - WebUI Markdown/图标已在 Linux 真实浏览器验证；TUI Markdown 只做单测。rc.5.2 的插件命令转述、N68 启用生命周期与知识库流程已有 Linux 集成测试覆盖；Windows TUI 键盘仍未测。
-- Wine 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.5.2 (contract 1.0)`；`doctor` 通过；`serve ready: 1.2.1-rc.5.2`；`chat` 返回 `status:"ok"`；三次 `bench --json` 均完整结束。热启动 P50 **97.958 / 101.198 / 96.735 ms**；冷启动 **643.282 / 629.748 / 681.378 ms**；RSS **18,560 / 18,560 / 18,560 KiB**；写入 P95 **4,932.5 / 4,954.5 / 4,864.5 µs**。三次分别通过 6/8、5/8、6/8 项门禁。`cold_spawn_lt_250ms` 与 `rss_le_15mb` 三次均红；`boot_lt_100ms` 只在 101.198 ms 那次红。`diagnostics.platform:"windows"`、`write_gate_status:"pass"`、`reliability:"high"`。同一 Wine 前缀下 rc.5.1 内核对照也是 18,560 KiB，说明 RSS 判红是环境事实，不是 rc.5.2 的体积回退。stub 只在测试目录，**未打进包**。Wine 仍只是冒烟，不是 Windows 结论。
+- Wine 6.0.3 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.5.9 (contract 1.0)`；`doctor` 通过；`doctor --job` 返回 `pid:32`、`in_job:false`；`FEATHER_TRACE_SPAWN=1` 打印 spawn trace；`serve ready: 1.2.1-rc.5.9`；`chat` 返回 `status:"ok"`。三次 `bench --json` 均为 **6/8** 门禁；Wine 下 `cold_spawn_lt_250ms` 与 `rss_le_15mb` 红。热启动 P50 **89.322 / 89.042 / 92.287 ms**；冷启动 **448.368 / 467.455 / 443.871 ms**；RSS **18,688 / 18,560 / 18,432 KiB**；写入 P95 **4,697.8 / 4,666.0 / 4,696.0 µs**。`platform:"windows"`、`reliability:"high"`、boot/write `pass`。这是冒烟结果，不是 Windows 结论；stub **未打进包**。
 - 仍需复测：高 DPI/中文渲染、真实 Ollama 7B/4B 指标、代理环境、网络盘/同步盘、24h 浸泡。
 
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.8-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.9-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`，以及 12 个插件清单（含 `plugins/kb/plugin.json`）。

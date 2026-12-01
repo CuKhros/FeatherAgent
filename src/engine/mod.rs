@@ -3314,8 +3314,16 @@ impl Kernel {
                 return Err(ToolExecError::Business(e));
             }
             let wait = Duration::from_secs(self.kb_wait_secs(&settings).saturating_add(30));
+            // `top_k` 是插件设置，不是模型可自行放大的参数。旧版把模型给的
+            // `top_k` 原样透传，模型习惯性写 5 时会让设置 3/8 看起来都无效。
+            // 模型工具只负责查询词，条数由 `plugin_settings.kb.top_k` 决定；
+            // 直接 RPC / TUI 仍可在 arguments 里显式传 top_k（调试用途）。
+            let mut kb_args = args.clone();
+            if let Some(o) = kb_args.as_object_mut() {
+                o.remove("top_k");
+            }
             let params = json!({
-                "arguments": args,
+                "arguments": kb_args,
                 "session": session.id,
                 "workspace": session_workspace(self, session),
                 "data": self.paths.data,
@@ -4060,7 +4068,7 @@ fn default_tools() -> Vec<Value> {
         json!({"name": "web.suggest", "description": "读取 DuckDuckGo 搜索建议，用于补全关键词。", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}),
         json!({"name": "web.status", "description": "查看本地联网搜索服务状态与可用引擎。", "parameters": {"type": "object", "properties": {}}}),
         // 只有 kb 插件启用时才会出现在实际工具段（available_tools 过滤）。
-        json!({"name": "kb.search", "description": "检索本地向量知识库：按语义相似度返回来自用户已归档文件的分块。回答项目内知识、文档、代码约定时先用它，不要凭空猜测。", "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "自然语言检索词"}, "top_k": {"type": "integer", "minimum": 1, "maximum": 20, "description": "返回条数，默认取插件设置"}}, "required": ["query"]}}),
+        json!({"name": "kb.search", "description": "检索本地向量知识库：按语义相似度返回来自用户已归档文件的分块。回答项目内知识、文档、代码约定时先用它，不要凭空猜测。返回条数由插件设置 top_k 决定，不提供 per-call 覆盖。", "parameters": {"type": "object", "properties": {"query": {"type": "string", "description": "自然语言检索词"}}, "required": ["query"]}}),
     ]
 }
 
@@ -4280,5 +4288,20 @@ mod tests {
         ));
         assert!(is_tool_format_error("invalid tool call format"));
         assert!(!is_tool_format_error("ollama 返回空响应"));
+    }
+
+    #[test]
+    fn kb_search_schema_does_not_expose_top_k() {
+        let tools = default_tools();
+        let kb = tools
+            .iter()
+            .find(|t| t.get("name").and_then(|v| v.as_str()) == Some("kb.search"))
+            .expect("kb.search must be in default tools");
+        let props = &kb["parameters"]["properties"];
+        assert!(
+            props.get("top_k").is_none(),
+            "top_k belongs to plugin settings, not the model schema: {kb}"
+        );
+        assert!(props.get("query").is_some());
     }
 }

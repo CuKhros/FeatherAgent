@@ -2,6 +2,21 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.9] - 2026-12-01
+
+### 修复
+- `kb.search` 以 `plugin_settings.kb.top_k` 为权威值：模型工具 schema 不再暴露 `top_k`，内核转发前剥离模型传入的 `top_k`；直接 RPC/TUI 调试仍可显式传值。回归：设置 2、模型请求 3，结果必须 `top_k:2`。
+- 退出码 5（`ERROR_ACCESS_DENIED`）的 spawn 重试改为 1 s / 2 s / 3 s（原 200 / 400 / 600 ms），覆盖加载器/安全软件的瞬时扫描窗口。
+- `JobStatus.summary()` 不再把 `total_terminated_processes=0` 说成“可能存在句柄泄漏”；rc.5.8 样本 `active=8`、`total=147`、`terminated=0` 不可能对应 147 个存活进程，该字段按不可用处理，以活动进程数为准。
+
+### 新增
+- 最终可重试启动失败后执行 spawn 通道探测：`%COMSPEC% /C exit 0`（`CREATE_NO_WINDOW`）；`start_error` 与 serve 日志记录 `spawn 探测: ok（CreateProcess 可用）` 或具体错误，用于区分“系统/Job/安全软件封死子进程”与“插件加载器在 Rust `main` 前退出”。
+- 归档 rc.5.8 Windows 复测、rc.5.4～rc.5.8 版本二分、2026-12-01 知识库测试及三份 CSV 摘要；报告索引 33 → 36。
+- rc.5.9 中英变更说明；README、Windows 测试说明与验证报告同步。
+
+### 说明
+- N72 仍开放。版本二分表明它是间歇性的，不是旧 data 的确定性失败；干净 data 通过只是对照。旧 data 同内核两轮 soak 仍是判据。知识库三次插件崩溃都发生在重负载之后，rc.5.9 另加“重负载”诊断序列。
+
 ## [1.2.1-rc.5.8] - 2026-12-01
 
 ### 修复
