@@ -1,0 +1,17 @@
+stage,metric,value,note
+top-k,2,2 hits / 2679 chars,JSON integer; linear control works
+top-k,3,3 hits / 4188 chars,JSON integer
+top-k,5,5 hits / 7154 chars,JSON integer
+top-k,8,8 hits / 11602 chars,JSON integer
+context,per-hit-chars,~1450,rc.5.9 corrected measurement; old 430 was script truncation
+context,per-hit-tokens,~650,1000 chars ≈ 450 tokens
+context,5-hits,~7250 chars / ~3260 tokens,about 10% of 33K window
+context,8-hits,~11600 chars / ~5200 tokens,about 16% of 33K window
+config,fa-context-window,22784,user data/config.json
+ollama,effective-num-ctx,~4096,default when num_ctx not sent
+ollama,3000-chars,pass,,prompt fits default 4K
+ollama,6000-chars,pass,,prompt fits default 4K with short output
+ollama,12000-chars,fail,HTTP 400,prompt longer than context length
+ollama,12000-chars-num-ctx-32768,pass,,explicit num_ctx fixes
+ollama,6000-chars-num-ctx-8192,pass,,explicit num_ctx fixes
+failure,retrieval-followup-chat,fail,HTTP 400,"5 hits / 5170 chars; independent from N72"

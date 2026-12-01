@@ -1,6 +1,6 @@
 # FeatherAgent 前端契约 · Wire Format v1.0
 
-> 适用版本：FeatherAgent **1.2.1-rc.5.9**（契约 API `1.0`）
+> 适用版本：FeatherAgent **1.2.1-rc.5.10H**（契约 API `1.0`）
 > 本文描述**真正在线上传输的字节**，不是设计草案。任何第三方前端（Python / Node / Go / C# / WebSocket 桥）都应按本文实现，不要再靠试错猜测分帧。
 
 ## 1. 传输端点
@@ -377,6 +377,7 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 - 1.2.1-rc.4.9：没有新增帧、端点、事件类型或错误码。`review.warn` 仍是既有事件，payload 增量携带 `source`、`kind`、`model`、`retry`（旧客户端可忽略）。provider 插件的流式 `done` 现在带完整 `text` 与可选 `warn`；这是内核与内置插件之间的协议，不是前端 wire 字段。`review.verdict` 字段不变；N43 与 N45 是解析/提示词行为，不是 wire 变更。
 - 1.2.1-rc.4.8：没有新增帧、端点、事件类型或错误码。`chat.send` 返回值在 `session`、`accepted`、`turn` 之外新增 `run`（u64）；`chat.finished.payload` 新增 `run`（u64），都是增量。订阅共享事件流的客户端应忽略 `run` 不是自己那次 `chat.send` 的 `chat.finished`；否则被强杀的旧回合可能被当成自己的 `stopped` 结果。`session.create` 现在可能先取消同会话旧 holder（属于其他连接）再接管；这是行为修正，不是新方法。
 - 1.2.1-rc.4.7：没有新增帧、端点、事件类型或错误码。`permission_denied` 的 `tool.result` 新增 `hint` 字符串，提示模型不要重复调用同一工具、改用文字完成；旧客户端可忽略。judge evidence 的接受条件只是语义调整（6 个汉字 / 3 个英文词 / 10 个 ASCII 字母数字字符），`review.verdict` 字段不变。数学推导要求是系统提示文本，不是 wire 变更。
+- 1.2.1-rc.5.10H：帧、端点、事件类型与错误码均未变化。`plugin.selftest` 增量返回 `spawn_probe`（字符串）。`plugin.list.live[].start_failure` 增量携带 `spawn_probe`（字符串）与 `job`（与 `plugin.selftest` 相同的 `JobStatus` 对象）。provider 的 `context_window` → Ollama `num_ctx` 映射是内核/provider 内部行为，不是前端字段；spawn 创建标志降级也是内部行为，消费方只会看到新增的探测字符串。
 - 1.2.1-rc.5.9：帧、端点、事件类型与错误码均未变化。面向模型的 `kb.search` 工具不再声明 `top_k`；内核剥离模型传入的 `top_k`，改用 `plugin_settings.kb.top_k`。插件结果仍为 `{query,model,top_k,hits:[…]}`。直接插件 RPC 与 TUI `kb-search` 仍可显式传 `top_k`。启动失败时 `start_error` 追加 `spawn 探测: …`；`JobStatus.summary()` 不再把 `total_terminated_processes=0` 判为句柄泄漏。均为增量/可观测性变化。
 - 1.2.1-rc.5.7：没有新增帧、端点、事件类型或错误码。`plugin.selftest` 新增 `closed_attempts`（宿主生命周期累计的“失败且已显式关闭 Child”的尝试数）；`plugin.list.live[].start_failure` 新增 `child_closed:bool`；`JobStatus` 新增 `pid`（查询者进程；Windows 有值，其他平台为 null），启动行/摘要新增累计与终止计数。`Child` 表示法与 `close_child()` 均为内部实现。旧客户端可忽略这些增量字段。
 - 1.2.1-rc.5.6：没有新增帧、端点、事件类型或错误码。新增 `plugin.selftest`，返回 `{ok,error,exit,stderr,elapsed_ms,manifest,reaped,job,live}`；失败时 `ok:false` 且有 `error`，`job` 始终存在（非 Windows 为全空默认对象）。`plugin.list.live[]` 增量增加 `start_failure`（`null` 或 `{at_ms, attempts, error, exit?, stderr?}`）；`start_error` 仍为字符串，旧客户端不受影响。可重试的永久 spawn 失败现在会在 `error` 中附带“重启内核”提示。

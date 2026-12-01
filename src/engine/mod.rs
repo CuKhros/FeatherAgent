@@ -2202,6 +2202,7 @@ impl Kernel {
                     "api_key": cfg.provider_api_key,
                     "temperature": temperature,
                     "max_output": cfg.max_output,
+                    "context_window": cfg.context_window,
                 }),
             )
             .map_err(|e| e.to_string())?;
@@ -2841,6 +2842,10 @@ impl Kernel {
             "api_key": cfg.provider_api_key,
             "temperature": cfg.temperature,
             "max_output": cfg.max_output,
+            // N75：Ollama 的 `num_ctx` 不是由 prompt 长度自动推出来的。
+            // 不把这里的预算显式传给 provider，Ollama 会退回自己的默认 4K，
+            // 造成“FA 认为有 22K、实际只有 4K”，知识库 5 条结果直接 HTTP 400。
+            "context_window": cfg.context_window,
         });
         if let Some(t) = temperature {
             params["temperature"] = json!(t);

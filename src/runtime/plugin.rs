@@ -73,29 +73,115 @@ pub struct PluginStartFailure {
     /// 最后一次失败尝试的 `Child` 是否已显式关闭（N73）。
     /// `false` 表示失败发生在 CreateProcess 之前，或旧版本没有该诊断。
     pub child_closed: bool,
+    /// 最后一次 spawn 通道探测（rc.5.10H）。把日志里的诊断同步进 RPC，
+    /// 真机报告不必再靠 serve 日志猜 `cmd /C exit 0` 的结果。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spawn_probe: Option<String>,
+    /// 发生失败时内核自身所在的 Windows Job 快照（rc.5.10H）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub job: Option<crate::runtime::job::JobStatus>,
+}
+
+/// rc.5.10H：Windows 上插件进程实际使用的创建标志。
+/// 默认仍是 CREATE_NO_WINDOW；如果探测发现 DETACHED_PROCESS 能绕过
+/// 控制台/桌面堆问题，会在本次内核生命周期内切换。
+#[cfg(windows)]
+static SPAWN_FLAGS: AtomicU32 = AtomicU32::new(0x0800_0000);
+
+#[cfg(windows)]
+fn spawn_flags() -> u32 {
+    SPAWN_FLAGS.load(Ordering::Relaxed)
 }
 
 /// N72：在插件启动失败后探测“当前进程还能不能创建任何子进程”。
-/// 普通 `cmd /C exit 0` 成功说明 CreateProcess 本身可用，问题限定在插件
-/// 二进制/加载器；失败则说明外部 Job/安全软件已封死整条 spawn 通道。
+/// rc.5.9 真机已经证明 `cmd /C exit 0` 本身会以 5 退出；因此探测不能只报
+/// ok/失败，而要分别测试：
+/// - `/D`（跳过 AutoRun）与不带 `/D`；
+/// - CREATE_NO_WINDOW、DETACHED_PROCESS、允许时的 CREATE_BREAKAWAY_FROM_JOB；
+/// - 使用绝对路径 `%SystemRoot%\System32\cmd.exe`，避免 COMSPEC 被污染。
+/// 若 DETACHED_PROCESS 可用而 CREATE_NO_WINDOW 不可用，会自动切换创建标志。
+#[cfg(windows)]
 fn spawn_probe() -> String {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let shell = std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".into());
-        let mut cmd = std::process::Command::new(shell);
-        cmd.args(["/C", "exit", "0"]);
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    use std::os::windows::process::CommandExt;
+    use std::path::{Path, PathBuf};
+
+    const NO_WINDOW: u32 = 0x0800_0000;
+    const DETACHED: u32 = 0x0000_0008;
+    const BREAKAWAY: u32 = 0x0100_0000;
+
+    fn run(shell: &Path, args: &[&str], flags: u32) -> String {
+        let mut cmd = Command::new(shell);
+        cmd.args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        cmd.creation_flags(flags);
         match cmd.output() {
-            Ok(out) if out.status.success() => "ok（CreateProcess 可用）".into(),
-            Ok(out) => format!("异常退出码 {:?}", out.status.code()),
-            Err(e) => format!("创建失败: {e}"),
+            Ok(out) if out.status.success() => "ok".into(),
+            Ok(out) => match out.status.code() {
+                Some(code) => format!("exit{code}"),
+                None => "exit?".into(),
+            },
+            Err(e) => format!("create:{e}"),
         }
     }
-    #[cfg(not(windows))]
-    {
-        "n/a（非 Windows）".into()
+
+    let shell = std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .map(|p| p.join("System32").join("cmd.exe"))
+        .filter(|p| p.exists())
+        .or_else(|| std::env::var_os("COMSPEC").map(PathBuf::from))
+        .filter(|p| p.exists())
+        .unwrap_or_else(|| PathBuf::from("cmd.exe"));
+    let job = crate::runtime::job::status();
+
+    let no_window = run(&shell, &["/D", "/C", "exit", "0"], NO_WINDOW);
+    let autorun = run(&shell, &["/C", "exit", "0"], NO_WINDOW);
+    let detached = run(&shell, &["/D", "/C", "exit", "0"], DETACHED);
+    let mut parts = vec![
+        format!("cmd={}", shell.display()),
+        format!("no_window(/D)={no_window}"),
+        format!("no_window(/C)={autorun}"),
+        format!("detached(/D)={detached}"),
+    ];
+
+    let mut chosen = if no_window == "ok" {
+        NO_WINDOW
+    } else if detached == "ok" {
+        DETACHED
+    } else if job.breakaway_ok || job.silent_breakaway_ok {
+        let breakaway = run(&shell, &["/D", "/C", "exit", "0"], NO_WINDOW | BREAKAWAY);
+        parts.push(format!("breakaway(/D)={breakaway}"));
+        if breakaway == "ok" {
+            NO_WINDOW | BREAKAWAY
+        } else {
+            spawn_flags()
+        }
+    } else {
+        spawn_flags()
+    };
+    if no_window != "ok" && detached == "ok" && chosen != DETACHED {
+        chosen = DETACHED;
     }
+    if chosen != spawn_flags() {
+        SPAWN_FLAGS.store(chosen, Ordering::Relaxed);
+        eprintln!(
+            "[plugin] spawn 创建标志切换: 0x{chosen:08x}（no_window={no_window}, detached={detached}）"
+        );
+    }
+    let mode = if chosen == DETACHED {
+        "detached"
+    } else if chosen & BREAKAWAY != 0 {
+        "no_window+breakaway"
+    } else {
+        "no_window"
+    };
+    format!("{}；选用 {mode}(0x{chosen:08x})", parts.join("；"))
+}
+
+#[cfg(not(windows))]
+fn spawn_probe() -> String {
+    "n/a（非 Windows）".into()
 }
 
 /// 一次 spawn 尝试的完整失败信息。`spawn_spec` 用它区分“CreateProcess 失败”
@@ -220,7 +306,10 @@ impl PluginProc {
         {
             use std::os::windows::process::CommandExt;
             // 子插件是纯 stdio 进程；不要让它继承控制台窗口/控制事件。
-            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+            // rc.5.10H：优先使用探测后选定的标志。若 CREATE_NO_WINDOW 在
+            // 当前 Job/桌面堆下会让子进程以 5 退出，spawn_probe 会切换为
+            // DETACHED_PROCESS 或（允许时）CREATE_BREAKAWAY_FROM_JOB。
+            cmd.creation_flags(spawn_flags());
         }
         sandbox::apply(&mut cmd, sandbox_cfg);
         for (k, v) in env {
@@ -856,6 +945,9 @@ impl PluginHost {
         let mut last_err: Option<PluginError> = None;
         let mut last_detail = String::new();
         let mut last_retryable = false;
+        // rc.5.10H：退出码 5 时只探测一次；探测可能把创建标志切到
+        // DETACHED_PROCESS，后续重试立即使用新模式。
+        let mut last_probe: Option<String> = None;
         for attempt in 0..MAX_ATTEMPTS {
             // 仅覆盖“创建+握手”，不覆盖退避 sleep；一次只允许一个插件进程
             // 进入 Windows 的 CreateProcess，避免旧 data 多启用项同时拉起。
@@ -893,8 +985,12 @@ impl PluginHost {
                     if !retryable || attempt_no == MAX_ATTEMPTS {
                         // 永久失败时把唯一已知恢复动作写进 start_error/start_failure：
                         // rc.5.5 真机报告只能看到 `plugin crashed`，不知道要重启内核。
-                        let stored_error = if retryable && attempt_no == MAX_ATTEMPTS {
-                            let probe = spawn_probe();
+                        let probe = if retryable && attempt_no == MAX_ATTEMPTS {
+                            Some(last_probe.clone().unwrap_or_else(spawn_probe))
+                        } else {
+                            None
+                        };
+                        let stored_error = if let Some(probe) = &probe {
                             eprintln!("[plugin] {} spawn 通道探测: {probe}", spec.name);
                             format!(
                                 "{detail}；spawn 探测: {probe}；连续 {attempt_no} 次无法启动插件进程，请重启内核（serve）后重试"
@@ -915,6 +1011,8 @@ impl PluginHost {
                                     Some(stderr)
                                 },
                                 child_closed: failure.child_closed,
+                                spawn_probe: probe.clone(),
+                                job: probe.as_ref().map(|_| crate::runtime::job::status()),
                             },
                         );
                         eprintln!(
@@ -927,6 +1025,11 @@ impl PluginHost {
                     // 扫描窗口；比普通 crash 多等一档，避免 200/400/600ms 内把
                     // 可恢复的瞬时拒绝打成“连续 4 次失败”。
                     let exit5 = failure.exit.as_ref().and_then(|e| e.code) == Some(5);
+                    if exit5 && last_probe.is_none() {
+                        let probe = spawn_probe();
+                        eprintln!("[plugin] {} spawn 通道探测（重试前）: {probe}", spec.name);
+                        last_probe = Some(probe);
+                    }
                     let delay = if exit5 {
                         1_000 * attempt_no as u64
                     } else {
@@ -1140,6 +1243,9 @@ impl PluginHost {
     pub fn selftest(&self) -> Value {
         let reaped = self.sweep_exited();
         let job = crate::runtime::job::status();
+        // rc.5.10H：RPC 直接返回 spawn 通道探测，避免像 rc.5.9 报告那样
+        // 只能从 serve 日志里抄 `cmd /C exit 0` 的结果。
+        let probe = spawn_probe();
         let specs = self.specs();
         let Some(mut spec) = specs.into_iter().find(|s| s.program.exists()) else {
             return json!({
@@ -1147,6 +1253,7 @@ impl PluginHost {
                 "error": "没有可用的插件可执行文件，无法自检",
                 "reaped": reaped,
                 "closed_attempts": self.closed_attempts.load(Ordering::Relaxed),
+                "spawn_probe": probe,
                 "job": job,
                 "live": self.live_processes(),
             });
@@ -1166,6 +1273,7 @@ impl PluginHost {
                     "manifest": manifest,
                     "reaped": reaped,
                     "closed_attempts": self.closed_attempts.load(Ordering::Relaxed),
+                    "spawn_probe": probe,
                     "job": job,
                     "live": self.live_processes(),
                 })
@@ -1182,6 +1290,7 @@ impl PluginHost {
                     "elapsed_ms": started.elapsed().as_millis() as u64,
                     "reaped": reaped,
                     "closed_attempts": self.closed_attempts.load(Ordering::Relaxed),
+                    "spawn_probe": probe,
                     "job": job,
                     "live": self.live_processes(),
                 })
@@ -1221,5 +1330,16 @@ mod tests {
         assert!(check_api(">=2.0 <3.0").is_err());
         assert!(check_api(">=0.5 <1.0").is_err());
         assert!(check_api(">=1.0").is_ok());
+    }
+
+    #[test]
+    fn spawn_probe_is_platform_safe() {
+        let probe = spawn_probe();
+        assert!(!probe.is_empty());
+        #[cfg(not(windows))]
+        assert!(
+            probe.contains("n/a"),
+            "non-Windows probe should be n/a: {probe}"
+        );
     }
 }

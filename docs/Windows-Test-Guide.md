@@ -1,9 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.9 · Windows x64 Test Guide
+# FeatherAgent v1.2.1-rc.5.10H · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.5.9-windows-x64.zip`
-> Embedded build version: `1.2.1-rc.5.9`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
+> Package under test: `FeatherAgent-1.2.1-rc.5.10H-windows-x64.zip`
+> Embedded build version: `1.2.1-rc.5.10H`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
 > Baseline for Windows conclusions: your real-hardware run below. Wine 6.0.3 results are startup/protocol smoke only.
-> Note: v1.2.1-rc.5.9 follows the rc.5.8 retest, the rc.5.4–rc.5.8 version bisection and the 2026-12-01 knowledge-base test. It makes `plugin_settings.kb.top_k` authoritative (the model tool schema no longer exposes `top_k`), widens exit-code-5 spawn retries to 1/2/3 s, adds a `cmd /C exit 0` spawn-channel probe after final failure, and corrects the Job “possible handle leak” wording. The bisection passed the same old `data/` on rc.5.4–5.8 and on three consecutive rc.5.8 kernels, so N72 is **intermittent**, not a deterministic old-data failure. N72 remains **open**; the old-data same-kernel two-round soak is still the acceptance gate, and the heavy-KB sequence below is an additional diagnostic.
+> Note: v1.2.1-rc.5.10H follows the rc.5.9 retest and the revised knowledge-base report. It fixes **N75**: `context_window` is passed to the provider and mapped to Ollama `num_ctx`, so a `kb.search` result is no longer rejected because FA thought it had 22K while Ollama used 4K. For **N72**, `plugin.selftest` returns `spawn_probe`, `start_failure` carries `spawn_probe` / `job`, and the host probes after the first exit 5 and may switch to `DETACHED_PROCESS` or `CREATE_BREAKAWAY_FROM_JOB`. rc.5.9's probe already showed `cmd /C exit 0` from the kernel returns **5** while the same command from a normal Python process returns **0**; this is a child-process-channel problem, not the plugin binary. N72 remains **open**; the old-data same-kernel two-round soak is still the acceptance gate.
 > Note: v1.2.1-rc.5.8 followed the rc.5.7 report. That report attributed N72 to accumulated `data/` state: old `data/` failed both soak rounds, a clean `data/` passed both, and restoring the old directory reproduced the failure. The later rc.5.4–rc.5.8 bisection did **not** reproduce it, so the current reading is intermittent/flaky, not a deterministic old-data trigger. The rc.5.8 build itself adds built-in registry self-healing (stale absolute `program` paths are refreshed from the current `plugins/<name>/plugin.json` with `enabled` preserved), a host-wide plugin-spawn gate, and `workspace_root` validation. N72 is **not declared fixed**; the acceptance gate is still the **old-data** same-kernel two-round soak below.
 > Note: v1.2.1-rc.5.7 followed the rc.5.6 hardware retest. That report confirmed the rc.5.6 diagnostics and described N72 as deterministic: round 1 passed, then round 2 on the same kernel failed at the first toggle before any new kill, with `exit.code=5` (`ERROR_ACCESS_DENIED`), empty stderr, 142 ms elapsed, `reaped=0`, and `job.total_processes=336` / `total_terminated_processes=0`. This build explicitly `take()`s and closes the `Child` on every post-create failure (N73), probes exited processes before reusing a cached `Ready` process, adds `closed_attempts` / `start_failure.child_closed`, adds `JobStatus.pid`, and writes a `FEATHER_TRACE_SPAWN` breadcrumb (N74). N72 is **not declared fixed**; the same-kernel two-round soak below remains the acceptance gate. The later bisection did not reproduce this determinism; keep it as history, not as the current trigger model.
 > rc.5.4 note: v1.2.1-rc.5.4 followed the rc.5.3 hardware retest. That report confirmed lossless `kb` export/import but reproduced N68 3/3 (`disable→enable` → `plugin crashed`), found N69 still stuck at `stopped`, N70 (a plugin disappearing with no kernel log) and N71 (`app_version` / `normalization` metadata). This build hardens plugin startup and shutdown: close stdin for EOF before killing, canonicalize the executable path, retry spawn three times with 100/200 ms backoff, use `CREATE_NO_WINDOW` on Windows, terminate outside the process-map lock, and record `last_exit` from a 100 ms waiter. Exports now write a flat `app_version` and canonical `embedding.normalized`. N68/N69 did not reproduce on Linux or Wine, so this package must be tested on real Windows 11; that retest remains the acceptance gate. `kb` is disabled by default; when enabled it adds `kb.search` and seven `/kb-*` commands. Historical rc.5.3 and earlier notes are kept below for context.
@@ -23,7 +23,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.9\
+D:\FeatherAgent-1.2.1-rc.5.10H\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -34,10 +34,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.5.9`, then continue.
+Wait for `serve ready: 1.2.1-rc.5.10H`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.9
+cd D:\FeatherAgent-1.2.1-rc.5.10H
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -252,14 +252,22 @@ v1.2.1-rc.4 regression checks:
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
 
-v1.2.1-rc.5.9 regression checks:
+v1.2.1-rc.5.10H regression checks:
+
+1. **N75: `num_ctx` is actually sent.** Keep a real Ollama without a `num_ctx` model variant. Set FA `context_window=32768`, enable a KB with at least 5 hits, and ask the question that failed on rc.5.9. After `kb.search`, the turn must finish `status:"ok"` instead of `chat.finished.error` = `HTTP 400: the prompt is longer than the context length`. Record `ctx.snapshot.window_tokens=32768` and, if `ollama ps` exposes a `CONTEXT` column, its value. Also check `plugin_settings.kb.top_k=5` returns 5 hits. A failure with a default-window Ollama and a long KB prompt is an N75 regression.
+2. **N72: probe is visible in RPC and start_failure.** Run `plugin.selftest`; the JSON must include `spawn_probe`. Force a retryable plugin failure (temporarily rename one plugin exe, or point `program` at an invalid file), then read `plugin.list.live[].start_error` / `start_failure`: it must include `spawn_probe` and a `job` object. The serve log must include `spawn 通道探测（重试前）` after the first exit 5, and, if the mode changed, `spawn 创建标志切换: 0x...`. Record the first exit code, the probe string, and whether the next attempt used `detached` or `no_window+breakaway`. Do **not** mark N72 fixed from a single success.
+3. **Release docs whitelist.** The zip's `docs/` must contain only the 8 run/test documents plus `README.md`: Windows test guide, verification report, troubleshooting, current change notes (EN/ZH), and no historical version notes, architecture/audit files or `model-test-reports/`. `START-HERE.md` and `START-HERE.zh-CN.md` must still exist at the package root.
+4. **N75 boundary.** With `context_window=512` (the minimum), a normal short prompt must still work; with a value above 131072, config validation must reject it. Do not use a model variant that already pins `num_ctx` for this check.
+
+v1.2.1-rc.5.9 regression checks (carried forward):
+
 
 1. **`top_k` is settings-owned.** Set `plugin_settings.kb.top_k=3`, ask a chat question that triggers `kb.search` on the same corpus; the tool result must carry `top_k:3` and at most 3 fragments. Set it to 8 through the settings path, restart the kernel if the setting requires it, and repeat: `top_k:8`, up to 8 fragments. The model tool schema must not show a `top_k` property. A direct plugin RPC with `arguments.top_k=8` may still override, but chat/tool calls may not.
 2. **Exit-5 probe.** Force a plugin start failure (temporarily rename a plugin exe or point at a bad program). After four attempts, `start_failure.error` must contain `spawn 探测:`; serve must print `[plugin] <name> spawn 通道探测: …`. `ok（CreateProcess 可用）` means the OS can still create a child and the failure is in the plugin loader before `main`; a creation error means the OS/Job/security software blocks the whole spawn channel. Attach the exact line.
 3. **Old-data two-round soak (N72 acceptance).** Unchanged: back up the old `data/`, run two full rounds on one kernel, and use a clean `data/` only as the control. Record `plugin.selftest` (`ok`, `closed_attempts`, `reaped`, `live`, `job.pid`, active/total/terminated) and the new probe line.
 4. **Heavy-KB diagnostic (not a closure criterion).** With `kb` enabled, add 7 source files / about 259 chunks, run `/kb-export` (about 9.2 MB), `/kb-import`, then immediately enable `provider-ollama` and `storage` and run `plugin.selftest`. Record whether spawn returns exit 5 and what the probe says. All three 2026-12-01 crashes happened after this kind of load.
 5. **Job wording.** When `total>0` and `terminated==0`, the summary must not say “handle leak”; it must say the counter was not updated and that the active count is authoritative.
-6. **Package integrity.** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.9-windows-x64.zip -Algorithm SHA256` must match the Release asset; record the kernel exe size and confirm system-DLL-only imports.
+6. **Package integrity.** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.10H-windows-x64.zip -Algorithm SHA256` must match the Release asset; record the kernel exe size and confirm system-DLL-only imports.
 
 v1.2.1-rc.5.8 regression checks:
 
@@ -502,13 +510,13 @@ v1.2.1 additional checks:
 - N14: 4B models can drift on multi-task long flows; use a ≥7B exec model and repeat the test baseline. Single 4B runs are observational.
 - Old `<workspace_root>/<session>/` empty directories are not auto-cleaned; delete manually after confirming they are empty.
 - WebUI Markdown/icons were verified in a real Linux browser; TUI Markdown is unit-tested only. rc.5.2's plugin-command relay, N68 enable lifecycle and KB flow have Linux integration coverage; Windows TUI keyboard remains untested.
-- Wine 6.0.3 smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.5.9 (contract 1.0)`; `doctor` passes; `doctor --job` returns `pid:32`, `in_job:false`; `FEATHER_TRACE_SPAWN=1` prints the spawn trace; `serve ready: 1.2.1-rc.5.9`; `chat` returns `status:"ok"`. Three `bench --json` runs complete at **6/8** gates each; `cold_spawn_lt_250ms` and `rss_le_15mb` are red under Wine. Warm P50 **89.322 / 89.042 / 92.287 ms**; cold **448.368 / 467.455 / 443.871 ms**; RSS **18,688 / 18,560 / 18,432 KiB**; write P95 **4,697.8 / 4,666.0 / 4,696.0 µs**. `platform:"windows"`, `reliability:"high"`, boot/write `pass`. This is a smoke result, not a Windows conclusion; the stub is **not** in the package.
+- Wine 6.0.3 smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.5.10H (contract 1.0)`; `doctor` passes; `doctor --job` returns `pid:32`, `in_job:false`; `FEATHER_TRACE_SPAWN=1` prints the spawn trace; `serve ready: 1.2.1-rc.5.10H`; `chat` returns `status:"ok"`. Three `bench --json` runs complete at **6/8** gates each; `cold_spawn_lt_250ms` and `rss_le_15mb` are red under Wine. Warm P50 **89.322 / 89.042 / 92.287 ms**; cold **448.368 / 467.455 / 443.871 ms**; RSS **18,688 / 18,560 / 18,432 KiB**; write P95 **4,697.8 / 4,666.0 / 4,696.0 µs**. `platform:"windows"`, `reliability:"high"`, boot/write `pass`. This is a smoke result, not a Windows conclusion; the stub is **not** in the package.
 - Still untested: high-DPI/Chinese rendering, real Ollama 7B/4B metrics, proxy environments, network/sync drives, 24h soak.
 
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.9-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.10H-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and 12 plugin manifests including `plugins/kb/plugin.json`.

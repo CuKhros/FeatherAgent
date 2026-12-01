@@ -40,9 +40,51 @@ cp -r plugins "$STAGE/$NAME/plugins"
 cp -r web "$STAGE/$NAME/web"
 mkdir -p "$STAGE/$NAME/tools"
 cp tools/*.py "$STAGE/$NAME/tools/" 2>/dev/null || true
-mkdir -p "$STAGE/$NAME/docs"
-cp docs/*.md "$STAGE/$NAME/docs/" 2>/dev/null || true
+# rc.5.10H：发布包 docs/ 只保留运行/测试必需的文档。
+# 历史版本说明、架构、审计与 36 份模型报告留在仓库，不再塞进每个 zip。
+RELEASE_DOCS=(
+  docs/Windows-Test-Guide.md
+  docs/Windows测试说明.zh-CN.md
+  docs/Verification-Report.md
+  docs/验证报告.zh-CN.md
+  docs/Troubleshooting.md
+  docs/排查手册.zh-CN.md
+  "docs/v${VERSION}-Changes.md"
+  "docs/v${VERSION}-变更说明.zh-CN.md"
+)
+copy_release_docs() {
+  local dest="$1"
+  mkdir -p "$dest"
+  for f in "${RELEASE_DOCS[@]}"; do
+    [ -f "$f" ] || { echo "缺少发布文档 $f" >&2; exit 1; }
+    cp "$f" "$dest/"
+  done
+  cat > "$dest/README.md" <<'EOF'
+# Release docs
+
+This package carries only the docs needed to run and test this build:
+the Windows test guide, troubleshooting, verification report, and the
+current version's change notes. Full version history, architecture notes,
+audits and model test reports are in the repository:
+
+https://github.com/CuKhros/FeatherAgent/tree/main/docs
+EOF
+}
+copy_release_docs "$STAGE/$NAME/docs"
 cp README.md README.zh-CN.md LICENSE SECURITY.md SECURITY.zh-CN.md CONTRIBUTING.md CONTRIBUTING.zh-CN.md CODE_OF_CONDUCT.md CODE_OF_CONDUCT.zh-CN.md CHANGELOG.md CHANGELOG.zh-CN.md "$STAGE/$NAME/"
+# 包内文档已精简：把根 README 的 `docs/...` 相对链接改到公开仓库，
+# 避免解压后点开历史版本/架构/报告链接得到 404。
+rewrite_readme_docs_links() {
+  python3 - "$1" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+s = re.sub(r"\]\((docs/[^)\s]+)\)", r"](https://github.com/CuKhros/FeatherAgent/blob/main/\1)", s)
+open(p, "w", encoding="utf-8").write(s)
+PY
+}
+rewrite_readme_docs_links "$STAGE/$NAME/README.md"
+rewrite_readme_docs_links "$STAGE/$NAME/README.zh-CN.md"
 cp docs/Windows-Test-Guide.md "$STAGE/$NAME/START-HERE.md"
 cp docs/Windows测试说明.zh-CN.md "$STAGE/$NAME/START-HERE.zh-CN.md"
 

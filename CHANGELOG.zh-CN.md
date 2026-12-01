@@ -2,6 +2,19 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.10H] - 2026-12-01
+
+### 修复
+- N75：`run_model` 与 `review_model` 现在把 `context_window` 放进 provider 参数，原生 Ollama 分支映射为 `options.num_ctx`（512–131072）。rc.5.9 报告显示 `context_window=22,784`，Ollama 却用默认 `~4,096`，`kb.search` 结果随后以 `HTTP 400: prompt is longer than the context length` 结束对话。集成测试 `ollama_native_chat_without_key_still_sends_body` 断言 `"num_ctx":4096`。OpenAI 兼容分支不变。
+
+### 新增
+- N72 诊断/降级：`plugin.selftest` 返回 `spawn_probe`；`start_failure` 带 `spawn_probe` 与 `job` 快照；宿主在第一次 exit 5 后立即探测，并可能在重试前把插件创建标志切到 `DETACHED_PROCESS` 或 `CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB`。探测使用 `%SystemRoot%\System32\cmd.exe`，并区分 `/D` 与 `/C`。
+- 发布打包：`scripts/package-windows.sh` 与 `scripts/package.sh` 只复制运行/测试文档白名单（Windows 测试说明、验证报告、排查手册、当前版本变更说明）加简短 `docs/README.md`；历史说明、架构、审计与模型报告留在仓库。
+- 归档 `Windows真机复测报告-v1.2.1-rc.5.9.md`、`windows-handoff-rc.5.9.csv` 与 `kb-context-rc.5.9.csv`；用修订版上传替换知识库报告归档，并加归档勘误。报告索引现为 37。
+
+### 说明
+- N72 仍开放。内核跑 `cmd /C exit 0` 返回 5，同一命令从普通 Python 进程返回 0；这排除了插件二进制和普通 `CreateProcess` 失败。旧 data 同内核两轮 Windows soak 仍是判据；新降级不是关闭声明。
+
 ## [1.2.1-rc.5.9] - 2026-12-01
 
 ### 修复

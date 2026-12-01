@@ -111,11 +111,11 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 
 运行时会在安装根下生成 `data/`、`workspace/`、`runtime/`；可用 `--data/--workspace/--runtime` 分别外置，或在设置页把 `workspace_root` 指向安装目录外（保存后重启 `serve` 生效）。`workspace_root` 是**项目容器**：容器下每个项目目录才是工作区，各自拥有 `.featheagent/`（`worklog.md` / `memory.md` / `README.md`）；worklog 由内核在回合结束时自动追加真实 UTC 时间、目标与工具，模型不手写时间。运行中可 `/stop` 紧急停止并保留上下文，直接输入文本会作为 `chat.inject` 引导当前回合，`/compact` 手动压缩旧上下文。TUI 进入会话后 ↑↓ 翻阅对话、Esc 返回会话列表；←/→/Home/End 可编辑输入，CJK 光标按显示宽度对齐。 联网搜索默认走内置 `search` 插件（`search_provider=local`），无需 API Key；设置页可切到 DeepSeek 或关闭。
 
-**插件 TUI 命令与本地知识库（rc.5.1，rc.5.3、rc.5.4、rc.5.5、rc.5.6、rc.5.7、rc.5.8 扩展）。** 插件清单可声明 `tui_commands`（`name`/`usage`/`description`）；TUI 通过 `plugin.commands` 发现命令，在 `/help` 中列出，并把未命中的斜杠命令经 `plugin.command` 转给声明插件的 `tui.command` 方法。内置 `kb` 插件默认停用；开启后先选择专用 embedding 模型（不是聊天模型），再用 `/kb-add <路径>`、`/kb-remove`、`/kb-list`、`/kb-search`、`/kb-stats`、`/kb-export [路径]`、`/kb-import [路径]`。启用期间模型还会获得 `kb.search` 工具，停用即从工具清单移除。文件必须是当前项目工作区内的 UTF-8 文本（单文件 8 MiB、单文件 4000 块、全库 20000 块）；索引在 `data/knowledge-base/index.json`，归插件所有，模型与维度固定。rc.5.3 增加单文件 JSON 备份/恢复：`/kb-export` 把 embedding 模型、维度、分块参数与完整向量索引写到当前工作区的 `kb-export.json`；`/kb-import` 恢复该文件，自动备份当前 `index.json`，并兼容 rc.5～rc.5.2 生成的裸 `index.json`。导入/导出不调用 embedding 端点，因此模型字段为空时也能先备份/恢复。rc.5.2 的启用握手保留。rc.5.4 加固插件 spawn/停机，并新增 `plugin.list.live[].last_exit`；导出增加扁平 `app_version`，统一只用 `embedding.normalized`。rc.5.5 按插件名串行化生命周期，spawn 窗口扩到 4 次，并新增 `plugin.list.live[].start_error` 与跨自动重启保留的宿主级 `last_exit`。rc.5.6 在下一次 spawn 前回收已退出插件的 `PluginProc`/`Child` 句柄，新增 `doctor --job` 与 `plugin.selftest` 的 Windows Job 诊断、初始化失败退出码/stderr，以及永久启动失败时的重启内核提示。rc.5.7 在所有“进程已创建”的失败路径上显式 `take()` 并关闭 `Child`，复用缓存 `Ready` 进程前先探测退出，新增 `closed_attempts` / `start_failure.child_closed`、`JobStatus.pid` 与 `FEATHER_TRACE_SPAWN` breadcrumb；N72 仍待真机验收。rc.5.8 增加内置注册表自愈（旧绝对 `program` 路径按当前清单刷新，保留 `enabled`）、宿主级插件 spawn 闸门与 `workspace_root` 校验；旧 data 两轮 Windows soak 仍是判据。rc.5.9 让 `plugin_settings.kb.top_k` 成为权威值（模型工具 schema 不再暴露 `top_k`），退出码 5 的 spawn 重试延长到 1/2/3 秒，新增 `cmd /C exit 0` spawn 通道探测，并纠正 Job“句柄泄漏”的误导文案；N72 仍开放。
+**插件 TUI 命令与本地知识库（rc.5.1，rc.5.3、rc.5.4、rc.5.5、rc.5.6、rc.5.7、rc.5.8、rc.5.9、rc.5.10H 扩展）。** 插件清单可声明 `tui_commands`（`name`/`usage`/`description`）；TUI 通过 `plugin.commands` 发现命令，在 `/help` 中列出，并把未命中的斜杠命令经 `plugin.command` 转给声明插件的 `tui.command` 方法。内置 `kb` 插件默认停用；开启后先选择专用 embedding 模型（不是聊天模型），再用 `/kb-add <路径>`、`/kb-remove`、`/kb-list`、`/kb-search`、`/kb-stats`、`/kb-export [路径]`、`/kb-import [路径]`。启用期间模型还会获得 `kb.search` 工具，停用即从工具清单移除。文件必须是当前项目工作区内的 UTF-8 文本（单文件 8 MiB、单文件 4000 块、全库 20000 块）；索引在 `data/knowledge-base/index.json`，归插件所有，模型与维度固定。rc.5.3 增加单文件 JSON 备份/恢复：`/kb-export` 把 embedding 模型、维度、分块参数与完整向量索引写到当前工作区的 `kb-export.json`；`/kb-import` 恢复该文件，自动备份当前 `index.json`，并兼容 rc.5～rc.5.2 生成的裸 `index.json`。导入/导出不调用 embedding 端点，因此模型字段为空时也能先备份/恢复。rc.5.2 的启用握手保留。rc.5.4 加固插件 spawn/停机，并新增 `plugin.list.live[].last_exit`；导出增加扁平 `app_version`，统一只用 `embedding.normalized`。rc.5.5 按插件名串行化生命周期，spawn 窗口扩到 4 次，并新增 `plugin.list.live[].start_error` 与跨自动重启保留的宿主级 `last_exit`。rc.5.6 在下一次 spawn 前回收已退出插件的 `PluginProc`/`Child` 句柄，新增 `doctor --job` 与 `plugin.selftest` 的 Windows Job 诊断、初始化失败退出码/stderr，以及永久启动失败时的重启内核提示。rc.5.7 在所有“进程已创建”的失败路径上显式 `take()` 并关闭 `Child`，复用缓存 `Ready` 进程前先探测退出，新增 `closed_attempts` / `start_failure.child_closed`、`JobStatus.pid` 与 `FEATHER_TRACE_SPAWN` breadcrumb；N72 仍待真机验收。rc.5.8 增加内置注册表自愈（旧绝对 `program` 路径按当前清单刷新，保留 `enabled`）、宿主级插件 spawn 闸门与 `workspace_root` 校验；旧 data 两轮 Windows soak 仍是判据。rc.5.9 让 `plugin_settings.kb.top_k` 成为权威值（模型工具 schema 不再暴露 `top_k`），退出码 5 的 spawn 重试延长到 1/2/3 秒，新增 `cmd /C exit 0` spawn 通道探测，并纠正 Job“句柄泄漏”的误导文案；N72 仍开放。rc.5.10H 把 `context_window` 传给 provider 并映射成 Ollama `num_ctx`（N75），`plugin.selftest` 返回 `spawn_probe`，`start_failure` 记录探测与 Job 快照，并可能在 exit 5 探测后把插件创建标志切到 `DETACHED_PROCESS` 或 `CREATE_BREAKAWAY_FROM_JOB`；仍不宣称 N72 已修复。
 
 ## 快速开始（Windows x64 测试包）
 
-`FeatherAgent-1.2.1-rc.5.9-windows-x64.zip` 解压到有写权限的目录（不要放 `Program Files`）。`featheragent version` 显示 `1.2.1-rc.5.9`；包内含插件 TUI 命令转述与默认停用的 `kb` 插件。然后：
+`FeatherAgent-1.2.1-rc.5.10H-windows-x64.zip` 解压到有写权限的目录（不要放 `Program Files`）。`featheragent version` 显示 `1.2.1-rc.5.10H`；包内含插件 TUI 命令转述与默认停用的 `kb` 插件。然后：
 
 ```powershell
 .\featheragent.exe help                       # 中文命令表
@@ -130,7 +130,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 
 10 个 exe 只依赖 Windows 系统 DLL（无 VC++ 运行库 / 无 MinGW 运行时）。`serve` 启动会立即打印 banner；首次启动可能 1–2 分钟（杀毒软件扫描插件二进制），期间会打印 `[init]` 进度；`runtime\ipc\ready` 未出现时 `chat` 会提示“内核未就绪（启动中）”，不是通道故障。构建：`scripts/build-windows.sh`（mingw-w64 + `x86_64-pc-windows-gnu` + 静态 CRT）；打包：`scripts/package-windows.sh`。详见 [Windows 测试说明](docs/Windows测试说明.zh-CN.md)。
 
-## 平台门禁差异（v1.2.1-rc.5.9）
+## 平台门禁差异（v1.2.1-rc.5.10H）
 
 | 门禁 | Linux | Windows | 说明 |
 |---|---|---|---|
@@ -160,6 +160,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 - **[总体设计 v1.1](docs/FeatherAgent架构设计文档-v1.1.zh-CN.md)** —— v1.1 设计基线（含 v1.0 → v1.1 修订说明、勘误 R1、技术清单、路线图与风险对策）；当前实现状态以 README 与验证报告为准
 - **[验证报告](docs/验证报告.zh-CN.md)** —— 测试矩阵、实测门禁数字、已修缺陷、未测项与偏差
 - **[前端契约 · Wire Format](docs/前端契约-WireFormat.zh-CN.md)** —— 4 字节小端长度 + MsgPack/JSON、端点发现、握手顺序、错误码
+- **[v1.2.1-rc.5.10H 变更说明](docs/v1.2.1-rc.5.10H-变更说明.zh-CN.md)** —— N75：`context_window` 传给 provider 并映射为 Ollama `num_ctx`，`kb.search` 后不再因“设置 22K、实际 4K”而 HTTP 400；N72 诊断新增 `plugin.selftest.spawn_probe`、`start_failure.spawn_probe` / `.job`，第一次退出码 5 后立即探测，并可能降级到 `DETACHED_PROCESS` / `CREATE_BREAKAWAY_FROM_JOB`。发布包 `docs/` 精简为运行/测试白名单。归档 rc.5.9 报告与修订版知识库报告（索引 37）。**N72 仍开放**，旧 data 同内核两轮 soak 仍是判据（[English](docs/v1.2.1-rc.5.10H-Changes.md)）
 - **[v1.2.1-rc.5.9 变更说明](docs/v1.2.1-rc.5.9-变更说明.zh-CN.md)** —— 知识库 `top_k` 改由插件设置决定，模型传入的 `top_k` 被剥离；退出码 5 的 spawn 重试改为 1/2/3 秒；`cmd /C exit 0` 探测区分 `CreateProcess` 是否被封死；纠正 Job“句柄泄漏”文案。归档 rc.5.8 Windows 复测、rc.5.4～5.8 版本二分与知识库测试（索引 33 → 36）。N72 仍开放，**旧 data** 同内核两轮 soak 仍是判据（[English](docs/v1.2.1-rc.5.9-Changes.md)）
 - **[v1.2.1-rc.5.8 变更说明](docs/v1.2.1-rc.5.8-变更说明.zh-CN.md)** —— data 状态防御：内置注册表自愈按当前清单刷新旧 `program` 路径并保留 `enabled`；宿主级 spawn 闸门串行化插件 `CreateProcess`；非法 `workspace_root` 打印警告并回退默认工作区。归档 rc.5.7 Windows 报告与 ov1.2.1-IV 新模型报告及 CSV（索引 31 → 33）。N72 仍开放，**旧 data** 同内核两轮 soak 是判据（[English](docs/v1.2.1-rc.5.8-Changes.md)）
 - **[v1.2.1-rc.5.7 变更说明](docs/v1.2.1-rc.5.7-变更说明.zh-CN.md)** —— N73/N74 跟进：所有“进程已创建”的失败路径显式 `take()` 并关闭 `Child`；`sweep_exited()` 与 `ensure_started` 同步探测退出；`plugin.selftest` 返回 `closed_attempts`；`start_failure` 带 `child_closed`；`JobStatus` 带 `pid`；`FEATHER_TRACE_SPAWN` 输出启动 breadcrumb。不宣称 N72 已修复，同一内核两轮 Windows soak 仍是判据（[English](docs/v1.2.1-rc.5.7-Changes.md)）
@@ -182,7 +183,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 - **[v1.2.1-rc.4.5 变更说明](docs/v1.2.1-rc.4.5-变更说明.zh-CN.md)** —— 写文件任务跳过硬判据并全交 judge、Windows 写入门禁 advisory、L17 粗体编号识别，以及 rc.4.4 报告与 5 份试卷归档（[English](docs/v1.2.1-rc.4.5-Changes.md)）
 - **[v1.2.1-rc.4.4 变更说明](docs/v1.2.1-rc.4.4-变更说明.zh-CN.md)** —— bench 停止/join 有界、临时目录清理、写文件判据交 judge、XML 开标签恢复、对比轴覆盖与 TUI 到顶滚动夹紧（[English](docs/v1.2.1-rc.4.4-Changes.md)）
 - **[v1.2.1-rc.4.3 变更说明](docs/v1.2.1-rc.4.3-变更说明.zh-CN.md)** —— 冷启动单次 IPC 探测、代码与文件输出区分、对比轴覆盖、写文件 review 证据，以及精选模型报告归档（[English](docs/v1.2.1-rc.4.3-Changes.md)）
-- **[模型测试报告归档](docs/model-test-reports/README.zh-CN.md)** —— 27 份含可复核本地模型数据的 Windows 真机报告，附结构化 CSV 与 8 份可复用试卷（[English](docs/model-test-reports/README.md)）
+- **[模型测试报告归档](docs/model-test-reports/README.zh-CN.md)** —— 37 份含可复核本地模型数据的 Windows 真机报告，附结构化 CSV 与 8 份可复用试卷（[English](docs/model-test-reports/README.md)）
 - **[v1.2.1-rc.4.2 变更说明](docs/v1.2.1-rc.4.2-变更说明.zh-CN.md)** —— XML 风格工具调用恢复、Windows bench RPC 连接重试、`advisory_gates` 拆分、简洁与覆盖的提示词区分（[English](docs/v1.2.1-rc.4.2-Changes.md)）
 - **[v1.2.1-rc.4.1 变更说明](docs/v1.2.1-rc.4.1-变更说明.zh-CN.md)** —— 路径/文件型 `must_include` 豁免、纯文本工具调用兜底与别名归一化、`data/web-artifacts` 可审计副本、`rubric-final` 留档；并注明 4B 长流程边界（[English](docs/v1.2.1-rc.4.1-Changes.md)）
 - **[v1.2.1-rc.4 变更说明](docs/v1.2.1-rc.4-变更说明.zh-CN.md)** —— `must_include` 匹配模式、主观判据/禁词校验、bench 唯一临时目录与结构化错误、reliability 感知启动门禁、重复工具调用抑制、搜索落盘、WebUI/TUI 文件附件（[English](docs/v1.2.1-rc.4-Changes.md)）
@@ -210,7 +211,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 
 ## 状态
 
-`v1.2.1-rc.5.9` 跟进 rc.5.8 Windows 复测、rc.5.4～rc.5.8 版本二分与知识库构建/知识提升测试。本版让 `plugin_settings.kb.top_k` 成为 `kb.search` 的权威值（模型 schema 不再暴露 `top_k`），退出码 5 的 spawn 重试延长到 1/2/3 秒，最终失败后执行 `cmd /C exit 0` 探测 spawn 通道，并纠正 Job“可能存在句柄泄漏”的文案。归档三份报告与 CSV（索引 36）。N72 **不宣称已修复**；版本二分说明它是间歇性的，**旧 data** 同一内核两轮 soak 仍是验收判据。Linux：**258 项、257 通过、1 ignored**；release bench 与 Windows/Wine 数字见验证报告。
+`v1.2.1-rc.5.10H` 跟进 rc.5.9 Windows 复测与修订版知识库报告。本版修复 N75：`context_window` 现在同时传给 `run_model` 与 `review_model`，原生 Ollama 分支把它写进 `options.num_ctx`，因此不会出现“FA 以为有 22K、Ollama 实际只有 4K”，`kb.search` 后对话不再被 HTTP 400 截断。N72 方面，`plugin.selftest` 返回 `spawn_probe`，`start_failure` 带 `spawn_probe` 与 Job 快照；宿主在第一次 exit 5 后立即探测，并可能在重试前切到 `DETACHED_PROCESS` 或 `CREATE_BREAKAWAY_FROM_JOB`。发布包 `docs/` 精简为 8 份运行/测试文档加一个短索引。归档 rc.5.9 报告与修订版知识库报告（索引 37）。N72 **不宣称已修复**；**旧 data** 同一内核两轮 soak 仍是验收判据。Linux：**260 项、259 通过、1 ignored**；release bench 与 Windows/Wine 数字见验证报告。
 
 `v1.2.1-rc.5.8` 是 rc.5.7 Windows 报告后的 `main` 跟进版。该报告已把 N72 二分到历史 `data/` 状态：旧 `data/` 两轮 soak 都失败，干净 `data/` 两轮都通过，还原旧目录立刻复发。rc.5.8 增加内置注册表自愈（旧绝对 `program` 路径按当前 `plugins/<name>/plugin.json` 刷新，保留 `enabled`）、宿主级插件 spawn 闸门与 `workspace_root` 校验，并把两份新报告与 CSV 提交进仓库（索引 33）。N72 **不宣称已修复**；**旧 data** 同一内核两轮 soak 仍是验收判据。Linux：**257 项、256 通过、1 ignored**；release bench 与 Windows/Wine 数字见验证报告。
 

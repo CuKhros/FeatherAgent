@@ -1,0 +1,13 @@
+phase,item,result,active,total,terminated,closed_attempts,note
+old-data,round-1-first-enable,fail,8,31,0,,exit 5 ERROR_ACCESS_DENIED; 0/3 toggle; baseline selftest ok=True
+old-data,kernel-selftest-baseline,ok,10,107,0,0,same kernel instance; total=107
+old-data,kernel-selftest-after-round-1,fail,5,149,0,,same kernel; total 107->149; all later spawns fail
+old-data,kernel-selftest-after-round-2,fail,5,210,0,,total 149->210; terminated always 0 (field unavailable)
+new-data,round-1,pass,,,,,3/3 toggles on fresh C:\fa59 data
+new-data,kb-build-259-chunks,pass,,,,58,11 md / 507 KB; bge-m3 1024-dim
+new-data,after-kb-build-toggle,fail,,,,,"toggle, selftest, kb-search, provider-ollama chat all fail; exit 5"
+new-data,after-kb-build-selftest,fail,,,,5,ok=false; closed_attempts=5; exit 5
+new-data,after-one-round,crash,,,,,all plugins exit 5; kernel restart required
+spawn-probe,kernel-cmd-exit0,fail,,,,,"[plugin] kb spawn 通道探测: 异常退出码 Some(5)"
+spawn-probe,python-cmd-exit0,pass,,,,,"普通进程 + CREATE_NO_WINDOW: 0/5 all exit 0"
+spawn-probe,conclusion,diagnosis,,,,,"not plugin binary, not CreateProcess failure; child terminated in kernel process context"

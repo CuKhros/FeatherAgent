@@ -54,8 +54,9 @@
 | [v1.2.1-rc.5.2 Windows 复测](reports/Windows真机复测报告-v1.2.1-rc.5.2.md) | N68 真机 3/3 通过：每轮 disable→enable 都返回 `enabled:true`，且 `plugin.list.live[kb].state=ready`，`kb-stats` 持续可用。N61/N62/N64/N66/N67 全部复过；`embeddinggemma-2` 冷加载约 14 秒；向量检索 3/3，分数不变（0.759/0.683/0.779）。新观察 N69：脏内核下 `tool.fs.list` 一直返回 `plugin crashed`，需重启内核；干净序列未复现 | 真机确认 N68 收口，复核 rc.5.1 修复，并把 N69 隔离为低优先的工具侧崩溃重试缺口，而非正常路径故障 |
 | [v1.2.1-rc.5.4 Windows 复测](reports/Windows真机复测报告-v1.2.1-rc.5.4.md) | N68 3/3 `ready`；N69 两轮外部杀进程后 `fs.list` / `kb.search` 均恢复；N70 出现 `[plugin] … 意外退出` 与 `last_exit` 退出码/时间；N71 导出 `app_version=1.2.1-rc.5.4`、`normalized:true` 且无 `normalization`。新 N72：3 轮 toggle + 导出 + 两次杀进程后，`provider-ollama` 连续 3 次启动失败并停在 `stopped`；干净内核未复现 | 真机确认 rc.5.4 四项修复，并把 N72 隔离为脏内核下的 provider 重建失败，进入宿主级串行化与诊断加固 |
 | [v1.2.1-rc.5.8 Windows 复测](reports/Windows真机复测报告-v1.2.1-rc.5.8.md) | 旧 `data/` 第一个 toggle 即失败（0/3，`exit.code=5`、`ERROR_ACCESS_DENIED`），之后所有 spawn 失败直到重启内核。注册表自愈把 12/12 条 rc.5.7 旧路径全部重写；干净 `data/` 两轮通过（3/3 + 3/3，最终 `active=10 total=136 term=0`）。Job 行显示 `active=8`、`total` 45→147、`terminated=0` | 在 rc.5.8 上再次确认失败形态，把注册表修复（有效）与 N72（仍开放）分开，并为版本二分提供旧/新 data 对照 |
+| [v1.2.1-rc.5.9 Windows 复测](reports/Windows真机复测报告-v1.2.1-rc.5.9.md) | 旧 `data/` 首个 toggle 即 0/3（退出码 5）；全新 `C:\fa59` data 第 1 轮通过、第 2 轮失败；259 块建库后 toggle/selftest/kb-search/chat 四项全失败。`top_k` 2/3/5/8 分别返回 2/3/5/8 条（2,679/4,188/7,154/11,602 字符）。spawn 探测 `cmd /C exit 0` 本身返回 **5**，同一命令从普通 Python 进程返回 0。另一起 `kb.search` 后对话失败是 HTTP 400 上下文溢出：`context_window=22,784`，Ollama `num_ctx≈4,096` | 给出 N72 的决定性证据：失败在内核创建子进程的通道，不在插件二进制或 `CreateProcess`；同时纠正 rc.5.8 的 `top_k` 误判，并把上下文窗口 bug（N75）与 N72 分开 |
 | [rc.5.4～rc.5.8 版本二分](reports/版本二分-rc.5.4至rc.5.8-旧data复现尝试.md) | 同一份旧 `_olddata`、同一机器、同一 Ollama 与 `qwen3.5:4b` 序列，在 rc.5.4/5.5/5.6/5.7/5.8 上均 3/3 通过；rc.5.8 连续三次内核也全过，早上失败序列重放同样通过 | 把 N72 从“旧 data 确定性触发”修正为间歇性/flaky；稳定事实仍是退出码 5、stderr 空、全局扩散、只能重启。当前缺的是受控复现器，不是更多版本对照 |
-| [知识库构建与知识提升测试](reports/知识库构建与知识提升测试-2026-12-01.md) | `bge-m3` 1024 维、`qwen3.5:4b`；7 份源文件规范化为 11 份 md，259 块 / 507,734 字节，70 秒建库，9.2 MB 导出。检索 6/6；准确率无库 2/6 → 有库 5/6。`top_k=3` 与 `top_k=8` 都返回 5 条、注入 2,148 字符 | 在真实语料上量化检索与知识提升，并隔离两个问题：`top_k` 被每次调用/模型参数覆盖；三次插件崩溃都发生在知识库重负载之后（建库 / 加载 9.2 MB 索引 / 导入），为 N72 提供“重负载”新线索 |
+| [知识库构建与知识提升测试](reports/知识库构建与知识提升测试-2026-12-01.md) | rc.5.8 时期报告，附 §8.1 更正：`bge-m3` 1024 维、`qwen3.5:4b`；7 份源文件规范化为 11 份 md，259 块 / 507,734 字节，70 秒建库，9.2 MB 导出。检索 6/6；准确率无库 2/6 → 有库 5/6。更正后 `top_k` 2/3/5/8 返回 2/3/5/8 条（2,679～11,602 字符），约 1,450 字符/条；§7/§9 仍残留旧的 430 字符与“top_k 不生效”表述，归档勘误已标注 | 在真实语料上量化检索与知识提升；`top_k` 误判来自未检查字符串 `config.set` 的返回值，整数写法有效；三次插件崩溃都发生在知识库重负载之后，仍是 N72 线索 |
 | [v1.2.1-rc.5.7 Windows 复测](reports/Windows真机复测报告-v1.2.1-rc.5.7.md) | soak 第 1 轮通过；第 2 轮首个 toggle 失败：`exit.code=5`、`closed_attempts=121`、`child_closed=true`、`total_processes=338`、`total_terminated_processes=0`。`closed_attempts>0` 证明 N73 关闭路径已执行，句柄泄漏不是全部根因；后续二分排除命名管道残留、句柄耗尽、火绒通用进程拦截与 spawn 速率，干净 `data/` 两轮全过，旧 `data/` 立即复发，删 `sessions/` 只把失败推迟一轮 | 把 N72 的根因方向从进程/JOB 机制修正为 `data/` 历史状态与多次 spawn 的组合，并给出 rc.5.8 要处理的复现条件 |
 | [v1.2.1-rc.5.6 Windows 复测](reports/Windows真机复测报告-v1.2.1-rc.5.6.md) | soak 第 1 轮通过（3/3 toggle、导出、两次 kill 后 chat 恢复，kb 回到 ready）；同一内核第 2 轮在未新增 kill 前、第一个 toggle 就失败：`exit.code=5`（`ERROR_ACCESS_DENIED`）、stderr 为空、142 ms、`reaped=0`、`total_processes=336`、`total_terminated_processes=0`。N68 3/3、N69、N70、N71 均通过；WebUI 自检 RPC 通过 | 真机确认 rc.5.6 诊断能力，并分离出 N73（Child 句柄）与 N74（stderr 为空）；N72 仍开放，成为 rc.5.7 的关闭/探测/trace 工作 |
 | [v1.2.1-rc.5.5 Windows 复测](reports/Windows真机复测报告-v1.2.1-rc.5.5.md) | soak 第 1 轮通过（3/3 toggle、导出、两次 kill 后 chat 全恢复）；同一内核第 2 轮在**未新增 kill** 前就 2/2 失败：`plugin.enable kb` 报 `plugin crashed`，随后所有 chat 失败。从未启动过的 `search` / `review-gate` 也失败且进程数为 0。HandleCount 150 排除句柄暴涨；重启内核立即恢复。3/3 实验组都重复“一轮过、二轮崩” | N72 稳定成立，形态是全局 spawn 失效而非单插件故障；进入 rc.5.6 的宿主句柄/Job Object 排查 |
@@ -63,7 +64,7 @@
 | [v1.2.1-rc.4.10H](reports/Windows真机复测报告-v1.2.1-rc.4.10H.md) | N58 真机取样：先 8/8 全 ok（一次畸形调用都没出现），随后累计 82 次——约 14 次 `tool_format`、1 次失败（1.2%）且未落盘事件明细；第 4 批 #13 的完整 N58 形态（两次畸形调用 + 越界读被拒）以 `ok`、662 字收场。mock 夹具 `N58_BAD_FORMAT` 确证三步重试链；N57/N51/N53 无回归 | 失败率降一个数量级，证明前置条件出现时兜底有效，并隔离 N59：残留失败没有事件明细无法定性 |
 | [v1.2.1-rc.4.F](reports/Windows真机复测报告-v1.2.1-rc.4.F.md) | 新口径下 N55 4/5（598/174/352/442 字，`status=ok`）；第 1 次两次 `tool_format` 重试后以 `finish=tool_calls`、零正文、`failed` 收场。N57 零越界文件；N54/N53/N51/N48/N50/N42 全过（N42 5/5） | 把剩余 20% 的失败形态——畸形工具调用绕过兜底——单独隔离为 N58 |
 
-共 36 份报告保留原始中文表述。公开前已替换本机 Windows 用户名；命令、端口、模型名和事件记录都未改动。
+共 37 份报告保留原始中文表述。公开前已替换本机 Windows 用户名；命令、端口、模型名和事件记录都未改动。
 
 ## 试卷库
 
@@ -98,6 +99,8 @@
 | [`data/windows-handoff-rc.5.5.csv`](data/windows-handoff-rc.5.5.csv) | rc.5.5 的 8 行数据：第 1 轮通过、第 2 轮失败、3/3 复现、全局 spawn 失效、重试轨迹、排除项、重启恢复与 N72 结论 |
 | [`data/windows-handoff-rc.5.7.csv`](data/windows-handoff-rc.5.7.csv) | rc.5.7 的 22 行：两轮 soak、selftest 采样、start_failure、五项排除、干净/旧 data 二分、等长路径与托盘/静置对照 |
 | [`data/windows-handoff-rc.5.8.csv`](data/windows-handoff-rc.5.8.csv) | rc.5.8 的 7 行：旧 data 首次 toggle 失败、12/12 注册表自愈、selftest、Job 采样，以及干净 data 两轮对照 |
+| [`data/windows-handoff-rc.5.9.csv`](data/windows-handoff-rc.5.9.csv) | rc.5.9 的数据行：旧 data 0/3、同一内核 Job 曲线、新 data 两轮、知识库重负载失败与 spawn 探测对照 |
+| [`data/kb-context-rc.5.9.csv`](data/kb-context-rc.5.9.csv) | 更正后的 `top_k` 2/3/5/8、每条大小、Ollama `num_ctx` 边界测试，以及 `kb.search` 后对话 HTTP 400 的证据 |
 | [`data/version-bisect-rc.5.4-5.8.csv`](data/version-bisect-rc.5.4-5.8.csv) | 6 行版本二分：同一旧 data 在 rc.5.4～5.8 的运行，以及 rc.5.8 失败序列重放，全部通过 |
 | [`data/kb-knowledge-lift-2026-12-01.csv`](data/kb-knowledge-lift-2026-12-01.csv) | 知识库建库、检索、上下文长度与 `top_k` 测量，以及三次重负载 N72 观察 |
 | [`data/windows-handoff-rc.5.6.csv`](data/windows-handoff-rc.5.6.csv) | rc.5.6 的 8 行数据：第 1 轮通过、第 2 轮退出码 5 失败、doctor Job 采样、失败后 selftest、start_failure 结构、N68～N71 回归、WebUI RPC 与 N72/N73/N74 状态 |

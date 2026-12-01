@@ -404,6 +404,7 @@ fn ollama_native_chat_without_key_still_sends_body() {
         cfg.provider_plugin = "provider-ollama".into();
         cfg.base_url = base;
         cfg.provider_api_key = String::new();
+        cfg.context_window = 4096;
         cfg.max_turns = 2;
     });
     conn.client
@@ -430,6 +431,10 @@ fn ollama_native_chat_without_key_still_sends_body() {
     assert!(
         chat.contains("\"num_predict\":2048"),
         "N33 Ollama 输出上限未传: {chat}"
+    );
+    assert!(
+        chat.contains("\"num_ctx\":4096"),
+        "N75 context_window 未映射为 Ollama num_ctx: {chat}"
     );
     let embed = reqs
         .iter()

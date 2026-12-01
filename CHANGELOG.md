@@ -2,6 +2,19 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.10H] - 2026-12-01
+
+### Fixed
+- N75: `run_model` and `review_model` now pass `context_window` into the provider params, and the native Ollama chat branch maps it to `options.num_ctx` (512–131072). The rc.5.9 report showed `context_window=22,784` but Ollama used its default `~4,096`; a `kb.search` result then ended the chat with `HTTP 400: prompt is longer than the context length`. Integration test `ollama_native_chat_without_key_still_sends_body` asserts `"num_ctx":4096`. The OpenAI-compatible branch is unchanged.
+
+### Added
+- N72 diagnostics/fallback: `plugin.selftest` returns `spawn_probe`; `start_failure` carries `spawn_probe` and a `job` snapshot; the host probes immediately after the first exit 5 and may switch the plugin creation flags to `DETACHED_PROCESS` or `CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB` before retrying. The probe uses `%SystemRoot%\System32\cmd.exe` and checks `/D` vs `/C`.
+- Release packaging: `scripts/package-windows.sh` and `scripts/package.sh` copy only the run/test doc whitelist (Windows test guide, verification report, troubleshooting, current change notes) plus a short `docs/README.md`; historical notes, architecture, audits and model reports stay in the repository.
+- Archived `Windows真机复测报告-v1.2.1-rc.5.9.md`, `windows-handoff-rc.5.9.csv` and `kb-context-rc.5.9.csv`; replaced the knowledge-base report with the revised upload and added an archive errata note. Report index is now 37.
+
+### Notes
+- N72 remains open. `cmd /C exit 0` from the kernel returned 5 while the same command from a normal Python process returned 0; this excludes the plugin binary and a plain `CreateProcess` failure. The old-data same-kernel two-round Windows soak remains the gate; the new fallback is not a closure claim.
+
 ## [1.2.1-rc.5.9] - 2026-12-01
 
 ### Fixed

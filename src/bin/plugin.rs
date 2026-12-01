@@ -955,6 +955,16 @@ fn provider_http(
                 if let Some(t) = params.get("temperature").cloned() {
                     options["temperature"] = t;
                 }
+                // N75：Ollama 的上下文窗口是模型加载参数，不会按 prompt 自动放大。
+                // 把内核的 context_window 显式映射为 num_ctx，避免设置页写 22K、
+                // 实际仍用 Ollama 默认 4K，知识库注入后直接 HTTP 400。
+                if let Some(ctx) = params
+                    .get("context_window")
+                    .and_then(|x| x.as_u64())
+                    .filter(|n| (512..=131_072).contains(n))
+                {
+                    options["num_ctx"] = json!(ctx);
+                }
                 body["options"] = options;
             }
             let url = if openai {

@@ -15,6 +15,46 @@ done
 
 VERSION=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
 [ -n "$VERSION" ] || { echo "读不到 Cargo.toml version" >&2; exit 1; }
+# rc.5.10H：发布包 docs/ 只保留运行/测试必需的文档。
+RELEASE_DOCS=(
+  docs/Windows-Test-Guide.md
+  docs/Windows测试说明.zh-CN.md
+  docs/Verification-Report.md
+  docs/验证报告.zh-CN.md
+  docs/Troubleshooting.md
+  docs/排查手册.zh-CN.md
+  "docs/v${VERSION}-Changes.md"
+  "docs/v${VERSION}-变更说明.zh-CN.md"
+)
+copy_release_docs() {
+  local dest="$1"
+  mkdir -p "$dest"
+  for f in "${RELEASE_DOCS[@]}"; do
+    [ -f "$f" ] || { echo "缺少发布文档 $f" >&2; exit 1; }
+    cp "$f" "$dest/"
+  done
+  cat > "$dest/README.md" <<'EOF'
+# Release docs
+
+This package carries only the docs needed to run and test this build:
+the Windows test guide, troubleshooting, verification report, and the
+current version's change notes. Full version history, architecture notes,
+audits and model test reports are in the repository:
+
+https://github.com/CuKhros/FeatherAgent/tree/main/docs
+EOF
+}
+# 包内文档已精简：把根 README 的 `docs/...` 相对链接改到公开仓库，
+# 避免解压后点开历史版本/架构/报告链接得到 404。
+rewrite_readme_docs_links() {
+  python3 - "$1" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p, encoding="utf-8").read()
+s = re.sub(r"\]\((docs/[^)\s]+)\)", r"](https://github.com/CuKhros/FeatherAgent/blob/main/\1)", s)
+open(p, "w", encoding="utf-8").write(s)
+PY
+}
 # 资产/目录名可用正式版标签（如 ov1.2.1-IV），二进制版本仍取 Cargo.toml。
 LABEL=${PACKAGE_LABEL:-$VERSION}
 [ -n "$LABEL" ] || { echo "PACKAGE_LABEL 为空" >&2; exit 1; }
@@ -42,8 +82,9 @@ cp "$BIN/featheragent" "$BIN/feather-plugin" "$BIN/feather-storage" "$BIN/feathe
 cp "$BIN/featheragent-en" "$BIN/feather-plugin-en" "$BIN/feather-storage-en" "$BIN/featheragent-tui-en" "$CORE/"
 cp -r plugins/* "$CORE/plugins/"
 cp README.md README.zh-CN.md LICENSE SECURITY.md SECURITY.zh-CN.md CONTRIBUTING.md CONTRIBUTING.zh-CN.md CODE_OF_CONDUCT.md CODE_OF_CONDUCT.zh-CN.md CHANGELOG.md CHANGELOG.zh-CN.md "$CORE/"
-mkdir -p "$CORE/docs"
-cp docs/*.md "$CORE/docs/" 2>/dev/null || true
+copy_release_docs "$CORE/docs"
+rewrite_readme_docs_links "$CORE/README.md"
+rewrite_readme_docs_links "$CORE/README.zh-CN.md"
 
 # ---------- webui ----------
 WEBUI="$STAGE/featheragent-webui"
@@ -51,13 +92,17 @@ mkdir -p "$WEBUI/web"
 cp "$BIN/featheragent-webui" "$BIN/featheragent-webui-en" "$WEBUI/"
 cp web/index.html web/app.js web/style.css web/index.en.html web/app.en.js "$WEBUI/web/"
 cp README.md README.zh-CN.md LICENSE SECURITY.md SECURITY.zh-CN.md CONTRIBUTING.md CONTRIBUTING.zh-CN.md CODE_OF_CONDUCT.md CODE_OF_CONDUCT.zh-CN.md CHANGELOG.md CHANGELOG.zh-CN.md "$WEBUI/"
-mkdir -p "$WEBUI/docs" && cp docs/*.md "$WEBUI/docs/" 2>/dev/null || true
+copy_release_docs "$WEBUI/docs"
+rewrite_readme_docs_links "$WEBUI/README.md"
+rewrite_readme_docs_links "$WEBUI/README.zh-CN.md"
 
 # ---------- plugins ----------
 PLUG="$STAGE/featheragent-plugins"
 mkdir -p "$PLUG/plugins"
 cp -r plugins/* "$PLUG/plugins/"
 cp README.md README.zh-CN.md LICENSE SECURITY.md SECURITY.zh-CN.md CONTRIBUTING.md CONTRIBUTING.zh-CN.md CODE_OF_CONDUCT.md CODE_OF_CONDUCT.zh-CN.md CHANGELOG.md CHANGELOG.zh-CN.md "$PLUG/"
+rewrite_readme_docs_links "$PLUG/README.md"
+rewrite_readme_docs_links "$PLUG/README.zh-CN.md"
 
 # 体积门禁：内核二进制 ≤ 8 MiB（§2.3；未测不写数字，超了直接失败）
 CORE_BIN_BYTES=$(stat -c %s "$CORE/featheragent")
