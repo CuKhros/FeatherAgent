@@ -512,13 +512,13 @@ v1.2.1 追加核对：
 - N14：4B 在多任务长流程上会漂移；建议用 ≥7B exec，并对基线多次取样。单次 4B 结果只作观测。
 - 旧版 `<workspace_root>/<session>/` 空目录不会自动清理；确认无内容后手动删。
 - WebUI Markdown/图标已在 Linux 真实浏览器验证；TUI Markdown 只做单测。rc.5.2 的插件命令转述、N68 启用生命周期与知识库流程已有 Linux 集成测试覆盖；Windows TUI 键盘仍未测。
-- Wine 6.0.3 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.5.11 (contract 1.0)`；`doctor --root .` 为 `ok:true` 且零问题；`doctor --job` 返回 `pid:32`、`in_job:false`；`serve ready: 1.2.1-rc.5.11`；`chat` 返回 `status:"ok"`，`ctx.snapshot.window_tokens=16384`；`plugin.selftest` 返回 `ok:true`、`elapsed_ms:286`、`live:1`，`spawn_probe` 三变体全 `ok`。三次 `bench --json` 均为 **6/8** 门禁；Wine 下 `boot_lt_100ms` 与 `cold_spawn_lt_250ms` 红。热启动 P50 **135.307 / 148.826 / 141.598 ms**；冷启动 **671.104 / 640.501 / 663.814 ms**；RSS **9,856 / 9,984 / 9,984 KiB**；写入 P95 **4,621.0 / 4,484.7 / 4,486.9 µs**；组装 P95 **0.218 / 0.248 / 0.182 ms**；RPC P95 **0.715 / 0.910 / 0.645 ms**。`platform:"windows"`、`reliability:"high"`、write gate `pass`。这是冒烟结果，不是 Windows 结论；stub **未打进包**。
+- Wine 6.0.3 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录）：`version` 打印 `FeatherAgent 1.2.1-rc.5.12 (contract 1.0)`；`doctor --root .` 为 `ok:true` 且零问题；`doctor --job` 返回 `pid:32`、`in_job:false`；`serve ready: 1.2.1-rc.5.12`；首次 `chat` 返回 `status:"ok"`，`ctx.snapshot.window_tokens=16384`。三次 `bench --json` 均为 **6/8** 门禁；Wine 下 `cold_spawn_lt_250ms` 与 `rss_le_15mb` 红。热启动 P50 **82.246 / 80.112 / 79.246 ms**；冷启动 **683.212 / 690.360 / 682.999 ms**；RSS **18,688 KiB**；写入 P95 **4,652.0 / 4,773.7 / 4,544.4 µs**；组装 P95 **0.170 / 0.182 / 0.210 ms**；RPC P95 **0.206 / 0.355 / 0.188 ms**。`platform:"windows"`、`reliability:"high"`、write gate `pass`。这是冒烟结果，不是 Windows 结论；stub **未打进包**。
 - 仍需复测：高 DPI/中文渲染、真实 Ollama 7B/4B 指标、代理环境、网络盘/同步盘、24h 浸泡。
 
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.11-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.12-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`，以及 12 个插件清单（含 `plugins/kb/plugin.json`）。

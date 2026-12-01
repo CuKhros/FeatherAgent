@@ -521,13 +521,13 @@ v1.2.1 additional checks:
 - N14: 4B models can drift on multi-task long flows; use a ≥7B exec model and repeat the test baseline. Single 4B runs are observational.
 - Old `<workspace_root>/<session>/` empty directories are not auto-cleaned; delete manually after confirming they are empty.
 - WebUI Markdown/icons were verified in a real Linux browser; TUI Markdown is unit-tested only. rc.5.2's plugin-command relay, N68 enable lifecycle and KB flow have Linux integration coverage; Windows TUI keyboard remains untested.
-- Wine 6.0.3 smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.5.11 (contract 1.0)`; `doctor --root .` is `ok:true` with zero issues; `doctor --job` returns `pid:32`, `in_job:false`; `serve ready: 1.2.1-rc.5.11`; `chat` returns `status:"ok"` and `ctx.snapshot.window_tokens=16384`; `plugin.selftest` returns `ok:true`, `elapsed_ms:286`, `live:1`, `spawn_probe` all three variants `ok`. Three `bench --json` runs complete at **6/8** gates each; `boot_lt_100ms` and `cold_spawn_lt_250ms` are red under Wine. Warm P50 **135.307 / 148.826 / 141.598 ms**; cold **671.104 / 640.501 / 663.814 ms**; RSS **9,856 / 9,984 / 9,984 KiB**; write P95 **4,621.0 / 4,484.7 / 4,486.9 µs**; assemble P95 **0.218 / 0.248 / 0.182 ms**; RPC P95 **0.715 / 0.910 / 0.645 ms**. `platform:"windows"`, `reliability:"high"`, write gate `pass`. This is a smoke result, not a Windows conclusion; the stub is **not** in the package.
+- Wine 6.0.3 smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.5.12 (contract 1.0)`; `doctor --root .` is `ok:true` with zero issues; `doctor --job` returns `pid:32`, `in_job:false`; `serve ready: 1.2.1-rc.5.12`; the first `chat` returns `status:"ok"` and `ctx.snapshot.window_tokens=16384`. Three `bench --json` runs complete at **6/8** gates each; `cold_spawn_lt_250ms` and `rss_le_15mb` are red under Wine. Warm P50 **82.246 / 80.112 / 79.246 ms**; cold **683.212 / 690.360 / 682.999 ms**; RSS **18,688 KiB**; write P95 **4,652.0 / 4,773.7 / 4,544.4 µs**; assemble P95 **0.170 / 0.182 / 0.210 ms**; RPC P95 **0.206 / 0.355 / 0.188 ms**. `platform:"windows"`, `reliability:"high"`, write gate `pass`. This is a smoke result, not a Windows conclusion; the stub is **not** in the package.
 - Still untested: high-DPI/Chinese rendering, real Ollama 7B/4B metrics, proxy environments, network/sync drives, 24h soak.
 
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.11-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.12-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and 12 plugin manifests including `plugins/kb/plugin.json`.
