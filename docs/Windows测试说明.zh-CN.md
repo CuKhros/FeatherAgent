@@ -261,7 +261,7 @@ v1.2.1-rc.5.13 回归核对：
 3. **N80 闪退可见与恢复。** 启用 `kb` 后开始多文件上传，在上传过程中结束 `kb` 进程（或在 `/kb-add` 前改掉其 exe 名），让 `plugin.command` 失败。结果区必须显示原始错误和“重启内核后继续”提示；`/kb-stats` 返回空内容也必须提示可能闪退，不能静默成功。关闭并重新打开 FeatherAgent，执行 `/kb-stats`，确认原文件/块数与闪退前一致；剩余文件按每批 ≤50 个继续。
 4. **包完整性。** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.13-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
 
-v1.2.1-rc.5.13 回归核对：
+v1.2.1-rc.5.12 回归核对：
 
 1. **N78：失败历史不再被回滚删除。** 临时改名某个插件的 exe，使其 `plugin.enable` 启动失败；记录返回错误后立刻执行 `plugin.list`。顶层 `start_failures` 必须含该插件名与 `error`/`attempts`；若已进入 spawn，还应带 `spawn_probe`/`job`；该插件不应出现在 `live[]`。恢复 exe 并重启内核，成功启动后该条目应被清除。若 `start_failures` 仍为空，本项失败。
 2. **N79：全新安装首问。** 用全新 `data/` 启动 rc.5.12，日志必须先出现 `首次登记 N 个内置插件` 与 `[init] 预热核心插件 provider…` / `storage…`，再出现 `serve ready`；`plugin.list` 中 provider/storage 已启动。随后立即问第一个纯闲聊问题，不应再出现 `spawn 通道不可用`。若仍失败，记录 `spawn_probe`、`start_failures`、首启耗时与是否 12 次登记。
