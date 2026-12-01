@@ -784,6 +784,22 @@
     }
   }
 
+  async function recoverPluginChannel() {
+    if (!confirm("修复通道会终止所有运行中的插件进程，正在生成中的回答会中断。继续？")) return;
+    setPluginStatus("正在回收插件进程并重建 spawn 通道…", "warn");
+    try {
+      const v = await rpc("plugin.recover", {}, 30000);
+      if (v.ok) {
+        setPluginStatus(`插件通道已恢复（回收 ${v.killed ?? 0} 个进程）；请重试启用或切换插件。`, "ok");
+      } else {
+        setPluginStatus(`插件通道仍未恢复：${v.error || v.probe || "未知错误"}`, "err");
+      }
+      await refreshPlugins();
+    } catch (e) {
+      setPluginStatus(`修复通道失败：${e.message}`, "err");
+    }
+  }
+
   async function togglePlugin(name, enabled) {
     setPluginStatus(`${enabled ? "正在停用" : "正在启用"} ${name}…`, "warn");
     try {
@@ -1346,6 +1362,7 @@
     $("#btn-settings-refresh").onclick = refreshModels;
     $("#btn-plugin-refresh").onclick = () => refreshPlugins().then(() => setPluginStatus("插件列表已刷新", "ok")).catch((e) => setPluginStatus("刷新失败：" + e.message, "err"));
     $("#btn-plugin-selftest").onclick = runPluginSelftest;
+    $("#btn-plugin-recover").onclick = recoverPluginChannel;
     $("#btn-plugin-install").onclick = installPlugin;
     $("#plugin-install-path").addEventListener("keydown", (e) => { if (e.key === "Enter") installPlugin(); });
     for (const b of document.querySelectorAll(".settings-nav .nav-item[data-view]")) {

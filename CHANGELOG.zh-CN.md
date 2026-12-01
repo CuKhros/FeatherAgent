@@ -2,6 +2,24 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.14] - 2026-12-01
+
+### 新增
+- N81：新增 `PluginHost::recover_spawn_channel()` 与增量 RPC `plugin.recover`。该动作清空全部插件进程、记录最后状态/退出码、关闭子进程句柄，清空 60 秒死通道熔断与 Windows 创建标志覆盖，再执行三变体 `spawn_probe`。成功后可重试插件开关而不必重启 FeatherAgent；失败时仍保留重启内核提示。
+- WebUI 插件页在“自检 / Self-test”旁新增 **“修复通道 / Repair channel”** 按钮，带破坏性操作确认、成功/失败状态与插件列表刷新；两套 JS 与两套 HTML 均已接线。
+- 归档《Windows真机复测报告-v1.2.1-rc.5.13.md》；报告索引 41 份。
+
+### 变更
+- rc.5.13 复测确认 N79 首问缓解（全新 `data/` 第一问 `ok`，连续 5 问全 `ok`）与“每批 ≤50”建议（247 文件 / 1,434 块 / 21.91 MB，零崩溃）。N72 仍开放，但已收窄到插件开关；`plugin.recover` 是恢复辅助，不是根因修复。
+
+### 验证
+- Linux：**273 项、272 通过、1 ignored**；`plugin_lifecycle` 用真实 mock 插件验证“回收后重新启动”。`cargo fmt --check`、Clippy `-D warnings`、`scripts/ci.sh`、`scripts/version-check.sh` 通过。
+- Windows 交叉编译、Wine 冒烟与最终包哈希见 `docs/验证报告.zh-CN.md`。
+
+### 备注
+- `plugin.recover` 会终止所有插件进程（含 provider/storage），正在生成的回答可能中断；日常问答不会自动调用。
+- N72 仍开放。旧 `data/`、同一内核、两轮 Windows soak 仍是唯一关闭判据。
+
 ## [1.2.1-rc.5.13] - 2026-12-01
 
 ### 新增

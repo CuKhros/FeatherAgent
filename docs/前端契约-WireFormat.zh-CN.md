@@ -174,6 +174,7 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 | `plugin.commands` | 列出已启用插件声明的 TUI 命令 | 无 |
 | `plugin.command` | 把 TUI 斜杠命令转述给声明它的插件 | `command`、`args`（字符串），可选 `plugin`、`session`/`workspace` |
 | `plugin.selftest` | 启动临时探针、完成 `initialize`、立即终止，并返回 spawn/Job 诊断 | 无 |
+| `plugin.recover` | 回收全部插件进程、清空死 spawn 通道熔断并重新探测 Windows spawn 通道，不必重启内核（增量，rc.5.14） | 无 |
 | `file.attach` / `file.prepare` | 上传或解析本地附件，返回模型应使用的路径 | `path`，或 `name` + `data_base64` |
 | `plugin.install` | 安装插件 | `path`（含 `plugin.json` 的目录绝对路径） |
 
@@ -379,6 +380,7 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 - 1.2.1-rc.4.9：没有新增帧、端点、事件类型或错误码。`review.warn` 仍是既有事件，payload 增量携带 `source`、`kind`、`model`、`retry`（旧客户端可忽略）。provider 插件的流式 `done` 现在带完整 `text` 与可选 `warn`；这是内核与内置插件之间的协议，不是前端 wire 字段。`review.verdict` 字段不变；N43 与 N45 是解析/提示词行为，不是 wire 变更。
 - 1.2.1-rc.4.8：没有新增帧、端点、事件类型或错误码。`chat.send` 返回值在 `session`、`accepted`、`turn` 之外新增 `run`（u64）；`chat.finished.payload` 新增 `run`（u64），都是增量。订阅共享事件流的客户端应忽略 `run` 不是自己那次 `chat.send` 的 `chat.finished`；否则被强杀的旧回合可能被当成自己的 `stopped` 结果。`session.create` 现在可能先取消同会话旧 holder（属于其他连接）再接管；这是行为修正，不是新方法。
 - 1.2.1-rc.4.7：没有新增帧、端点、事件类型或错误码。`permission_denied` 的 `tool.result` 新增 `hint` 字符串，提示模型不要重复调用同一工具、改用文字完成；旧客户端可忽略。judge evidence 的接受条件只是语义调整（6 个汉字 / 3 个英文词 / 10 个 ASCII 字母数字字符），`review.verdict` 字段不变。数学推导要求是系统提示文本，不是 wire 变更。
+- 1.2.1-rc.5.14：新增 `plugin.recover` JSON-RPC 方法（无参数）。成功返回 `{ok, killed, probe}`；三种 spawn 变体仍全失败时返回 `{ok:false, killed, probe, error}`；`killed` 为回收的存活插件进程数。它是破坏性动作：会终止所有插件（含 provider/storage），正在生成的回答可能中断。帧、端点、事件类型与错误码均未变化；前端应把它作为带确认的显式用户动作，而不是自动重试钩子。
 - 1.2.1-rc.5.13：帧、端点、事件类型与错误码均未变化。Markdown 表格渲染在 `app.js` / `app.en.js` 客户端完成；`plugin.command` 的请求/响应结构不变。`kb` 闪退提示由既有错误文本推导，空 `/kb-stats` 结果现在显示为可能闪退。无需 wire-format 迁移。
 - 1.2.1-rc.5.12：帧、端点、事件类型与错误码均未变化。`plugin.list.start_failures` 结构不变，但启用回滚与普通停用后都会保留，只有成功启动才清除。重启提示增加桌面端动作（`serve；桌面端关闭并重新打开 FeatherAgent`），首启 `serve` 在监听前预热 provider/storage。仍匹配旧的 `重启内核（serve）` 子串的客户端不受影响。
 - 1.2.1-rc.5.11：帧、端点、事件类型与错误码均未变化。`plugin.list` 增量增加顶层 `start_failures` 映射（`{名称: {at_ms, attempts, error, exit?, stderr?, child_closed, spawn_probe?, job?}}`），它是宿主级历史，不依赖 `live[]`。60 秒 spawn 通道快速失败是内部行为；客户端仍看到既有的 `start_error` / `start_failure`，只是多了“重启内核（serve）”提示。模型默认 16,384 上下文与“先检索”提示词是内部策略，不是线上字段。WebUI 多文件上传复用 `file.attach` → `kb-add`，逐文件串行，无新端点。

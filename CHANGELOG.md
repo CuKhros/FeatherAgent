@@ -2,6 +2,24 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.14] - 2026-12-01
+
+### Added
+- N81: `PluginHost::recover_spawn_channel()` and the additive `plugin.recover` RPC. The action drains every live plugin process, records last state/exit, closes child handles, clears the 60-second dead-spawn-channel breaker and the Windows creation-flag override, then re-runs the three-variant `spawn_probe`. On success the user can retry a plugin toggle without restarting FeatherAgent; on failure the result keeps the restart instruction.
+- WebUI plugin page: **修复通道 / Repair channel** button next to **自检 / Self-test**, with a destructive-action confirmation, success/failure status and a plugin-list refresh. Wired in both `app.js` / `app.en.js` and both HTML bundles.
+- Archived `Windows真机复测报告-v1.2.1-rc.5.13.md`; report index is now 41.
+
+### Changed
+- The rc.5.13 retest confirms N79 first-question mitigation (clean `data/`, first question `ok`, five turns all `ok`) and the ≤50-file batch advice (247 files / 1,434 chunks / 21.91 MB, zero crashes). N72 remains open but is isolated to plugin toggles; `plugin.recover` is a recovery aid, not a root-cause fix.
+
+### Verification
+- Linux: **273 tests, 272 passed, 1 ignored**; `plugin_lifecycle` includes a real mock plugin that is recycled and restarted by `recover_spawn_channel`. `cargo fmt --check`, Clippy with `-D warnings`, `scripts/ci.sh` and `scripts/version-check.sh` pass.
+- Windows cross-compile, Wine smoke and final package hashes are recorded in `docs/Verification-Report.md`.
+
+### Notes
+- `plugin.recover` terminates all plugin processes, including provider/storage; an in-flight answer can be interrupted. The daily chat path never calls it automatically.
+- N72 is still open. The old-`data/`, same-kernel, two-round Windows soak remains the only closure gate.
+
 ## [1.2.1-rc.5.13] - 2026-12-01
 
 ### Added

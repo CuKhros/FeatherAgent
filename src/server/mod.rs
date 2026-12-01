@@ -850,6 +850,8 @@ fn dispatch(
             }))
         }
         "plugin.selftest" => Ok(kernel.plugins.selftest()),
+        // N81（rc.5.14）：回收全部插件进程并重建 spawn 通道，尝试免重启恢复。
+        "plugin.recover" => Ok(kernel.plugins.recover_spawn_channel()),
         "plugin.settings" => {
             // 内核只转述：插件在 plugin.json 里声明什么，前端就渲染什么。
             let name = params

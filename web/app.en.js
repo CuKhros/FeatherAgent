@@ -785,6 +785,22 @@
     }
   }
 
+  async function recoverPluginChannel() {
+    if (!confirm("Repairing the channel will terminate all running plugin processes and interrupt any answer being generated. Continue?")) return;
+    setPluginStatus("Recycling plugin processes and rebuilding the spawn channel…", "warn");
+    try {
+      const v = await rpc("plugin.recover", {}, 30000);
+      if (v.ok) {
+        setPluginStatus(`Plugin channel recovered (recycled ${v.killed ?? 0} process(es)); retry enabling or toggling a plugin.`, "ok");
+      } else {
+        setPluginStatus(`Plugin channel is still unavailable: ${v.error || v.probe || "unknown error"}`, "err");
+      }
+      await refreshPlugins();
+    } catch (e) {
+      setPluginStatus(`Channel repair failed: ${e.message}`, "err");
+    }
+  }
+
   async function togglePlugin(name, enabled) {
     setPluginStatus(`${enabled ? "Disabling" : "Enabling"} ${name}…`, "warn");
     try {
@@ -1348,6 +1364,7 @@
     $("#btn-settings-refresh").onclick = refreshModels;
     $("#btn-plugin-refresh").onclick = () => refreshPlugins().then(() => setPluginStatus("Plugin list refreshed", "ok")).catch((e) => setPluginStatus("Refresh failed: " + e.message, "err"));
     $("#btn-plugin-selftest").onclick = runPluginSelftest;
+    $("#btn-plugin-recover").onclick = recoverPluginChannel;
     $("#btn-plugin-install").onclick = installPlugin;
     $("#plugin-install-path").addEventListener("keydown", (e) => { if (e.key === "Enter") installPlugin(); });
     for (const b of document.querySelectorAll(".settings-nav .nav-item[data-view]")) {
