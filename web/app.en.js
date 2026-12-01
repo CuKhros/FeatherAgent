@@ -1061,6 +1061,7 @@
         <div class="plugin-command-upload">
           <label>Choose local files (multi-select) to add<input type="file" id="kb-file-input" multiple></label>
           <button type="button" id="kb-file-add">Upload and queue</button>
+          <p class="form-hint">After building or appending to the knowledge base, if the first question reports "spawn channel unavailable", close and reopen FeatherAgent; the knowledge base and history are preserved.</p>
         </div>` : "";
       commandPanel = `
       <div class="settings-section">

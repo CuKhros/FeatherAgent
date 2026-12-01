@@ -528,6 +528,15 @@ fn serve(args: &featheragent::util::Args) -> Result<(), String> {
             return Err(e);
         }
     };
+    if kernel.first_run_builtins > 0 {
+        println!(
+            "serve: 首次登记 {} 个内置插件，预热核心插件（吸收 Windows 首次扫描窗口）",
+            kernel.first_run_builtins
+        );
+        let _ = std::io::stdout().flush();
+        let warmed = kernel.warm_core_plugins();
+        println!("serve: 核心插件预热完成（{warmed} 个）");
+    }
     println!("serve: 内核初始化完成（{} ms）", t0.elapsed().as_millis());
     if let Some(line) = featheragent::runtime::job::startup_line() {
         eprintln!("{line}");

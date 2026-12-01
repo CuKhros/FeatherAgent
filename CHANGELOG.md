@@ -2,6 +2,29 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.12] - 2026-12-01
+
+### Fixed
+- N78: `PluginHost::unregister` no longer deletes `start_failures[name]`. `plugin.enable` rolls back a failed start with `enabled=false` + `unregister`; the old code erased the failure that had just been recorded, leaving `plugin.list.start_failures` empty. A successful spawn is now the only operation that clears the entry. Regression: `unregister_preserves_last_start_failure`.
+- Spawn-failure text now says `请重启内核（serve；桌面端关闭并重新打开 FeatherAgent）后重试`, so a WebUI user gets an actionable instruction instead of only the developer term `serve`.
+
+### Added
+- N79 first-run mitigation: `Kernel::new` records `first_run_builtins`; when it is non-zero, `serve` warms the configured provider and storage plugins before listening, and the first spawn uses 6 attempts with 1/2/3/5/8 s backoff instead of immediately tripping the rc.5.11 60-second breaker. Normal startup keeps the existing lazy start and 4-attempt policy. This targets the clean-install first-question failure; it does not fix the later post-KB-build channel failure (N72).
+- WebUI `kb` upload panel hint: after building or appending to the knowledge base, a `spawn 通道不可用` message can be recovered by closing and reopening FeatherAgent; knowledge base and history are preserved.
+- Archived `Windows真机复测报告-v1.2.1-rc.5.11.md`; report index is now 39.
+
+### Changed
+- Documented the N77 latency tradeoff: 41.4 s → 89.5 s average per turn, with context 2,615 → 3,587 tokens. The retrieval-first policy is unchanged; rc.5.12 does not add a retrieval cache.
+
+### Version numbering
+- The sequence `rc.5.A` through `rc.5.F` was skipped because of a release-naming oversight after `rc.5.9`; `rc.5.10H` and `rc.5.11` were used instead. Those six version numbers were never released. rc.5.12 continues the numeric sequence; this gap is recorded here and in the GitHub Release.
+
+### Verification
+- Pending final Linux/Windows/Wine numbers; see `docs/Verification-Report.md`.
+
+### Notes
+- N72 remains open. The old-`data/`, same-kernel, two-round Windows soak is still the only closure gate. N79 is a first-run mitigation, not a root-cause claim.
+
 ## [1.2.1-rc.5.11] - 2026-12-01
 
 ### Changed

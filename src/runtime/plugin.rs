@@ -110,6 +110,34 @@ fn probe_all_variants_failed(probe: &str) -> bool {
         })
 }
 
+/// rc.5.12：首次登记内置插件后的首次进程创建最多 6 次，
+/// 覆盖 Windows 首次扫描 12 个 exe 的窗口；稳态仍是 4 次。
+fn spawn_attempt_limit(first_spawn: bool) -> usize {
+    if first_spawn {
+        6
+    } else {
+        4
+    }
+}
+
+/// 首次窗口的退避更长：1/2/3/5/8 秒，合计约 19 秒。
+/// 稳态 exit5 仍是 1/2/3 秒；普通崩溃仍是 200/400/600 ms。
+fn spawn_retry_delay_ms(first_spawn: bool, exit5: bool, attempt_no: u32) -> u64 {
+    if first_spawn && exit5 {
+        match attempt_no {
+            1 => 1_000,
+            2 => 2_000,
+            3 => 3_000,
+            4 => 5_000,
+            _ => 8_000,
+        }
+    } else if exit5 {
+        1_000 * attempt_no as u64
+    } else {
+        200 * attempt_no as u64
+    }
+}
+
 /// N72：在插件启动失败后探测“当前进程还能不能创建任何子进程”。
 /// rc.5.9 真机已经证明 `cmd /C exit 0` 本身会以 5 退出；因此探测不能只报
 /// ok/失败，而要分别测试：
@@ -918,6 +946,11 @@ pub struct PluginHost {
     /// 撞上 Job/安全软件的瞬时限制；这里把创建串行化，代价只是一次
     /// 几十毫秒的握手排队。
     spawn_gate: Mutex<()>,
+    /// rc.5.12：首次登记内置插件后的第一条插件进程使用更长重试窗口。
+    /// Windows 首次启动会对 12 个新 exe 做杀毒扫描，紧接着的第一次
+    /// `CreateProcess` 可能连续返回 exit5；这不是通道永久损坏。预热核心插件
+    /// 时把这段窗口吸收在 `serve` 启动阶段，避免新装用户第一句话就失败。
+    first_spawn_grace: AtomicBool,
     /// rc.5.11：Win32 spawn 探测三变体全部失败后的快速熔断。
     /// N72 真机在 KB 建库后会让 `cmd.exe /C exit 0` 也返回 5；此时再做
     /// 4 次退避只会让每个问题白等约 68 秒。熔断期内直接返回重启提示，
@@ -940,6 +973,7 @@ impl PluginHost {
             last_states: RwLock::new(HashMap::new()),
             closed_attempts: AtomicU64::new(0),
             spawn_gate: Mutex::new(()),
+            first_spawn_grace: AtomicBool::new(false),
             spawn_channel_dead: Mutex::new(None),
         }
     }
@@ -964,6 +998,15 @@ impl PluginHost {
 
     fn clear_spawn_channel_failure(&self) {
         *self.spawn_channel_dead.lock() = None;
+    }
+
+    /// 首次登记内置插件后，只让下一次 `spawn_spec` 使用扩展重试窗口。
+    pub fn set_first_spawn_grace(&self, on: bool) {
+        self.first_spawn_grace.store(on, Ordering::SeqCst);
+    }
+
+    fn take_first_spawn_grace(&self) -> bool {
+        self.first_spawn_grace.swap(false, Ordering::SeqCst)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1019,7 +1062,7 @@ impl PluginHost {
         // 每个问题都卡 68 秒”降成一次快速失败 + 明确重启提示。
         if let Some(probe) = self.spawn_channel_failure() {
             let error =
-                format!("spawn 通道不可用（{probe}）；已跳过重复启动，请重启内核（serve）后重试");
+                format!("spawn 通道不可用（{probe}）；已跳过重复启动，请重启内核（serve；桌面端关闭并重新打开 FeatherAgent）后重试");
             self.remember_start_failure(
                 &spec.name,
                 0,
@@ -1034,14 +1077,23 @@ impl PluginHost {
 
         // 4 次、退避合计 1.2s：覆盖 Windows Defender 扫描新 exe / 刚 kill 后
         // 句柄尚未释放的瞬时窗口。不是业务层重试，失败仍会如实上报。
-        const MAX_ATTEMPTS: usize = 4;
+        // 首次登记内置插件后的第一次 spawn 例外：Windows 首次扫描 12 个
+        // 新 exe 可能让通道短暂拒绝创建，使用更长的 6 次窗口。
+        let first_spawn = self.take_first_spawn_grace();
+        let max_attempts = spawn_attempt_limit(first_spawn);
+        if first_spawn {
+            eprintln!(
+                "[plugin] {} 首次启动使用扩展 spawn 重试窗口（最多 {} 次）",
+                spec.name, max_attempts
+            );
+        }
         let mut last_err: Option<PluginError> = None;
         let mut last_detail = String::new();
         let mut last_retryable = false;
         // rc.5.10H：退出码 5 时只探测一次；探测可能把创建标志切到
         // DETACHED_PROCESS，后续重试立即使用新模式。
         let mut last_probe: Option<String> = None;
-        for attempt in 0..MAX_ATTEMPTS {
+        for attempt in 0..max_attempts {
             // 仅覆盖“创建+握手”，不覆盖退避 sleep；一次只允许一个插件进程
             // 进入 Windows 的 CreateProcess，避免旧 data 多启用项同时拉起。
             let spawn_guard = self.spawn_gate.lock();
@@ -1090,10 +1142,13 @@ impl PluginHost {
                         last_probe = Some(probe);
                     }
                     let channel_dead = self.spawn_channel_failure().is_some();
-                    if !retryable || attempt_no == MAX_ATTEMPTS || channel_dead {
+                    let final_attempt = attempt_no == max_attempts;
+                    // 首次登记后的第一次 spawn 即使探测到通道暂时失败，也要
+                    // 走完扩展窗口；真正永久损坏会在最后一次失败后熔断。
+                    if !retryable || final_attempt || (channel_dead && !first_spawn) {
                         // 永久失败时把唯一已知恢复动作写进 start_error/start_failure：
                         // rc.5.5 真机报告只能看到 `plugin crashed`，不知道要重启内核。
-                        let probe = if retryable && (attempt_no == MAX_ATTEMPTS || channel_dead) {
+                        let probe = if retryable && (final_attempt || channel_dead) {
                             Some(last_probe.clone().unwrap_or_else(spawn_probe))
                         } else {
                             None
@@ -1101,7 +1156,7 @@ impl PluginHost {
                         let stored_error = if let Some(probe) = &probe {
                             eprintln!("[plugin] {} spawn 通道探测: {probe}", spec.name);
                             format!(
-                                "{detail}；spawn 探测: {probe}；连续 {attempt_no} 次无法启动插件进程，请重启内核（serve）后重试"
+                                "{detail}；spawn 探测: {probe}；连续 {attempt_no} 次无法启动插件进程，请重启内核（serve；桌面端关闭并重新打开 FeatherAgent）后重试"
                             )
                         } else {
                             detail.clone()
@@ -1125,11 +1180,7 @@ impl PluginHost {
                     // `ERROR_ACCESS_DENIED` 常见于安全软件/加载器尚未释放上一次
                     // 扫描窗口；比普通 crash 多等一档，避免 200/400/600ms 内把
                     // 可恢复的瞬时拒绝打成“连续 4 次失败”。
-                    let delay = if exit5 {
-                        1_000 * attempt_no as u64
-                    } else {
-                        200 * attempt_no as u64
-                    };
+                    let delay = spawn_retry_delay_ms(first_spawn, exit5, attempt_no as u32);
                     eprintln!(
                         "[plugin] {} 启动失败（第 {attempt_no} 次）: {detail}；{delay}ms 后重试",
                         spec.name
@@ -1144,7 +1195,7 @@ impl PluginHost {
                 return Err(PluginError::Io(f.error));
             }
             return Err(PluginError::Io(format!(
-                "{last_detail}；连续 4 次无法启动插件进程，请重启内核（serve）后重试"
+                "{last_detail}；连续 4 次无法启动插件进程，请重启内核（serve；桌面端关闭并重新打开 FeatherAgent）后重试"
             )));
         }
         match last_err {
@@ -1301,7 +1352,9 @@ impl PluginHost {
                 self.last_exits.write().insert(name.to_string(), exit);
             }
         }
-        self.start_failures.write().remove(name);
+        // N78：这里不能清 `start_failures`。`plugin.enable` 启动失败会回滚
+        // enabled=false 并调用 unregister；旧实现随即删掉失败历史，导致
+        // `plugin.list.start_failures` 永远为空。失败历史只由成功启动清除。
     }
 
     pub fn list(&self) -> Vec<(String, PluginState, Option<PluginManifest>)> {
@@ -1474,6 +1527,40 @@ mod tests {
         assert!(msg.contains("spawn 通道不可用"), "{msg}");
         assert!(msg.contains("请重启内核"), "{msg}");
         assert!(host.start_failures().contains_key("kb"));
+    }
+
+    #[test]
+    fn first_spawn_grace_extends_attempts_and_is_one_shot() {
+        let host = PluginHost::new(SandboxCfg::default(), Duration::from_secs(1), vec![]);
+        host.set_first_spawn_grace(true);
+        assert_eq!(spawn_attempt_limit(true), 6);
+        assert_eq!(spawn_attempt_limit(false), 4);
+        assert_eq!(spawn_retry_delay_ms(true, true, 1), 1_000);
+        assert_eq!(spawn_retry_delay_ms(true, true, 4), 5_000);
+        assert_eq!(spawn_retry_delay_ms(true, true, 5), 8_000);
+        assert_eq!(spawn_retry_delay_ms(false, true, 3), 3_000);
+        assert!(host.take_first_spawn_grace());
+        assert!(!host.take_first_spawn_grace());
+    }
+
+    #[test]
+    fn unregister_preserves_last_start_failure() {
+        let host = PluginHost::new(SandboxCfg::default(), Duration::from_secs(1), vec![]);
+        host.remember_start_failure(
+            "kb",
+            1,
+            "spawn 通道不可用".into(),
+            None,
+            String::new(),
+            false,
+            None,
+        );
+        host.unregister("kb");
+        assert_eq!(
+            host.start_failure("kb").map(|f| f.error),
+            Some("spawn 通道不可用".into()),
+            "停用/回滚移除插件后仍应保留最近一次启动失败"
+        );
     }
 
     #[test]

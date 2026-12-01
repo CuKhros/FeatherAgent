@@ -1059,6 +1059,7 @@
         <div class="plugin-command-upload">
           <label>选择本地文件（可多选）加入知识库<input type="file" id="kb-file-input" multiple></label>
           <button type="button" id="kb-file-add">上传并加入队列</button>
+          <p class="form-hint">建库或追加资料后，如首次提问提示“spawn 通道不可用”，关闭并重新打开 FeatherAgent 即可恢复；知识库和历史不会丢失。</p>
         </div>` : "";
       commandPanel = `
       <div class="settings-section">

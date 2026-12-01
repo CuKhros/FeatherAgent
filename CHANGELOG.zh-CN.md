@@ -2,6 +2,29 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.12] - 2026-12-01
+
+### 修复
+- N78：`PluginHost::unregister` 不再删除 `start_failures[name]`。`plugin.enable` 启动失败会回滚 `enabled=false` 并调用 `unregister`；旧实现把刚记录的失败一起删掉，导致 `plugin.list.start_failures` 永远为空。现在只有成功启动才会清除条目。回归测试：`unregister_preserves_last_start_failure`。
+- spawn 失败文案改为 `请重启内核（serve；桌面端关闭并重新打开 FeatherAgent）后重试`，WebUI 用户能看到可执行动作，而不只是 `serve` 这个开发术语。
+
+### 新增
+- N79 首启缓解：`Kernel::new` 记录 `first_run_builtins`；大于 0 时，`serve` 在监听前预热配置中的 provider 与 storage 插件，第一次 spawn 使用 6 次窗口、退避 1/2/3/5/8 秒，不再立刻触发 rc.5.11 的 60 秒快速熔断。正常启动仍保持惰性启动与 4 次策略。该修复针对全新安装第一问失败，不修复建库后更晚发生的通道失效（N72）。
+- WebUI `kb` 上传面板提示：建库或追加资料后，如提示 `spawn 通道不可用`，关闭并重新打开 FeatherAgent 即可恢复，知识库和历史不会丢失。
+- 归档 `Windows真机复测报告-v1.2.1-rc.5.11.md`；报告索引 39 份。
+
+### 变更
+- 记录 N77 延迟代价：单题平均 41.4s → 89.5s，上下文 2,615 → 3,587 tokens。检索优先策略不变，rc.5.12 不增加检索缓存。
+
+### 版本号
+- `rc.5.9` 之后本应按十六进制风格进入 `rc.5.A` 至 `rc.5.F`，但发布时因版本命名疏忽直接使用了 `rc.5.10H` 与 `rc.5.11`，跳过了这六个版本号。它们从未发布，也不代表有六个缺失构建。rc.5.12 继续数字序列；本说明与 GitHub Release 都会记录。
+
+### 验证
+- Linux/Windows/Wine 最终数字待补，见 `docs/验证报告.zh-CN.md`。
+
+### 备注
+- N72 仍开放。旧 `data/`、同一内核、两轮 Windows soak 仍是唯一关闭判据。N79 是首启缓解，不是根因修复。
+
 ## [1.2.1-rc.5.11] - 2026-12-01
 
 ### 变更

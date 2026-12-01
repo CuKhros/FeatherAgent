@@ -13,7 +13,7 @@ def rust_lit(s):
 
 def zh_lits(src):
     vals = re.findall(r'"((?:[^"\\]|\\.)*)"', src)
-    return sorted({x for x in vals if re.search('[\u4e00-\u9fff]', x)})
+    return sorted({x for x in vals if re.search('[\u4e00-\u9fff]', x)}, key=lambda x: (-len(x), x))
 
 def gen_rust(src_path, out_path, ens, rename=None):
     src = src_path.read_text(encoding='utf-8')
@@ -21,7 +21,7 @@ def gen_rust(src_path, out_path, ens, rename=None):
         src = src[:src.index('#[cfg(test)]')].rstrip() + '\n'
     zh = zh_lits(src)
     assert len(zh) == len(ens), (src_path, len(zh), len(ens))
-    pairs = sorted(zip(zh, ens), key=lambda p: -len(p[0]))
+    pairs = list(zip(zh, ens))
     for z, e in pairs:
         src = src.replace('"' + z + '"', '"' + rust_lit(e) + '"')
     if rename:

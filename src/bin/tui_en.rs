@@ -183,7 +183,7 @@ fn main() {
     let args = Args::parse(std::env::args().skip(1));
     if args.has("--help") || args.positional.iter().any(|p| p == "-h") {
         println!("FeatherAgent TUI {}", env!("CARGO_PKG_VERSION"));
-        println!("Usage: featheragent-tui-en [--root DIR] [--socket PATH]");
+        println!("Usage: featheragent-tui-en-en [--root DIR] [--socket PATH]");
         return;
     }
     if args.has("version") {
@@ -205,7 +205,7 @@ fn main() {
         Ok(c) => c,
         Err(e) => {
             eprintln!(
-                "Cannot connect to kernel {socket:?}: {e}\nStart `featheragent-en serve` first"
+                "Cannot connect to kernel {socket:?}: {e}\\nStart `featheragent-en serve` first"
             );
             std::process::exit(1);
         }
@@ -1715,7 +1715,7 @@ impl App {
                     self.messages.push((
                         "System".into(),
                         format!(
-                            "Project container {}\n{text}",
+                            "Project container {}\\n{text}",
                             v["root"].as_str().unwrap_or("")
                         ),
                     ));
@@ -1812,7 +1812,7 @@ impl App {
             }
             "clear" => self.messages.clear(),
             "help" => {
-                let mut text = "/new [id] [project] /workspace <project> /workspaces /use <id> /fork [id]\\n/stop /steer <guidance> /compact /settings /plugins /clear /quit\\n@<path> add attachment; typing during a run = steer; /stop = emergency stop and save context".to_string();
+                let mut text = "/new [id] [project] /workspace <project> /workspaces /use <id> /fork [id]\\\\n/stop /steer <guidance> /compact /settings /plugins /clear /quit\\\\n@<path> add attachment; typing during a run = steer; /stop = emergency stop and save context".to_string();
                 // 插件命令由插件声明、内核转述；TUI 只把 usage/description 原样列出。
                 if let Ok(v) = self.conn.client.call("plugin.commands", json!({})) {
                     for c in v["commands"].as_array().into_iter().flatten() {
@@ -2544,7 +2544,7 @@ fn draw(f: &mut Frame, app: &mut App) {
             let n = s["records"].as_u64().unwrap_or(0);
             let live = s["live"]["state"].as_str().unwrap_or("");
             let ws = s["workspace"].as_str().unwrap_or("default");
-            let text = format!("{id}\n{ws} · {n} events {live}");
+            let text = format!("{id}\\n{ws} · {n} events {live}");
             let style = if i == app.selected && app.focus == Focus::Sessions {
                 Style::default().bg(Color::DarkGray)
             } else if i == app.selected {

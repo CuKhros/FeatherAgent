@@ -412,6 +412,9 @@ pub struct Kernel {
     config_lock: Mutex<()>,
     next_conn: AtomicU64,
     pub started: Instant,
+    /// rc.5.12：本次启动新登记/修复的内置插件数量。大于 0 时，`serve`
+    /// 会预热核心插件，把 Windows 首次杀毒扫描窗口吸收在启动阶段。
+    pub first_run_builtins: usize,
     index_tx: IndexSender,
     pub warnings: RwLock<Vec<String>>,
 }
@@ -593,9 +596,14 @@ impl Kernel {
         );
         // 扫描内置插件目录
         let builtin = paths.install_root.join("plugins");
-        if builtin.exists() {
-            let _ = registry.scan_builtin(&builtin);
-        }
+        let first_run_builtins = if builtin.exists() {
+            registry
+                .scan_builtin(&builtin)
+                .map(|installed| installed.len())
+                .unwrap_or(0)
+        } else {
+            0
+        };
 
         // workspace_root 是项目容器；每个直接子目录都是一个独立项目工作区。
         // 每个项目自己的 `.featheagent/` 存该项目的工作日志与长期记忆。
@@ -649,6 +657,7 @@ impl Kernel {
         for spec in registry.specs() {
             host.register_spec(spec);
         }
+        host.set_first_spawn_grace(first_run_builtins > 0);
 
         let mut gate = Gate::new(cfg.auto_allow_safe);
         gate.register("tool.shell", crate::proto::types::Risk::Dangerous);
@@ -679,6 +688,7 @@ impl Kernel {
             config_lock: Mutex::new(()),
             next_conn: AtomicU64::new(1),
             started: Instant::now(),
+            first_run_builtins,
             index_tx: Mutex::new(None),
             warnings: RwLock::new(warnings),
         });
@@ -693,6 +703,43 @@ impl Kernel {
 
     pub fn next_conn_id(&self) -> u64 {
         self.next_conn.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// rc.5.12：首次登记内置插件后，提前拉起 provider/storage，把 Windows
+    /// 首次扫描 exe 造成的 spawn 拒绝吸收在 `serve` 启动阶段。正常启动
+    /// （`first_run_builtins == 0`）保持惰性启动，不做额外预热。
+    pub fn warm_core_plugins(&self) -> usize {
+        if self.first_run_builtins == 0 {
+            return 0;
+        }
+        let (provider, storage) = {
+            let cfg = self.cfg.read();
+            (cfg.provider_plugin.clone(), cfg.storage_plugin.clone())
+        };
+        let mut names = vec![provider];
+        if storage != names[0] {
+            names.push(storage);
+        }
+        let mut warmed = 0;
+        for name in names {
+            let enabled = self.plugins.specs().iter().any(|s| s.name == name);
+            if !enabled {
+                eprintln!("[init] 预热跳过 {name}（未启用）");
+                continue;
+            }
+            let started = Instant::now();
+            match self.plugins.get(&name) {
+                Ok(_) => {
+                    warmed += 1;
+                    eprintln!(
+                        "[init] 预热核心插件 {name} 完成（{} ms）",
+                        started.elapsed().as_millis()
+                    );
+                }
+                Err(e) => eprintln!("[init] 预热核心插件 {name} 失败: {e}"),
+            }
+        }
+        warmed
     }
 
     /// 追加事件 + 发布总线 + 交给索引器（§13 的双写）。

@@ -41,7 +41,7 @@ cp -r web "$STAGE/$NAME/web"
 mkdir -p "$STAGE/$NAME/tools"
 cp tools/*.py "$STAGE/$NAME/tools/" 2>/dev/null || true
 # rc.5.10H：发布包 docs/ 只保留运行/测试必需的文档。
-# 历史版本说明、架构、审计与 38 份模型报告留在仓库，不再塞进每个 zip。
+# 历史版本说明、架构、审计与 39 份模型报告留在仓库，不再塞进每个 zip。
 RELEASE_DOCS=(
   docs/Windows-Test-Guide.md
   docs/Windows测试说明.zh-CN.md

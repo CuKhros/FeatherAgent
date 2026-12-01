@@ -234,14 +234,14 @@ fn welcome_connect(
             };
             if age_s > 180 {
                 return Err(format!(
-                    "kernel not ready (ready marker exists for {}s, process may have exited): {}\nCheck the serve log and {}; if it exited, run featheragent-en serve again.",
+                    "kernel not ready (ready marker exists for {}s, process may have exited): {}\\nCheck the serve log and {}; if it exited, run featheragent-en serve again.",
                     age_s,
                     socket.display(),
                     starting.display()
                 ));
             }
             return Err(format!(
-                "kernel not ready (starting, about {}s): {}\nWait for serve to print \"serve ready\" or for {} to appear; the first Windows start may take 60-120s while [init] plugin registration progress is printed.",
+                "kernel not ready (starting, about {}s): {}\\nWait for serve to print \\\"serve ready\\\" or for {} to appear; the first Windows start may take 60-120s while [init] plugin registration progress is printed.",
                 age_s,
                 socket.display(),
                 ready.display()
@@ -250,7 +250,7 @@ fn welcome_connect(
     }
     let _ = paths;
     Err(format!(
-        "kernel not ready: {} not found or no ready marker.\nRun featheragent-en serve --root {} first, wait for \"serve ready\", then run chat.",
+        "kernel not ready: {} not found or no ready marker.\\nRun featheragent-en serve --root {} first, wait for \\\"serve ready\\\", then run chat.",
         ready.display(),
         paths.install_root.display()
     ))
@@ -539,6 +539,15 @@ fn serve(args: &featheragent::util::Args) -> Result<(), String> {
             return Err(e);
         }
     };
+    if kernel.first_run_builtins > 0 {
+        println!(
+            "serve: first run registered {} built-in plugins; warming core plugins (absorbing the first Windows scan window)",
+            kernel.first_run_builtins
+        );
+        let _ = std::io::stdout().flush();
+        let warmed = kernel.warm_core_plugins();
+        println!("serve: core plugin warmup finished ({warmed})");
+    }
     println!(
         "serve: kernel initialized ({} ms)",
         t0.elapsed().as_millis()

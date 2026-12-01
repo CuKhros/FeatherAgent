@@ -1,8 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.11 · Windows x64 测试说明
+# FeatherAgent v1.2.1-rc.5.12 · Windows x64 测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.5.11-windows-x64.zip`
-> 二进制内嵌版本：`1.2.1-rc.5.11`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
+> 被测包：`FeatherAgent-1.2.1-rc.5.12-windows-x64.zip`
+> 二进制内嵌版本：`1.2.1-rc.5.12`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
 > Windows 结论仍以你的真机复测为准；Wine 6.0.3 结果只作启动/协议冒烟，不作 Windows 结论。
+> 说明：v1.2.1-rc.5.12 跟进 rc.5.11 真机复测。N77 检索优先已确认（触发 1/12 → 11/12，命中文档 11/11），WebUI 多文件队列前后端均通过。本版修复 N78（启用回滚把 `start_failures` 删空），并缓解全新安装首问失败（N79：登记内置插件后预热 provider/storage，第一次 spawn 使用 6 次窗口）。N72 仍**开放**，旧 `data/` 同内核两轮 soak 仍是验收判据。rc.5.11 说明保留在下一行。
 > 说明：v1.2.1-rc.5.11 跟进 rc.5.10H 真机复测。N75（`num_ctx`）已在真机实测通过，本版保留不动。默认 `context_window` 提升到 **16,384**；`kb.search` 对项目资料、内部文档、设备、配置、流程、报告或“知识库”问题改为先检索（N77）。`spawn_probe` 显示三种 Windows spawn 方式全部失败时，新插件启动在 60 秒内快速失败并提示重启，`plugin.list` 顶层新增 `start_failures`（N76，缓解；N72 仍**开放**）。rc.5.10H 报告确认旧 `data/` 两轮 soak 仍为 0/3，`spawn_probe` 三变体全 exit5；**旧 data 同内核两轮 soak 仍是 N72 验收判据**。
 > 说明：v1.2.1-rc.5.8 跟进 rc.5.7 报告。该报告已把 N72 二分到历史 `data/` 状态：旧 `data/` 两轮 soak 都失败，干净 `data/` 两轮都通过，还原旧目录立刻复发。本版新增内置注册表自愈（旧绝对 `program` 路径按当前 `plugins/<name>/plugin.json` 刷新，保留 `enabled`）、宿主级插件 spawn 闸门与 `workspace_root` 校验。**不宣称 N72 已修复**；验收判据是下方**旧 data** 的同一内核两轮 soak。
 > 说明：v1.2.1-rc.5.7 跟进 rc.5.6 真机复测。该报告确认 rc.5.6 的诊断能力，但把 N72 变成确定性失败：第 1 轮通过，同一内核第 2 轮在未新增 kill 前、第一个 toggle 就失败，`exit.code=5`（`ERROR_ACCESS_DENIED`）、stderr 为空、142 ms 退出、`reaped=0`，且 `job.total_processes=336` / `total_terminated_processes=0`。本版在所有“进程已创建”的失败路径上显式 `take()` 并关闭 `Child`（N73），在复用缓存 `Ready` 进程前先探测退出，新增 `closed_attempts` / `start_failure.child_closed`、`JobStatus.pid` 与 `FEATHER_TRACE_SPAWN` breadcrumb（N74）。**不宣称 N72 已修复**；下方“同一内核两轮 soak”仍是验收判据。
@@ -23,7 +24,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.11\
+D:\FeatherAgent-1.2.1-rc.5.12\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -34,10 +35,10 @@ D:\FeatherAgent-1.2.1-rc.5.11\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.5.11` 后再操作。
+看到 `serve ready: 1.2.1-rc.5.12` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.11
+cd D:\FeatherAgent-1.2.1-rc.5.12
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -251,6 +252,14 @@ v1.2.1-rc.4 回归核对：
 6. **N9：启动门禁 advisory。** 内存/CPU 压力下（`reliability` medium/low）`diagnostics.boot_gate_status` 必须为 `"advisory"`，`diagnostics.boot_gate_raw` 保留原始结果，`gates.boot_lt_*` 为 effective 结果，`reliability` 出现在 `metrics.env` 与 `diagnostics`；`boot_gate_trusted` 位于 `advisory_gates`，不在 `gates` 内。
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
+
+v1.2.1-rc.5.12 回归核对：
+
+1. **N78：失败历史不再被回滚删除。** 临时改名某个插件的 exe，使其 `plugin.enable` 启动失败；记录返回错误后立刻执行 `plugin.list`。顶层 `start_failures` 必须含该插件名与 `error`/`attempts`；若已进入 spawn，还应带 `spawn_probe`/`job`；该插件不应出现在 `live[]`。恢复 exe 并重启内核，成功启动后该条目应被清除。若 `start_failures` 仍为空，本项失败。
+2. **N79：全新安装首问。** 用全新 `data/` 启动 rc.5.12，日志必须先出现 `首次登记 N 个内置插件` 与 `[init] 预热核心插件 provider…` / `storage…`，再出现 `serve ready`；`plugin.list` 中 provider/storage 已启动。随后立即问第一个纯闲聊问题，不应再出现 `spawn 通道不可用`。若仍失败，记录 `spawn_probe`、`start_failures`、首启耗时与是否 12 次登记。
+3. **N76 文案。** 在仍能让三变体全失败的环境中触发一次失败，文案必须是 `请重启内核（serve；桌面端关闭并重新打开 FeatherAgent）后重试`，且仍在约 1 秒内返回；不得退回约 68 秒等待。
+4. **N77 延迟复测。** 用与 rc.5.11 相同的 12 题、同一模型与知识库，记录触发检索题数、命中文档数、平均耗时与平均上下文。rc.5.11 基线为 11/12、11/11、89.5s、3,587 tokens；若明显更慢或触发率下降，附事件链。
+5. **WebUI 提示与包完整性。** `kb` 上传区应显示“关闭并重新打开 FeatherAgent”提示；`Get-FileHash .\FeatherAgent-1.2.1-rc.5.12-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
 
 v1.2.1-rc.5.11 回归核对：
 

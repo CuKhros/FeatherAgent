@@ -1,8 +1,25 @@
-# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.5.11)
+# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.5.12)
 
-> Date: 2026-12-01 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.5.11` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
+> Date: 2026-12-01 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.5.12` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
 >
 > Principle: **no number without a measurement**. Every number below comes from a real local run. Uncovered items are listed in §8; inference is never presented as measurement.
+
+## v1.2.1-rc.5.12 summary (N78 failure history + first-run warmup; N72 remains open)
+
+rc.5.12 follows the rc.5.11 Windows retest. The report confirms N77 retrieval-first (1/12 → 11/12, 11/11 correct document hits) and the WebUI multi-file queue, and exposes two issues: `start_failures` was deleted by the enable rollback (N78), and a clean install failed its first question after the 12 built-in registrations (N79). This release fixes N78 and mitigates N79; it does **not** claim N72 is fixed.
+
+| Item | Change | Verification |
+|---|---|---|
+| N78 start-failure history | `PluginHost::unregister` no longer removes `start_failures[name]`; `plugin.enable` rolls back with `enabled=false` + `unregister`, so the failure now survives that rollback and an ordinary disable. A successful spawn is the only clear. | Unit `unregister_preserves_last_start_failure` fails before the change (`left: None`) and passes after. End-to-end on Linux through the WebUI RPC: point `kb` at a missing program, `plugin.enable kb` returns `插件 kb 启动失败: ...`, then `plugin.list` has `start_failures["kb"] = {attempts:1, error:"io: No such file or directory"}` and `kb` is absent from `live[]`; restoring the program, restarting and enabling `kb` leaves the map empty. |
+| N79 first-run warmup | `Kernel::new` records `first_run_builtins`; when non-zero, `serve` warms the configured provider/storage before listening and the first spawn uses 6 attempts with 1/2/3/5/8 s backoff. Normal startup keeps lazy plugin start and 4 attempts. | Clean Linux root: `首次登记 12 个内置插件`, provider-mock 6 ms / storage 5 ms, 26 ms to ready; second start printed no prewarm and initialized in 13 ms. Clean Wine root: first spawn logged the 6-attempt window, provider 451 ms / storage 310 ms, ready 1,189 ms, and the first `chat` returned `status:"ok"` with `window_tokens=16384`. This is a mitigation, not a Windows N72 conclusion. |
+| Restart text + WebUI hint | The failure hint adds the desktop action: `请重启内核（serve；桌面端关闭并重新打开 FeatherAgent）后重试`; the kb upload panel tells WebUI users to close and reopen FeatherAgent. | `python3 scripts/check-en-web.py` passes; static source assertions cover both bundles. The old `请重启内核（serve）` substring remains for existing checks. |
+| Report archive | Archived `Windows真机复测报告-v1.2.1-rc.5.11.md`; the index is now 39 reports. | Index row and report file are present; `git diff --check`. |
+
+Linux after the version bump: **267 tests, 266 passed, 1 ignored** (`local_web_search_tool_via_kernel`, needs public network). Distribution: 111 lib, 38 plugin, 38 English plugin, 5 kernel, 6 TUI, 4 WebUI, 4 English WebUI, 2 golden, 53 integration passed + 1 ignored, 6 plugin lifecycle. `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `scripts/version-check.sh`, `python3 scripts/gen-en-ui.py` (clean diff after commit), `python3 scripts/check-en-web.py` and `scripts/ci.sh` pass. Release bench (3 runs, kernel **2,665,024 B**): warm P50 **1.182 / 1.179 / 1.167 ms**, P90 **1.195 / 1.181 / 1.187 ms**; cold P50 **2.118 / 2.033 / 2.166 ms**; RSS **3,584 / 3,456 / 3,712 KiB**; write P95 **2.704 / 2.694 / 3.335 µs**; assemble P95 **0.143 / 0.149 / 0.135 ms**; RPC P95 **0.031 / 0.031 / 0.026 ms**; all eight gates true. Runs reported `cpu_load_pct=26 / 24 / 24`, `mem_load_pct=16`, `reliability:"high"`, `boot_gate_status:"pass"`, `write_gate_status:"pass"`.
+
+Windows x64 cross-compiled **10 exes**; kernel **2,409,984 B**. `objdump -p` lists only system DLLs (advapi32, api-ms-win-core-synch-l1-2-0, bcrypt, bcryptprimitives, kernel32, msvcrt, ntdll, ws2_32), with no libgcc/libwinpthread/libstdc++. The package is built by `scripts/package-windows.sh`; final byte count and SHA-256 are taken from `dist/` and the Release assets, because the copy of this report inside the zip is a pre-hash snapshot.
+
+Wine 6.0.3 smoke (temporary `bcryptprimitives.dll` stub beside the test install, not in the zip): `version` prints `FeatherAgent 1.2.1-rc.5.12 (contract 1.0)`; `doctor --root .` is `ok:true` with zero issues; `doctor --job` returns `pid:32`, `in_job:false`; `serve ready: 1.2.1-rc.5.12`; the first `chat` returns `status:"ok"` with `ctx.snapshot.window_tokens=16384`. Three `bench --json` runs each pass **6/8**; `cold_spawn_lt_250ms` and `rss_le_15mb` are red under Wine. Warm P50 **82.246 / 80.112 / 79.246 ms**; cold **683.212 / 690.360 / 682.999 ms**; RSS **18,688 KiB** each; write P95 **4,652.0 / 4,773.7 / 4,544.4 µs**; assemble P95 **0.170 / 0.182 / 0.210 ms**; RPC P95 **0.206 / 0.355 / 0.188 ms**; all `platform:"windows"`, `reliability:"high"`, boot/write gates `pass`. Wine cannot prove Job accounting, real handle timing, Defender/HIPS interference, the exit-5 failure branch or the N72 soak.
 
 ## v1.2.1-rc.5.11 summary (16K context + retrieval-first + spawn fast fail + multi-file KB queue; N72 remains open)
 
