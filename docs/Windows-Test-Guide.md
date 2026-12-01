@@ -1,8 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.7 · Windows x64 Test Guide
+# FeatherAgent v1.2.1-rc.5.8 · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.5.7-windows-x64.zip`
-> Embedded build version: `1.2.1-rc.5.7`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
+> Package under test: `FeatherAgent-1.2.1-rc.5.8-windows-x64.zip`
+> Embedded build version: `1.2.1-rc.5.8`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
 > Baseline for Windows conclusions: your real-hardware run below. Wine 6.0.3 results are startup/protocol smoke only.
+> Note: v1.2.1-rc.5.8 follows the rc.5.7 report. That report bisected N72 to accumulated `data/` state: old `data/` fails both soak rounds, a clean `data/` passes both, and restoring the old directory reproduces the failure. This build adds built-in registry self-healing (stale absolute `program` paths are refreshed from the current `plugins/<name>/plugin.json` with `enabled` preserved), a host-wide plugin-spawn gate, and `workspace_root` validation. N72 is **not declared fixed**; the acceptance gate is the **old-data** same-kernel two-round soak below.
 > Note: v1.2.1-rc.5.7 follows the rc.5.6 hardware retest. That report confirmed the rc.5.6 diagnostics and made N72 deterministic: round 1 passed, then round 2 on the same kernel failed at the first toggle before any new kill, with `exit.code=5` (`ERROR_ACCESS_DENIED`), empty stderr, 142 ms elapsed, `reaped=0`, and `job.total_processes=336` / `total_terminated_processes=0`. This build explicitly `take()`s and closes the `Child` on every post-create failure (N73), probes exited processes before reusing a cached `Ready` process, adds `closed_attempts` / `start_failure.child_closed`, adds `JobStatus.pid`, and writes a `FEATHER_TRACE_SPAWN` breadcrumb (N74). N72 is **not declared fixed**; the same-kernel two-round soak below remains the acceptance gate.
 > rc.5.4 note: v1.2.1-rc.5.4 followed the rc.5.3 hardware retest. That report confirmed lossless `kb` export/import but reproduced N68 3/3 (`disable→enable` → `plugin crashed`), found N69 still stuck at `stopped`, N70 (a plugin disappearing with no kernel log) and N71 (`app_version` / `normalization` metadata). This build hardens plugin startup and shutdown: close stdin for EOF before killing, canonicalize the executable path, retry spawn three times with 100/200 ms backoff, use `CREATE_NO_WINDOW` on Windows, terminate outside the process-map lock, and record `last_exit` from a 100 ms waiter. Exports now write a flat `app_version` and canonical `embedding.normalized`. N68/N69 did not reproduce on Linux or Wine, so this package must be tested on real Windows 11; that retest remains the acceptance gate. `kb` is disabled by default; when enabled it adds `kb.search` and seven `/kb-*` commands. Historical rc.5.3 and earlier notes are kept below for context.
 > Troubleshooting: if a turn ends without `chat.finished`, read the [Troubleshooting Guide](Troubleshooting.md) first — `state=idle` plus a 180 s timeout is the backend-stall signature (N60), not a kernel defect.
@@ -21,7 +22,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.7\
+D:\FeatherAgent-1.2.1-rc.5.8\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -32,10 +33,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.5.7`, then continue.
+Wait for `serve ready: 1.2.1-rc.5.8`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.7
+cd D:\FeatherAgent-1.2.1-rc.5.8
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -249,6 +250,14 @@ v1.2.1-rc.4 regression checks:
 6. **N9: advisory boot gate.** Under memory/CPU pressure (`reliability` medium or low), `diagnostics.boot_gate_status` must be `"advisory"`, `diagnostics.boot_gate_raw` must preserve the raw result, `gates.boot_lt_*` carries the effective result, and `reliability` appears in `metrics.env` and `diagnostics`; `boot_gate_trusted` appears under `advisory_gates`, not inside `gates`.
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
+
+v1.2.1-rc.5.8 regression checks:
+
+1. **Startup registry repair (old data).** Keep a copy of the old `data/plugins/registry.json` whose `program` points at the previous install directory. Start rc.5.8 with that data. The log must print `[init] 修复内置插件 <name> 的旧注册表路径（enabled=...）` for each repaired built-in entry; `plugin.list` must show the current `<install>/feather-plugin.exe`, and a plugin the user had disabled must remain disabled. A missing repair log with a still-stale path is a failure.
+2. **Old-data two-round soak (N72 acceptance).** Back up, do not delete, the old `data/`. Run round 1: three `disable→enable` toggles, `/kb-export`, two `taskkill` rounds, then chat/tool chat/`kb.search`. Run `plugin.selftest` and record `ok`, `closed_attempts`, `reaped`, `live`, `job.pid`, `active/total/terminated`. Run round 2 on the same kernel without new kills; the first toggle must pass and all calls must stay `ok`. Then repeat both rounds with a clean `data/` as the control. Only the old-data pass may close N72; a clean-data pass alone is not sufficient.
+3. **Workspace fallback.** Point `workspace_root` in `data/config.json` at a file (or an unmounted path), start `serve`: it must print `warn: workspace_root is not a directory; falling back to the default workspace: ...` (or the uncreatable variant), still reach `serve ready: 1.2.1-rc.5.8`, and start plugins without a spawn failure. Restore the original config afterward.
+4. **N73/N74 retention.** Repeat the rc.5.7 `child_closed` failure and `FEATHER_TRACE_SPAWN` breadcrumb checks; this build keeps both. A post-create failure must report `child_closed:true`; a process that reaches Rust `main` must print the spawn trace.
+5. **Package integrity.** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.8-windows-x64.zip -Algorithm SHA256` must match the Release asset; the kernel exe is 2,393,088 B and imports only system DLLs.
 
 v1.2.1-rc.5.7 regression checks:
 
@@ -489,7 +498,7 @@ v1.2.1 additional checks:
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.7-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.8-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and 12 plugin manifests including `plugins/kb/plugin.json`.

@@ -784,6 +784,11 @@ pub struct PluginHost {
     last_states: RwLock<HashMap<String, PluginState>>,
     /// 失败 spawn 尝试中显式关闭的 `Child` 数（N73 诊断）。
     closed_attempts: AtomicU64,
+    /// 全局进程创建闸门：不同插件也不并发 spawn。rc.5.7 真机数据表明
+    /// 旧 `data/` 会放大启用插件数量，短时间内并发 CreateProcess 容易
+    /// 撞上 Job/安全软件的瞬时限制；这里把创建串行化，代价只是一次
+    /// 几十毫秒的握手排队。
+    spawn_gate: Mutex<()>,
 }
 
 impl PluginHost {
@@ -800,6 +805,7 @@ impl PluginHost {
             last_exits: RwLock::new(HashMap::new()),
             last_states: RwLock::new(HashMap::new()),
             closed_attempts: AtomicU64::new(0),
+            spawn_gate: Mutex::new(()),
         }
     }
 
@@ -828,7 +834,13 @@ impl PluginHost {
         let mut last_detail = String::new();
         let mut last_retryable = false;
         for attempt in 0..MAX_ATTEMPTS {
-            match PluginProc::spawn(spec.clone(), &self.sandbox, self.call_timeout, &self.env) {
+            // 仅覆盖“创建+握手”，不覆盖退避 sleep；一次只允许一个插件进程
+            // 进入 Windows 的 CreateProcess，避免旧 data 多启用项同时拉起。
+            let spawn_guard = self.spawn_gate.lock();
+            let spawned =
+                PluginProc::spawn(spec.clone(), &self.sandbox, self.call_timeout, &self.env);
+            drop(spawn_guard);
+            match spawned {
                 Ok(p) => {
                     self.start_failures.write().remove(&spec.name);
                     self.last_states.write().remove(&spec.name);
@@ -1108,7 +1120,10 @@ impl PluginHost {
         };
         spec.name = "__selftest__".into();
         let started = Instant::now();
-        match PluginProc::spawn(spec, &self.sandbox, self.call_timeout, &self.env) {
+        let spawn_guard = self.spawn_gate.lock();
+        let spawned = PluginProc::spawn(spec, &self.sandbox, self.call_timeout, &self.env);
+        drop(spawn_guard);
+        match spawned {
             Ok(p) => {
                 let manifest = p.manifest();
                 p.terminate(Duration::from_millis(300));

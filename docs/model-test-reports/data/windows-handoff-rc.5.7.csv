@@ -1,0 +1,23 @@
+phase,item,result,active,total,terminated,closed_attempts,note
+baseline,plugin.selftest,ok,10,65,0,0,pid=7708
+soak-round-1,three-toggles+export+two-kills,pass,,,,,kb=ready; chats ok; kb.search ok
+round-1,plugin.selftest,ok,19,96,0,0,pid=7708; live=4
+soak-round-2,first-toggle,FAIL,,,,,exit 5 ERROR_ACCESS_DENIED; Child closed; 4 attempts
+round-2,plugin.selftest,fail,7,338,0,121,exit 5; live=1; reaped=0
+round-2,start_failure,child_closed=true,,,,,attempts=4; exit.code=5
+exclusion,named-pipe-residue,no-plugin-pipes,,,,,only kernel pipe
+exclusion,pipe-instance-exhaustion,connect-ok,,,,,handle 348
+exclusion,kernel-handle-leak,normal,,,,,HandleCount 114-117
+exclusion,security-software-generic-spawn,40/40-ok,,,,,HIPS did not block generic CreateProcess
+exclusion,spawn-rate,25/25-ok,,,,,no kill; sequential enable
+data,clean-data-round-1,pass,,,,,same directory
+data,clean-data-round-2,pass,,,,,same directory
+data,old-data-round-1,fail,,,,,restored old data; first toggle fails
+data,old-data-round-1-no-sessions,pass,,,,,deleting sessions delays failure
+data,old-data-round-2-no-sessions,fail,,,,,sessions are part of accumulated state
+data,only-index.db,pass-both,,,,,48 KB
+data,only-registry.json,pass-both,,,,,21 KB
+data,equal-length-path-new-data,pass-both,,,,,path length not causal
+tray,hips-tray-closed-baseline,fail,,,,,HipsDaemon still running; exit 5
+tray,idle-25s-40s,no-recovery,,,,,closed_attempts 187->192
+conclusion,n72-cause,data-state-plus-repeated-spawn,,,,,not security software; not path; not handle leak; clean data passes two rounds

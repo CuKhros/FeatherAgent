@@ -1,8 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.7 · Windows x64 测试说明
+# FeatherAgent v1.2.1-rc.5.8 · Windows x64 测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.5.7-windows-x64.zip`
-> 二进制内嵌版本：`1.2.1-rc.5.7`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
+> 被测包：`FeatherAgent-1.2.1-rc.5.8-windows-x64.zip`
+> 二进制内嵌版本：`1.2.1-rc.5.8`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
 > Windows 结论仍以你的真机复测为准；Wine 6.0.3 结果只作启动/协议冒烟，不作 Windows 结论。
+> 说明：v1.2.1-rc.5.8 跟进 rc.5.7 报告。该报告已把 N72 二分到历史 `data/` 状态：旧 `data/` 两轮 soak 都失败，干净 `data/` 两轮都通过，还原旧目录立刻复发。本版新增内置注册表自愈（旧绝对 `program` 路径按当前 `plugins/<name>/plugin.json` 刷新，保留 `enabled`）、宿主级插件 spawn 闸门与 `workspace_root` 校验。**不宣称 N72 已修复**；验收判据是下方**旧 data** 的同一内核两轮 soak。
 > 说明：v1.2.1-rc.5.7 跟进 rc.5.6 真机复测。该报告确认 rc.5.6 的诊断能力，但把 N72 变成确定性失败：第 1 轮通过，同一内核第 2 轮在未新增 kill 前、第一个 toggle 就失败，`exit.code=5`（`ERROR_ACCESS_DENIED`）、stderr 为空、142 ms 退出、`reaped=0`，且 `job.total_processes=336` / `total_terminated_processes=0`。本版在所有“进程已创建”的失败路径上显式 `take()` 并关闭 `Child`（N73），在复用缓存 `Ready` 进程前先探测退出，新增 `closed_attempts` / `start_failure.child_closed`、`JobStatus.pid` 与 `FEATHER_TRACE_SPAWN` breadcrumb（N74）。**不宣称 N72 已修复**；下方“同一内核两轮 soak”仍是验收判据。
 > rc.5.4 说明：v1.2.1-rc.5.4 跟进 rc.5.3 真机复测。该报告确认 `kb` 导出/导入往返无损，但 N68 连续 3 轮 `disable→enable` 复现 `plugin crashed`，N69 仍停在 `stopped`，并新报 N70（插件静默消失无日志）与 N71（`app_version`/`normalization` 元数据）。本版加固插件启动与停机：先关 stdin 让插件读 EOF 优雅退出再 kill，canonicalize 可执行路径，spawn 最多 3 次并 100/200 ms 退避，Windows 子进程加 `CREATE_NO_WINDOW`，终止移到进程 map 锁外，并由 100 ms waiter 记录 `last_exit`。导出写扁平 `app_version`，统一只用 `embedding.normalized`。N68/N69 在 Linux 与 Wine 均未复现，因此必须在真实 Windows 11 上复测；真机复测仍是验收判据。`kb` 默认停用；开启后模型工具段出现 `kb.search`，`/help` 追加七条 `/kb-*` 命令。rc.5.3 及更早的历史说明保留在下方。
 > 排查：回合结束却没有 `chat.finished` 时，先看[排查手册](排查手册.zh-CN.md)——`state=idle` + 180 秒超时是后端卡死信号（N60），不是内核缺陷。
@@ -21,7 +22,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.7\
+D:\FeatherAgent-1.2.1-rc.5.8\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -32,10 +33,10 @@ D:\FeatherAgent-1.2.1-rc.5.7\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.5.7` 后再操作。
+看到 `serve ready: 1.2.1-rc.5.8` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.7
+cd D:\FeatherAgent-1.2.1-rc.5.8
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -249,6 +250,14 @@ v1.2.1-rc.4 回归核对：
 6. **N9：启动门禁 advisory。** 内存/CPU 压力下（`reliability` medium/low）`diagnostics.boot_gate_status` 必须为 `"advisory"`，`diagnostics.boot_gate_raw` 保留原始结果，`gates.boot_lt_*` 为 effective 结果，`reliability` 出现在 `metrics.env` 与 `diagnostics`；`boot_gate_trusted` 位于 `advisory_gates`，不在 `gates` 内。
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
+
+v1.2.1-rc.5.8 回归核对：
+
+1. **旧 data 注册表自愈。** 保留一份旧 `data/plugins/registry.json`，其 `program` 指向上一个安装目录；用该 data 启动 rc.5.8。日志应为每个修复的内置条目打印 `[init] 修复内置插件 <name> 的旧注册表路径（enabled=...）`，`plugin.list` 的 `program` 应指向当前 `<install>/feather-plugin.exe`，用户之前禁用的插件仍保持禁用。若路径仍旧且没有修复日志，判失败。
+2. **旧 data 两轮 soak（N72 验收）。** 备份旧 `data/`，不要删除。第 1 轮：3 次 `disable→enable`、`/kb-export`、两轮 `taskkill`，随后 chat/工具 chat/`kb.search`；跑 `plugin.selftest`，记录 `ok`、`closed_attempts`、`reaped`、`live`、`job.pid`、`active/total/terminated`。同一内核、不新增 kill 跑第 2 轮；第一个 toggle 必须通过，所有调用保持 `ok`。再用干净 `data/` 重复两轮作为对照。只有旧 data 通过才能关闭 N72；只有干净 data 通过不算。
+3. **工作区回退。** 把 `data/config.json` 的 `workspace_root` 指向一个文件（或未挂载路径），启动 `serve`：应打印 `warn: workspace_root 不是目录，已回退默认工作区: ...`（或“不可创建”变体），仍到达 `serve ready: 1.2.1-rc.5.8`，插件启动不因坏路径失败。测完恢复原配置。
+4. **N73/N74 保留项。** 复跑 rc.5.7 的 `child_closed` 失败与 `FEATHER_TRACE_SPAWN` breadcrumb 检查；本版保留两者。进程已创建后的失败必须报 `child_closed:true`；进入 Rust `main` 的进程必须打印 spawn trace。
+5. **包完整性。** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.8-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；内核 exe 为 2,393,088 B，仅依赖系统 DLL。
 
 v1.2.1-rc.5.7 回归核对：
 
@@ -480,7 +489,7 @@ v1.2.1 追加核对：
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.7-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.8-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`，以及 12 个插件清单（含 `plugins/kb/plugin.json`）。

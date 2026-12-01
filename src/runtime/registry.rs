@@ -88,6 +88,52 @@ fn read_declaration(dir: &Path) -> (Option<SettingsSchema>, Vec<TuiCommand>) {
     (settings, commands)
 }
 
+/// 从 `plugin.json` 解析程序路径；Windows 包内清单不带 `.exe`，优先补扩展名。
+fn manifest_program(source: &Path, v: &Value) -> Option<PathBuf> {
+    let raw = v.get("program").and_then(|p| p.as_str())?;
+    #[allow(unused_mut)]
+    let mut prog = source.join(raw);
+    #[cfg(windows)]
+    {
+        if !prog.exists() {
+            let cand = prog.with_extension("exe");
+            if cand.exists() {
+                prog = cand;
+            }
+        }
+    }
+    Some(prog)
+}
+
+fn blake3_file(path: &Path) -> String {
+    std::fs::read(path)
+        .map(|b| blake3::hash(&b).to_hex().to_string())
+        .unwrap_or_default()
+}
+
+/// 旧 `data/plugins/registry.json` 可能指向已移动/删除的安装目录，或旧版本
+/// 可执行文件。内置插件每次启动都应与当前包内的 `plugin.json` 对齐；用户
+/// 自行安装的插件不在 `plugins/` 扫描范围内，保持不动。
+fn builtin_entry_is_current(source: &Path, entry: &Entry) -> bool {
+    let Ok(raw) = std::fs::read(source.join("plugin.json")) else {
+        return true;
+    };
+    let Ok(v) = serde_json::from_slice::<Value>(&raw) else {
+        return true;
+    };
+    let Some(expected) = manifest_program(source, &v) else {
+        return true;
+    };
+    let expected = std::fs::canonicalize(&expected).unwrap_or(expected);
+    let actual =
+        std::fs::canonicalize(&entry.program).unwrap_or_else(|_| PathBuf::from(&entry.program));
+    if actual != expected || !actual.is_file() {
+        return false;
+    }
+    let hash = blake3_file(&actual);
+    !hash.is_empty() && entry.blake3 == hash
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct RegistryFile {
     #[serde(default)]
@@ -159,19 +205,7 @@ impl Registry {
                 entry.settings = m.settings;
                 entry.tui_commands = clean_commands(m.tui_commands);
             }
-            if let Some(p) = v.get("program").and_then(|p| p.as_str()) {
-                #[allow(unused_mut)]
-                let mut prog = source.join(p);
-                #[cfg(windows)]
-                {
-                    // 清单里的 program 不带扩展名；Windows 包内实际是 .exe
-                    if !prog.exists() {
-                        let cand = prog.with_extension("exe");
-                        if cand.exists() {
-                            prog = cand;
-                        }
-                    }
-                }
+            if let Some(prog) = manifest_program(source, &v) {
                 entry.program = prog.to_string_lossy().into_owned();
             }
             if let Some(a) = v.get("args").and_then(|a| a.as_array()) {
@@ -244,6 +278,22 @@ impl Registry {
                     .map(|s| s.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 if let Some(cur) = existing.iter().find(|n| n.name == name) {
+                    // rc.5.8：旧 data 里的 registry 可能仍指向上一版安装目录。
+                    // 程序路径/内容哈希与当前内置清单不一致时，重新登记并保留
+                    // 用户原来的 enabled 状态，避免“清空 data 才能启动”的隐性依赖。
+                    if !builtin_entry_is_current(&p, cur) {
+                        let was_enabled = cur.enabled;
+                        if let Ok(entry) = self.install(&p) {
+                            if entry.enabled != was_enabled {
+                                let _ = self.enable(&entry.name, was_enabled);
+                            }
+                            eprintln!(
+                                "[init] 修复内置插件 {name} 的旧注册表路径（enabled={was_enabled}）"
+                            );
+                            installed.push(entry);
+                        }
+                        continue;
+                    }
                     let (settings, commands) = read_declaration(&p);
                     let settings = if cur.settings.is_none() {
                         settings
@@ -325,6 +375,36 @@ impl Registry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scan_builtin_repairs_stale_program_and_preserves_enabled() {
+        let d = tempfile::tempdir().unwrap();
+        let install = d.path();
+        let plugin_dir = install.join("plugins/p1");
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        let fake = install.join("fake");
+        std::fs::write(&fake, b"old-binary").unwrap();
+        std::fs::write(
+            plugin_dir.join("plugin.json"),
+            serde_json::json!({
+                "manifest": {"name": "p1", "version": "0.1", "api": ">=1.0 <2.0", "category": "tool"},
+                "program": "../../fake"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let reg = Registry::load(&install.join("data")).unwrap();
+        let first = reg.install(&plugin_dir).unwrap();
+        assert!(reg.enable(&first.name, false).is_some());
+        let old_hash = first.blake3.clone();
+        std::fs::write(&fake, b"new-binary").unwrap();
+        let repaired = reg.scan_builtin(&install.join("plugins")).unwrap();
+        assert_eq!(repaired.len(), 1);
+        let after = reg.find("p1").unwrap();
+        assert_ne!(after.blake3, old_hash);
+        assert!(!after.enabled, "user disabled state must survive repair");
+        assert_eq!(reg.specs().len(), 0);
+    }
 
     #[test]
     fn install_and_toggle() {

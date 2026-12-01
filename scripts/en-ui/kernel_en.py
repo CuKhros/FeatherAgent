@@ -51,6 +51,8 @@ EN = [
 "warn: --base-url overrides config.json's {} (using {})",
 "warn: --model overrides config.json's {} (using {})",
 "warn: --provider overrides config.json's {} (using {})",
+"warn: workspace_root cannot be created ({e}); falling back to the default workspace: {}",
+"warn: workspace_root is not a directory; falling back to the default workspace: {}",
 "webui options: --root <dir> / --app (standalone browser window)",
 "data inconsistent after {failed} truncations",
 "{step} service thread did not exit within 5s: {}",

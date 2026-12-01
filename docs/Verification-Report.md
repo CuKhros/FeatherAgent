@@ -1,8 +1,27 @@
-# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.5.7)
+# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.5.8)
 
-> Date: 2026-11-30 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.5.7` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
+> Date: 2026-12-01 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.5.8` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
 >
 > Principle: **no number without a measurement**. Every number below comes from a real local run. Uncovered items are listed in §8; inference is never presented as measurement.
+
+## v1.2.1-rc.5.8 summary (data-state defense + reports archived; N72 remains open)
+
+rc.5.8 follows the rc.5.7 Windows report. That report bisected N72 to a combination of accumulated `data/` state and repeated spawn: old `data/` fails both soak rounds, a clean `data/` passes both, restoring the old directory immediately reproduces the failure, and no single file reproduces it. rc.5.8 does **not** claim N72 is fixed. It adds three defenses around that data-state surface, archives both new reports, and keeps the old-data two-round soak as the acceptance gate.
+
+| Item | Change | Verification |
+|---|---|---|
+| Built-in registry self-heal | `scan_builtin` now resolves each current `plugins/<name>/plugin.json` program (adding `.exe` on Windows), compares canonical path and BLAKE3 hash with `data/plugins/registry.json`, reinstalls stale or non-file entries, preserves `enabled`, and logs `[init] 修复内置插件 ...`. | New unit test `scan_builtin_repairs_stale_program_and_preserves_enabled`: install, disable, rewrite the executable, call `scan_builtin`; hash changes and `enabled=false` survives. Existing install/toggle tests pass. |
+| Global spawn gate | A host-wide `spawn_gate: Mutex<()>` wraps the create-and-handshake section in `spawn_spec` and `plugin.selftest`; retries/backoff stay outside. Different plugins can no longer call `CreateProcess` concurrently. | Full `plugin_lifecycle` suite (6 tests) passes, including `concurrent_ensure_started_spawns_one_process`; Wine `serve` and three `bench` runs start plugins normally. |
+| Workspace validation | `apply_workspace` rejects an existing non-directory or an uncreatable `workspace_root` and falls back to the install-root default with a warning instead of passing it to `FEATHER_WORKSPACE`. | `cargo check --bins` and the full suite pass; the generated English kernel carries the same two warnings. Wine `--check-storage` reports both data and workspace `ok`. |
+| Reports archived | Both new reports and CSVs are committed under `docs/model-test-reports/`; both README indexes move from 31 to 33. | `git diff --check`; CSV row counts 23 and 11; index rows point at the new files. |
+
+Linux full suite after the version bump: **257 items / 256 passed / 1 ignored** (`local_web_search_tool_via_kernel`, needs public network). Distribution: 101 lib, 38 plugin ×2, 5 kernel, 6 TUI, 4 WebUI ×2, 2 golden, 54 integration (53 passed + 1 ignored), 6 plugin lifecycle. `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `scripts/ci.sh`, `scripts/version-check.sh` and the generated English UI check pass. Release bench (3 runs, kernel **2,658,896 B**): warm P50 **1.218 / 1.226 / 1.220 ms**, P90 **1.300 / 1.287 / 1.241 ms**; cold P50 **3.356 / 3.136 / 3.231 ms**; RSS **3,584 / 3,584 / 3,456 KiB**; write P95 **3.025 / 2.744 / 3.124 µs**; assemble P95 **0.141 / 0.146 / 0.140 ms**; RPC P95 **0.058 / 0.065 / 0.030 ms**; all eight gates true. All three runs reported `cpu_load_pct=74`, `reliability:"medium"`, so boot/write status is `advisory`; no threshold was relaxed.
+
+Windows x64 cross-compiled **10 exes**; kernel **2,393,088 B**. `objdump -p` imports are system DLLs only (advapi32, api-ms-win-core-synch, bcrypt, bcryptprimitives, kernel32, msvcrt, ntdll, ws2_32), with no libgcc/libwinpthread/libstdc++. Windows package `FeatherAgent-1.2.1-rc.5.8-windows-x64.zip` is **8,871,987 B**, SHA-256 `1ff271daf25197f9b366e295d370a7a7a432a019d5ab1e36ee533cd6aea78839`; manifest **29,010 B**, SHA-256 `178ff230bc8008f8516d476a883d03ca7a1647cdb212407327f66fa12c8f4559`. Linux packages: core **8,557,946 B**, SHA-256 `6a46a00bf8717eb0282d7c17583d8b075f952f852f6a386513c4f46e9eb2ece2`; WebUI **1,238,480 B**, SHA-256 `d9aef290fa6e909200b041dc143684898f896a3a0e16b0f9611cdb4b16ef651f`; plugins **101,019 B**, SHA-256 `290d306a62b1d8a85aac70211cbfe4ff41d7f18b87f119c2a4bfea622b0d5cfe`; manifest **706 B**, SHA-256 `652178bb6342b6a27f2c732f4549b35fe1eac39c4ab628743d85aad097c4e36b`.
+
+Wine 6.0.3 smoke (temporary `bcryptprimitives.dll` stub beside the exe, implementing `ProcessPrng`, not in the zip): `version` prints `FeatherAgent 1.2.1-rc.5.8 (contract 1.0)`; `doctor --root .` is `ok:true` with zero issues; `doctor --job` returns `pid:32`, `in_job:false`; `FEATHER_TRACE_SPAWN=1` prints `[feather-plugin] spawn-trace pid=32 role=mock`; `serve` + `chat` returns `status:"ok"` (`provider-mock`) with `serve ready: 1.2.1-rc.5.8`. Three `bench --json` runs pass **7/8** each; only `rss_le_15mb` is red under Wine. Warm P50 **6.236 / 6.004 / 5.814 ms**; cold **29.822 / 17.278 / 22.613 ms**; RSS **18,432 / 18,560 / 18,432 KiB**; write P95 **278.5 / 183.0 / 236.7 µs**; assemble P95 **0.159 / 0.153 / 0.156 ms**; RPC P95 **0.484 / 0.192 / 0.203 ms**; all `platform:"windows"`, `reliability:"high"`, boot/write `pass`. Wine cannot prove Job accounting, real handle timing, Defender/HIPS interference or the N72 soak.
+
+Real Windows N72 acceptance is the **old-data** same-kernel two-round soak in the Windows Test Guide. A clean-data pass is the control; it does not close N72.
 
 ## v1.2.1-rc.5.7 summary (N73 explicit child close + N74 spawn trace; N72 remains open)
 

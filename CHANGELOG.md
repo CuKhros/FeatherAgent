@@ -2,6 +2,21 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.8] - 2026-12-01
+
+### Fixed
+- Data-state defense (targeted, not a declared N72 fix): `scan_builtin` now compares each built-in registry entry's canonical `program` path and BLAKE3 hash with the current `plugins/<name>/plugin.json`; stale paths, non-files or changed executables are reinstalled while the user's `enabled` flag is preserved. Startup logs `[init] 修复内置插件 <name> 的旧注册表路径（enabled=...）`.
+- `PluginHost` gains a host-wide `spawn_gate` around the create-and-handshake section of `spawn_spec` and `plugin.selftest`, so different plugins no longer call `CreateProcess` concurrently. Retries/backoff stay outside the gate.
+- `apply_workspace` rejects an existing non-directory or uncreatable `workspace_root`, prints a warning and falls back to the install-root default workspace instead of passing an unusable path to `FEATHER_WORKSPACE`.
+
+### Added
+- Unit test `scan_builtin_repairs_stale_program_and_preserves_enabled`.
+- Archived `Windows真机复测报告-v1.2.1-rc.5.7.md`, `本地模型工具能力复测-ov1.2.1-IV-新增模型.md`, `windows-handoff-rc.5.7.csv` and `tool-small-ov1.2.1-IV-new-models.csv`; report index is now 33.
+- Bilingual rc.5.8 change notes; README, Windows test guide and verification report updated.
+
+### Notes
+- N72 remains open. The rc.5.7 report's clean-data pass is a control; only the **old-data** same-kernel two-round Windows soak may close it.
+
 ## [1.2.1-rc.5.7] - 2026-11-30
 
 ### Fixed

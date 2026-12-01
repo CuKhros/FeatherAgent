@@ -2,6 +2,21 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.8] - 2026-12-01
+
+### 修复
+- data 状态防御（定向修复，不宣称 N72 已关闭）：`scan_builtin` 现在把每个内置注册表条目的规范化 `program` 路径与 BLAKE3 哈希同当前 `plugins/<name>/plugin.json` 比较；路径失效、不是文件或可执行文件已变化时重新登记，并保留用户原来的 `enabled`。启动打印 `[init] 修复内置插件 <name> 的旧注册表路径（enabled=...）`。
+- `PluginHost` 新增宿主级 `spawn_gate`，包住 `spawn_spec` 与 `plugin.selftest` 的“创建 + 握手”段；不同插件不再并发 `CreateProcess`。重试/退避留在闸门外。
+- `apply_workspace` 拒绝“存在但不是目录”或“无法创建”的 `workspace_root`，打印警告并回退安装根默认工作区，不再把不可用路径传给 `FEATHER_WORKSPACE`。
+
+### 新增
+- 单测 `scan_builtin_repairs_stale_program_and_preserves_enabled`。
+- 归档《Windows真机复测报告-v1.2.1-rc.5.7.md》《本地模型工具能力复测-ov1.2.1-IV-新增模型.md》与 `windows-handoff-rc.5.7.csv`、`tool-small-ov1.2.1-IV-new-models.csv`；报告索引现为 33 份。
+- rc.5.8 中英变更说明；README、Windows 测试说明与验证报告同步。
+
+### 说明
+- N72 仍开放。rc.5.7 报告的干净 data 通过只是对照；只有**旧 data** 同内核两轮 Windows soak 才能关闭。
+
 ## [1.2.1-rc.5.7] - 2026-11-30
 
 ### 修复

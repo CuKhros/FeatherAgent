@@ -405,7 +405,25 @@ fn apply_workspace(paths: &mut Paths, cfg: &Config, cli_override: bool) {
     } else {
         paths.install_root.join(raw)
     };
-    paths.workspace = std::path::absolute(&root).unwrap_or(root);
+    let root = std::path::absolute(&root).unwrap_or(root);
+    // 旧 data/config.json 可能记录已卸载的盘符、被移动的目录，或一个文件路径。
+    // 这类工作区会让子进程的 FEATHER_WORKSPACE 指向不可用位置；启动时探测
+    // 一次，失败则退回安装目录下的默认工作区，而不是把错误带进 spawn。
+    if root.exists() && !root.is_dir() {
+        eprintln!(
+            "warn: workspace_root is not a directory; falling back to the default workspace: {}",
+            root.display()
+        );
+        return;
+    }
+    if let Err(e) = std::fs::create_dir_all(&root) {
+        eprintln!(
+            "warn: workspace_root cannot be created ({e}); falling back to the default workspace: {}",
+            root.display()
+        );
+        return;
+    }
+    paths.workspace = root;
 }
 
 fn serve(args: &featheragent::util::Args) -> Result<(), String> {
