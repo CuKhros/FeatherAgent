@@ -1,6 +1,6 @@
 # FeatherAgent Troubleshooting Guide
 
-> Applies to the **1.2.1-IV** official line on the `version121-IV` branch and to **1.2.1-rc.5.x** on `main`; current candidate **1.2.1-rc.5.17**. The official line ships the hardware-verified build `1.2.1-rc.4.11` unchanged, so `version` still reports `1.2.1-rc.4.11`; see the added rows for rc.5.17 CPU-offload GPU enforcement and sidebar snapshot merge, rc.5.16 provider token usage / cache hit rate / accurate tok/s, rc.5.15 kb switches and sidebar persistence, rc.5.14 N81, rc.5.13 N80, rc.5.12 N78/N79, rc.5.11 spawn fast fail / `start_failures` / retrieval-first, rc.5.7 explicit `Child` close / spawn trace / Job diagnostics, rc.5.5 lifecycle hardening and rc.5.4 knowledge-base metadata. Chinese: [排查手册](排查手册.zh-CN.md).
+> Applies to the **1.2.1-IV** official line on the `version121-IV` branch and to **1.2.1-rc.5.x** on `main`; current candidate **1.2.1-rc.5.18**. The official line ships the hardware-verified build `1.2.1-rc.4.11` unchanged, so `version` still reports `1.2.1-rc.4.11`; see the added rows for rc.5.18 TUI metrics / prompt-prefix cache and rc.5.17 CPU-offload GPU enforcement and sidebar snapshot merge, rc.5.16 provider token usage / cache hit rate / accurate tok/s, rc.5.15 kb switches and sidebar persistence, rc.5.14 N81, rc.5.13 N80, rc.5.12 N78/N79, rc.5.11 spawn fast fail / `start_failures` / retrieval-first, rc.5.7 explicit `Child` close / spawn trace / Job diagnostics, rc.5.5 lifecycle hardening and rc.5.4 knowledge-base metadata. Chinese: [排查手册](排查手册.zh-CN.md).
 >
 > Purpose: separate a FeatherAgent defect from an environment problem with the smallest possible amount of evidence. When a report is filed with the three items in §1, most cases can be located without a reproduction.
 
@@ -129,7 +129,13 @@ A: CPU offload reloads the embedding model on CPU, so a slower first enable and 
 A: When the provider returns `eval_duration` (Ollama) the sidebar shows an exact value without `≈`, computed from `output_tokens × 1e9 / eval_duration_ns`. Without provider timing it falls back to the first-token-to-end wall clock and adds `≈`. `elapsed_ms` covers the whole model request including the thinking phase, but not context assembly, tool execution or review, so it is normally shorter than the full chat turn. Use `bench --json` or provider logs for benchmarking.
 
 **Q: The sidebar shows `—` for input, cached or hit rate. Is that a bug?**
-A: No. Unknown values are deliberately `null` and rendered as `—`; they are not zero. Ollama versions that do not report `prompt_eval_cached_count` cannot produce a cache hit rate. If the provider reports the fields but every value is `—`, attach the `model.done` event and `ctx.inspect`.
+A: No. Unknown values are deliberately `null` and rendered as `—`; they are not zero. Ollama 0.33.3+ reports `prompt_eval_cached_count` on native chat/generate, and its OpenAI-compatible endpoint reports `usage.prompt_tokens_details.cached_tokens`; llama.cpp/LM Studio-style `timings.cache_n` is also accepted. A reported `0` is a real miss and renders as `0.0%`. If the provider reports the fields but every value is `—`, attach the `model.done` event and `ctx.inspect`.
+
+**Q: TUI does not show tok/s or token rows at all.**
+A: Fixed in rc.5.18. `ctx.inspect` already carried the fields, but the TUI right context panel never rendered them. Both `featheragent-tui` and `featheragent-tui-en` now show tok/s + elapsed, then input/output/cached/hit rate. `0` is shown as `0`; `null` or a missing field is `—`.
+
+**Q: Cache hit rate is still 0 on the second turn.**
+A: The first turn is a cold prompt and normally reports 0. rc.5.18 fixed the reason later turns also missed: Ollama merges every `role=system` message into one system block, so the old dynamic task_state / skills / memory / cards changed the block every turn. Only the stable base prompt and tool definitions stay in `system` now; per-turn context is a `[runtime_context]` user message. If the second turn is still 0, attach the `model.done` event and confirm the provider returns `prompt_eval_cached_count` or `prompt_tokens_details.cached_tokens`.
 
 **Q: The hit rate looks impossible, or cached is larger than input.**
 A: The kernel clamps cached to input before computing `cached / input × 100`. If a provider reports cached independently, the displayed rate is capped at 100%; the raw provider frame is still the place to check for a provider-side inconsistency.

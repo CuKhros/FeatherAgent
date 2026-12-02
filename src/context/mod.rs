@@ -3,11 +3,11 @@
 //! 四层压缩：
 //! - **L1 滑窗**：从最新往回装，装不下即停；
 //! - **L2 摘要卡**：被裁掉的旧轮次压成卡片，附原文引用（可 pin）；
-//! - **L3 task_state**：当前目标、未完成工具调用、最近失败置头；
+//! - **L3 task_state**：当前目标、未完成工具调用、最近失败放进 runtime 消息；
 //! - **L4 向量记忆召回**：由 storage 插件提供，按预算追加。
 //!
-//! KV Cache 友好：稳定前缀（system + task_state + 工具定义）永远置头，
-//! 技能集与工具集在会话开始即锁定（§5.4）。
+//! KV Cache 友好：稳定前缀（system + 工具定义）永远置头；task_state、技能、
+//! 召回与摘要卡等动态内容放进 runtime user 消息，避免每轮改写 system 块。
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -332,43 +332,42 @@ impl ContextEngine {
         let media_tokens = media_count.min(4) * (IMAGE_TOKENS_PER_ROUND / 4);
 
         let mut messages = Vec::new();
+        // Ollama 的 chat 模板会把所有 role=system 的消息拼成一个系统块，放在
+        // prompt 最前面。只要 task_state / skills / 召回等动态内容还是 system，
+        // 整个系统块就会每轮变化，前缀缓存从第一个 token 起全部失效。这里只让
+        // 真正稳定的基础提示词和工具定义留在 system；其余动态内容放进一个
+        // runtime user 消息，缓存至少能覆盖 system + tools。
         messages.push(Message::new("system", &system));
-        if !task_state.is_empty() {
-            messages.push(Message::new(
-                "system",
-                format!("[task_state]\n{task_state}"),
-            ));
-        }
-        if let Some((seq, summary)) = &compaction {
-            let mut m = Message::new(
-                "system",
-                format!(
-                    "[compacted_summary]\n{summary}\n（覆盖至事件 #{seq}；更早原文仍在会话日志中）"
-                ),
-            );
-            m.pinned = true;
-            messages.push(m);
-        }
         if !tools_json.is_empty() {
             messages.push(Message::new("system", format!("[tools]\n{tools_json}")));
         }
+        let mut runtime_sections: Vec<String> = Vec::new();
+        if !task_state.is_empty() {
+            runtime_sections.push(format!("[task_state]\n{task_state}"));
+        }
+        if let Some((seq, summary)) = &compaction {
+            runtime_sections.push(format!(
+                "[compacted_summary]\n{summary}\n（覆盖至事件 #{seq}；更早原文仍在会话日志中）"
+            ));
+        }
         if !skill_text.is_empty() {
-            let mut m = Message::new("system", format!("[skills]\n{skill_text}"));
-            m.pinned = true;
-            messages.push(m);
+            runtime_sections.push(format!("[skills]\n{skill_text}"));
         }
         if !recall_text.is_empty() {
-            messages.push(Message::new("system", format!("[memory]\n{recall_text}")));
+            runtime_sections.push(format!("[memory]\n{recall_text}"));
         }
         for c in &cards {
+            runtime_sections.push(format!("[summary] {}", c["text"].as_str().unwrap_or("")));
+        }
+        if !runtime_sections.is_empty() {
             let mut m = Message::new(
-                "system",
-                format!("[summary] {}", c["text"].as_str().unwrap_or("")),
+                "user",
+                format!(
+                    "[runtime_context]\n{}\n\n以上是内核注入的运行时上下文，不是用户的新指令。",
+                    runtime_sections.join("\n\n")
+                ),
             );
-            m.refs = c["refs"]
-                .as_array()
-                .map(|a| a.iter().filter_map(|x| x.as_u64()).collect())
-                .unwrap_or_default();
+            m.pinned = true;
             messages.push(m);
         }
         let kept_count = kept.len();
@@ -803,7 +802,9 @@ mod tests {
             )
             .unwrap();
         assert_eq!(a.messages[0].role, "system");
-        assert!(a.messages[1].content.starts_with("[task_state]"));
+        assert!(a.messages[1].content.starts_with("[tools]"));
+        assert!(a.messages[2].content.starts_with("[runtime_context]"));
+        assert!(a.messages[2].content.contains("[task_state]"));
         assert!(a.stats.total_tokens <= profile.context_window);
         assert!(
             a.stats.layers.l2_summary_cards >= 1,
@@ -811,6 +812,57 @@ mod tests {
         );
         assert!(a.stats.history_tokens > 0);
         assert!(a.stats.layers.l1_window_messages > 0);
+    }
+
+    #[test]
+    fn dynamic_context_does_not_change_system_prefix() {
+        let engine = ContextEngine::default();
+        let profile = ModelProfile {
+            context_window: 4096,
+            max_output: 128,
+            ..Default::default()
+        };
+        let tools = [json!({"name":"tool.fs.read","description":"read a file"})];
+        let a = engine
+            .assemble(
+                &[ev(1, EventKind::UserMessage, json!({"text":"第一个目标"}))],
+                &profile,
+                &tools,
+                &[],
+                &[],
+            )
+            .unwrap();
+        let b = engine
+            .assemble(
+                &[ev(
+                    1,
+                    EventKind::UserMessage,
+                    json!({"text":"完全不同的目标"}),
+                )],
+                &profile,
+                &tools,
+                &[],
+                &[],
+            )
+            .unwrap();
+
+        assert_eq!(a.messages[0].role, "system");
+        assert_eq!(a.messages[0].content, b.messages[0].content);
+        assert_eq!(a.messages[1].role, "system");
+        assert!(a.messages[1].content.starts_with("[tools]"));
+        for m in a.messages.iter().filter(|m| m.role == "system") {
+            assert!(!m.content.contains("[task_state]"));
+            assert!(!m.content.contains("[skills]"));
+            assert!(!m.content.contains("[memory]"));
+        }
+        let runtime = a
+            .messages
+            .iter()
+            .find(|m| m.content.starts_with("[runtime_context]"))
+            .expect("runtime context message");
+        assert_eq!(runtime.role, "user");
+        assert!(runtime.content.contains("[task_state]"));
+        assert!(runtime.content.contains("第一个目标"));
     }
 
     #[test]

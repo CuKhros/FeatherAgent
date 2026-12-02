@@ -2445,6 +2445,48 @@ fn clamp_chat_scroll(scroll: usize, max_scroll: usize) -> usize {
     scroll.min(max_scroll)
 }
 
+/// 右侧栏的模型指标行。`null` / 缺字段显示 `—`，0 是有效值，不能当作未知。
+fn metric_lines(ctx: &Value) -> Vec<String> {
+    let rate = ctx.get("tok_s").and_then(Value::as_f64).unwrap_or(0.0);
+    let estimated = ctx
+        .get("tok_s_estimated")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let elapsed = ctx.get("elapsed_ms").and_then(Value::as_u64).unwrap_or(0);
+    let input = ctx.get("input_tokens").and_then(Value::as_u64);
+    let output = ctx
+        .get("output_tokens")
+        .and_then(Value::as_u64)
+        .or_else(|| ctx.get("tokens").and_then(Value::as_u64));
+    let cached = ctx.get("cached_tokens").and_then(Value::as_u64);
+    let hit = ctx.get("cache_hit_pct").and_then(Value::as_f64);
+
+    let count = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or_else(|| "—".to_string());
+    let rate_text = if rate > 0.0 {
+        format!("{}{rate:.1}", if estimated { "≈" } else { "" })
+    } else {
+        "—".to_string()
+    };
+    let elapsed_text = if elapsed > 0 {
+        format!("{elapsed} ms")
+    } else {
+        "—".to_string()
+    };
+    let hit_text = hit
+        .map(|v| format!("{v:.1}%"))
+        .unwrap_or_else(|| "—".to_string());
+    vec![
+        format!("tok/s {rate_text} · 耗时 {elapsed_text}"),
+        format!(
+            "输入 {} · 输出 {} · 缓存 {} · 命中率 {}",
+            count(input),
+            count(output),
+            count(cached),
+            hit_text
+        ),
+    ]
+}
+
 fn draw(f: &mut Frame, app: &mut App) {
     if app.plugins.is_some() {
         draw_plugins(f, app);
@@ -2607,6 +2649,9 @@ fn draw(f: &mut Frame, app: &mut App) {
             app.ctx["model"].as_str().unwrap_or("-"),
             app.ctx["turns"].as_u64().unwrap_or(0),
         )));
+        for line in metric_lines(&app.ctx) {
+            ctx_lines.push(Line::from(line));
+        }
         let goal = app.ctx["task_state"]["goal"].as_str().unwrap_or("");
         if !goal.is_empty() {
             ctx_lines.push(Line::from(format!("目标: {goal}")));
@@ -3292,5 +3337,33 @@ mod tests {
         assert_eq!(lines[0], "你: ab");
         assert_eq!(lines[1], "cdef");
         assert!(lines.iter().all(|l| display_width(l) <= 6));
+    }
+
+    #[test]
+    fn metric_lines_render_tokens_and_zero_cache_hit() {
+        let ctx = json!({
+            "tok_s": 71.0,
+            "tok_s_estimated": false,
+            "elapsed_ms": 22324,
+            "input_tokens": 1860,
+            "output_tokens": 114,
+            "cached_tokens": 0,
+            "cache_hit_pct": 0.0
+        });
+        let lines = metric_lines(&ctx);
+        assert!(lines[0].contains("71.0"));
+        assert!(lines[0].contains("22324 ms"));
+        assert!(lines[1].contains("1860"));
+        assert!(lines[1].contains("114"));
+        assert!(lines[1].contains("缓存 0"));
+        assert!(lines[1].contains("0.0%"));
+    }
+
+    #[test]
+    fn metric_lines_show_dash_for_unknown_metrics() {
+        let lines = metric_lines(&json!({}));
+        assert!(lines[0].contains("—"));
+        assert!(lines[1].contains("—"));
+        assert!(!lines[1].contains("0.0%"));
     }
 }

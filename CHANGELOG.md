@@ -2,6 +2,31 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.18] - 2026-12-02
+
+### Added
+- The TUI right context panel now shows `tok/s`, whole-request `elapsed_ms`, input/output/cached tokens and cache hit rate in both `featheragent-tui` and `featheragent-tui-en`. `0` renders as `0` / `0.0%`; `null` or a missing field renders as `—`.
+- `timings.cache_n` / `timings.prompt_n` fallback for llama.cpp and compatible local servers. `prompt_n` is processed tokens, so total input is `prompt_n + cache_n` when no explicit prompt count exists.
+
+### Changed
+- **Prompt prefix is stable across turns.** Ollama merges every `role=system` message into one system block at the front. `task_state`, skills, memory and summary cards used to live in system messages, so the merged block changed every turn and the KV prefix cache missed. Only the base prompt and tool definitions remain `system`; per-turn context is a single `[runtime_context]` user message.
+- Native Ollama `prompt_eval_cached_count`, OpenAI-compatible `prompt_tokens_details.cached_tokens`, DeepSeek-compatible hit/miss fields and llama.cpp/LM Studio `timings.cache_n` all normalize to the same `cached_tokens`; an explicitly reported `0` is a real miss, not unknown.
+
+### Fixed
+- TUI never rendered the metrics already present in `ctx.inspect`.
+- WebUI cache tokens and hit rate stayed at 0 because the system block changed every turn. The first turn is still expected to be 0; the second same-session turn should now report a positive cached count.
+
+### Validation
+- Linux: **292 tests, 291 passed, 1 ignored** (lib 119; plugin 40; plugin-en 40; kernel 5; TUI 8; WebUI 7; WebUI-en 7; golden 2; integration 56 passed / 1 ignored; plugin lifecycle 7). `scripts/ci.sh` passed; CI finished `2026-12-02T09:30:05Z`.
+- Release bench (kernel **2,674,080 B**; three runs): warm P50 **1.392602 / 1.410989 / 1.359951 ms**, P90 **1.477705 / 1.536240 / 1.485295 ms**; cold P50 **6.591375 / 7.152294 / 6.243989 ms**; RSS **1,920 KiB** each; write P95 **13.791 / 13.022 / 14.189 µs**; assemble P95 **0.160809 / 0.130180 / 0.214246 ms**; RPC P95 **0.050244 / 0.059758 / 0.070928 ms**; all **8/8** gates. Host `cpu_load_pct=100`, `reliability:"low"`; boot/write labels `advisory`, raw values inside the strict limits.
+- Windows x64: **10 exes**; kernel **2,419,712 B**, SHA-256 `17fd49cc2efbbe1a39ba52f7f2e38371e3b8f6636a1507f8981f3d583cb635f1`; only system DLL imports. Package bytes and SHA-256 are recorded in the Release assets; the copy inside the package is a pre-hash snapshot.
+- Wine 6.0.3 smoke: `version` / `doctor` / `serve ready` / `chat` and the packaged WebUI pass; three `bench --json` runs are **6/8** each, with `boot_lt_100ms` and `cold_spawn_lt_250ms` red under Wine. Smoke only, not a Windows conclusion.
+
+### Notes
+- Ollama capability is documented, not simulated: native chat/generate returns `prompt_eval_cached_count` (0.33.3+), and the OpenAI-compatible endpoint returns `prompt_tokens_details.cached_tokens`.
+- The build host has no GPU and no live Ollama; real Windows must confirm a second-turn cache hit.
+- N72 remains open. The rc.5.16 tok/s residual (+9–10%) is unchanged.
+
 ## [1.2.1-rc.5.17] - 2026-12-02
 
 ### Changed

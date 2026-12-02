@@ -2,6 +2,31 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.18] - 2026-12-02
+
+### 新增
+- `featheragent-tui` 与 `featheragent-tui-en` 右侧上下文面板新增 `tok/s`、整轮 `elapsed_ms`、输入/输出/缓存 token 与缓存命中率。`0` 显示 `0` / `0.0%`；`null` 或字段缺失显示 `—`。
+- 增加 llama.cpp 及兼容本地服务的 `timings.cache_n` / `timings.prompt_n` 回退。`prompt_n` 是实际处理数，没有显式 prompt 总数时，输入总量按 `prompt_n + cache_n` 计算。
+
+### 变更
+- **提示词前缀跨轮稳定。** Ollama 会把所有 `role=system` 消息合并成最前面的一个系统块。`task_state`、技能、记忆与摘要卡原来都在 system 消息里，导致合并块每轮变化、KV 前缀缓存必然失效。现在只有基础提示词与工具定义留在 `system`，每轮上下文改为一条 `[runtime_context]` user 消息。
+- 原生 Ollama `prompt_eval_cached_count`、OpenAI 兼容 `prompt_tokens_details.cached_tokens`、DeepSeek 兼容 hit/miss 字段与 llama.cpp/LM Studio `timings.cache_n` 都归一化为同一个 `cached_tokens`；明确上报的 `0` 是真实未命中，不是未知。
+
+### 修复
+- TUI 从未渲染 `ctx.inspect` 里已有的指标。
+- WebUI 缓存 token 与命中率一直为 0，根因是系统块每轮变化。第一轮仍预期为 0；同一会话第二轮应出现正缓存数。
+
+### 验证
+- Linux：**292 项、291 通过、1 ignored**（lib 119；plugin 40；plugin-en 40；kernel 5；TUI 8；WebUI 7；WebUI-en 7；golden 2；integration 56 passed / 1 ignored；plugin lifecycle 7）。`scripts/ci.sh` 通过，CI 于 `2026-12-02T09:30:05Z` 结束。
+- release bench（内核 **2,674,080 B**，三连跑）：热启动 P50 **1.392602 / 1.410989 / 1.359951 ms**，P90 **1.477705 / 1.536240 / 1.485295 ms**；冷启动 P50 **6.591375 / 7.152294 / 6.243989 ms**；RSS 三次均 **1,920 KiB**；写入 P95 **13.791 / 13.022 / 14.189 µs**；组装 P95 **0.160809 / 0.130180 / 0.214246 ms**；RPC P95 **0.050244 / 0.059758 / 0.070928 ms**；三次 **8/8** 门禁。宿主 `cpu_load_pct=100`、`reliability:"low"`、boot/write 标签 `advisory`，原始值仍在严格阈值内。
+- Windows x64：**10 个 exe**；内核 **2,419,712 B**，SHA-256 `17fd49cc2efbbe1a39ba52f7f2e38371e3b8f6636a1507f8981f3d583cb635f1`；仅系统 DLL 导入。包字节数与 SHA-256 记录在 Release 资产中；包内副本是哈希前快照。
+- Wine 6.0.3 冒烟：`version` / `doctor` / `serve ready` / `chat` 与包内 WebUI 通过；三次 `bench --json` 各 **6/8**，Wine 下 `boot_lt_100ms` 与 `cold_spawn_lt_250ms` 红。仅冒烟，不是 Windows 结论。
+
+### 备注
+- Ollama 能力来自公开文档，不是模拟：原生 chat/generate 返回 `prompt_eval_cached_count`（0.33.3+），OpenAI 兼容端点返回 `prompt_tokens_details.cached_tokens`。
+- 构建机没有 GPU，也没有可用 Ollama；真实 Windows 需确认第二轮缓存命中。
+- N72 仍开放。rc.5.16 的 tok/s 残留（+9～10%）本版不修。
+
 ## [1.2.1-rc.5.17] - 2026-12-02
 
 ### 变更

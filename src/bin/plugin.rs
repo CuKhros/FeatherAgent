@@ -862,6 +862,15 @@ impl ProviderUsage {
         take!("/usage/cached_tokens", cached_tokens);
         take!("/usage/eval_duration_ns", eval_duration_ns);
         take!("/usage/total_duration_ns", total_duration_ns);
+        // llama.cpp / LM Studio 等兼容端点会在 timings 里给出“实际处理”和
+        // “缓存复用”的 token 数；prompt_n 不含 cache_n，需要相加才是总输入。
+        take!("/timings/cache_n", cached_tokens);
+        let timing_prompt = v.pointer("/timings/prompt_n").and_then(Value::as_u64);
+        if self.input_tokens.is_none() {
+            if let Some(processed) = timing_prompt {
+                self.input_tokens = Some(processed.saturating_add(self.cached_tokens.unwrap_or(0)));
+            }
+        }
 
         // DeepSeek 等兼容端点把缓存命中/未命中拆成两个字段。
         let hit = v
@@ -2596,6 +2605,22 @@ mod tests {
         }));
         assert_eq!(deepseek.input_tokens, Some(800));
         assert_eq!(deepseek.cached_tokens, Some(640));
+
+        // Ollama 0.33.3+ 会明确返回 0；0 是有效值，不能当成“未知”。
+        let mut zero = ProviderUsage::default();
+        zero.absorb(&json!({
+            "prompt_eval_count": 10,
+            "prompt_eval_cached_count": 0,
+            "eval_count": 1
+        }));
+        assert_eq!(zero.cached_tokens, Some(0));
+        assert_eq!(zero.input_tokens, Some(10));
+
+        // llama.cpp / LM Studio 的 timings：cache_n 是复用，prompt_n 是实际处理。
+        let mut timings = ProviderUsage::default();
+        timings.absorb(&json!({"timings": {"prompt_n": 40, "cache_n": 100}}));
+        assert_eq!(timings.input_tokens, Some(140));
+        assert_eq!(timings.cached_tokens, Some(100));
     }
 
     #[test]
