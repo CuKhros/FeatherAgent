@@ -21,7 +21,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Output of `featheragent version`, for example FeatherAgent 1.2.1-rc.4.11 (contract 1.0) on the 1.2.1-IV line
+      description: Output of `featheragent version`, for example FeatherAgent 1.2.1-rc.5.19 (contract 1.0) on the 1.2.1-V line
     validations:
       required: true
   - type: textarea

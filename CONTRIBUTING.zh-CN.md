@@ -40,7 +40,7 @@ cargo test --test integration local_web_search_tool_via_kernel -- --ignored
 
 ## 分支与审阅
 
-`main` 与 `version121-IV` 都由仓库拥有者维护，且都已开启分支保护：外部贡献者必须从自己的 fork 开分支并通过 Pull Request 提交（至少一次批准、Code Owner 审阅、对话解决），只有拥有者可以直接推送。`main` 继续推进新版本；`version121-IV` 是 1.2.1-IV 正式补丁线，这个已发布版本的问题修在该分支，不再进 `main`。合并前请在已提交的干净树上运行 `scripts/ci.sh`。
+`main`、`version121-V` 与 `version121-IV` 都由仓库拥有者维护，且都已开启分支保护：外部贡献者必须从自己的 fork 开分支并通过 Pull Request 提交（至少一次批准、Code Owner 审阅、对话解决），只有拥有者可以直接推送。`main` 继续推进新版本；`version121-V` 是当前 1.2.1-V 正式补丁线，这个已发布版本的问题修在该分支，不再进 `main`；`version121-IV` 是历史 1.2.1-IV 线，默认冻结。合并前请在已提交的干净树上运行 `scripts/ci.sh`。
 
 ## 许可证
 

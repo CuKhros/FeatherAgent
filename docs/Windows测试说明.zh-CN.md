@@ -1,7 +1,8 @@
-# FeatherAgent v1.2.1-rc.5.19 · Windows x64 测试说明
+# FeatherAgent ov1.2.1-V · Windows x64 测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.5.19-windows-x64.zip`
-> 二进制内嵌版本：`1.2.1-rc.5.19`。本包包含插件 TUI 命令转述、内置本地知识库（`kb`）与 provider 上报的侧栏 token 用量。
+> 被测包：`FeatherAgent-ov1.2.1-V-windows-x64.zip`
+> 包标签为 `ov1.2.1-V`；二进制内嵌版本仍是 `1.2.1-rc.5.19`，因为包内就是真机验证过的那份构建。
+> 基线：rc.5.19 真机复测（工具裁剪、`/kb-clear` 空库与非空库、KB 预检、缓存 0 tooltip）与作者发布建议报告。本包包含插件 TUI 命令转述、内置本地知识库（`kb`）与 provider 上报的侧栏 token 用量。
 > Windows 结论仍以你的真机复测为准；Wine 6.0.3 结果只作启动/协议冒烟，不作 Windows 结论。
 > 说明：v1.2.1-rc.5.19 跟进两份 rc.5.18 报告。TUI 指标已确认可见，CPU 分担关闭已确认正常，这两块本版不改。关闭 `tool` 插件后，所有非 `kb.*` 工具被过滤，系统提示里的通用工具规则被移除，`kb.search` 保留。kb 新增 `/kb-clear`（先备份再清空，空库幂等）；不依赖 embedding 的 KB 命令不再要求模型。WebUI 会解释 provider 上报的 `cached_tokens=0`。rc.5.18 说明保留在下一行。
 > 说明：v1.2.1-rc.5.18 跟进 rc.5.17 Windows 真机复测。CPU 分担关闭已确认正常。本版让中英文 TUI 右侧栏都显示 `tok/s`、耗时、输入/输出/缓存 token 与命中率；同时把动态 task_state、技能、记忆与摘要卡从合并的 `system` 块移入一条 `[runtime_context]` user 消息，使 Ollama 能跨轮复用稳定的 system + tools 前缀，不再每轮都报 0。rc.5.17 说明保留在下一行。
@@ -31,7 +32,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.19\
+D:\FeatherAgent-ov1.2.1-V\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -45,7 +46,7 @@ D:\FeatherAgent-1.2.1-rc.5.19\
 看到 `serve ready: 1.2.1-rc.5.19` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.19
+cd D:\FeatherAgent-ov1.2.1-V
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -276,20 +277,20 @@ v1.2.1-rc.4 回归核对：
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
 
-v1.2.1-rc.5.19 回归核对：
+ov1.2.1-V 回归核对（二进制 rc.5.19）：
 
 1. **关闭 tool 插件移除通用工具上下文。** 启用 `kb`，创建会话并发一条消息，读 `ctx.inspect` 记录 `stats.system_tokens` 与 `stats.tools_tokens`。用 `plugin.enable {"name":"tool","enabled":false}` 关闭 `tool`，在同一会话再发一条。`tools_tokens` 必须明显下降（Linux mock 夹具为 `1077 → 189`），工具名只剩 `kb.search`；`tool.fs.*`、`tool.shell`、`web.*` 必须消失。系统提示不能再含 `工具优先`、`文件工具`、`tool.fs.list`、`当前工作目录`，但 `kb.search` 规则仍在。该轮仍应能调用 `kb.search`。重新启用 `tool`，确认工具恢复。
 2. **`/kb-clear` 备份与幂等。** 先加入至少两个文件，执行 `/kb-clear`。回复必须给出删除的文件/块数，并打印 `旧索引备份：…/index.json.bak-<UTC>`；`/kb-list` 必须显示空库。再执行一次：必须返回 `知识库已经为空，无需清空`，且不产生第二份备份。用 `/kb-import` 恢复备份，确认文件回来。
 3. **KB 预检边界。** 把 `plugin_settings.kb.model` 置空。`/kb-list`、`/kb-stats`、`/kb-clear`、`/kb-export` 仍须可用；`/kb-search` 与 `/kb-add` 必须以 `未选择向量模型` 失败。测完恢复模型。
 4. **缓存 0 说明。** `cached_tokens` 为 0 时，WebUI 缓存值仍显示 `0` / `0.0%`；悬停必须说明数值由 provider 报告，可能是未命中，也可能是 provider 未提供缓存统计；不得宣称命中。
-5. **包完整性。** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.19-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
+5. **包完整性。** `Get-FileHash .\FeatherAgent-ov1.2.1-V-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
 
 v1.2.1-rc.5.18 回归核对：
 
 1. **TUI 指标。** 在 `featheragent-tui.exe` 与 `featheragent-tui-en.exe` 各完成一次对话；右侧上下文面板必须出现 `tok/s … · 耗时 …`，以及 `输入 / 输出 / 缓存 / 命中率`（英文 `in / out / cached / hit`）。`0` 必须显示 `0` / `0.0%`，未知值必须显示 `—`；与 `ctx.inspect` 对照。
 2. **第二轮缓存命中。** 使用 Ollama 原生 chat 与上报 `prompt_eval_cached_count` 的模型。第 1 轮可以为 0；同一会话第 2 轮在 system 提示与工具清单未变时，必须出现 `cached_tokens > 0` 与正命中率。若仍为 0，请附 `model.done` 事件与 Ollama 原始最终帧。
 3. **system 块不再动态。** 检查 provider 请求或 `ctx.inspect`：`task_state`、技能、记忆与摘要卡必须在一条 `[runtime_context]` user 消息内，不能出现在 `role=system`。重启会话后基础 system 消息不得变化。
-4. **包完整性。** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.19-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
+4. **包完整性。** `Get-FileHash .\FeatherAgent-ov1.2.1-V-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
 
 v1.2.1-rc.5.17 回归核对：
 
@@ -597,7 +598,8 @@ v1.2.1 追加核对：
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.19-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-ov1.2.1-V-windows-x64.zip -Algorithm SHA256
+# 期望值：c8adeabd6dbe7f9b781abcf92cc7237b23bedf8c1db88e14eba9741ec78c356f
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`，以及 12 个插件清单（含 `plugins/kb/plugin.json`）。

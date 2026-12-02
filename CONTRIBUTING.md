@@ -40,7 +40,7 @@ cargo test --test integration local_web_search_tool_via_kernel -- --ignored
 
 ## Branches and review
 
-`main` and `version121-IV` are maintained by the repository owner and both are protected: external contributors must fork and open a Pull Request (one approval, Code Owner review, conversations resolved), and only the owner can push directly. `main` continues new development; `version121-IV` is the official 1.2.1-IV patch line, and fixes for that released line go there rather than to `main`. Before merging, run `scripts/ci.sh` on the committed tree.
+`main`, `version121-V` and `version121-IV` are maintained by the repository owner and all are protected: external contributors must fork and open a Pull Request (one approval, Code Owner review, conversations resolved), and only the owner can push directly. `main` continues new development; `version121-V` is the current 1.2.1-V patch line, and fixes for that released line go there rather than to `main`; `version121-IV` is the historical 1.2.1-IV line and is frozen by default. Before merging, run `scripts/ci.sh` on the committed tree.
 
 ## License
 

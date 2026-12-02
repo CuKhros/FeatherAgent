@@ -1,6 +1,27 @@
-# FeatherAgent Verification Report (v1.1.1 – v1.2.1-rc.5.19)
+# FeatherAgent Verification Report (v1.1.1 – ov1.2.1-V)
 
-> Date: 2026-12-02 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, `v1.2.1-rc.5.19` candidate · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
+> Date: 2026-12-03 · Code: `v1.1.1` baseline, `v1.1.2`–`v1.1.9` fixes, **`ov1.2.1-V` official line (embedded `1.2.1-rc.5.19`)** · Reference: FeatherAgent Architecture Design v1.1 (including erratum R1)
+
+## ov1.2.1-V official release summary
+
+`ov1.2.1-V` is the 1.2.1-V official line, released from the `version121-V` branch. The package label is `ov1.2.1-V`; the embedded binary version remains `1.2.1-rc.5.19`, using the same hardware-verified build as the rc.5.19 candidate assets with no code change.
+
+The rc.5.19 hardware report confirms: with `tool` off, `system` dropped from 1011 to 674, `tools` from 889 to 189, and `input_tokens` from 1868 to about 515 (−72%), leaving only `kb.search`; `/kb-clear` returned `already_empty:true` on an empty library, and on a populated library removed one file / one chunk and wrote `index.json.bak-`, with the restored index still retrieving correctly; with an empty model, `/kb-list`, `/kb-stats` and `/kb-clear` worked while `/kb-add` and `/kb-search` still returned `未选择向量模型`; cache zero is a provider observation. The release-recommendation report records no issues in the author's daily use and says the six report findings from rc.5.11–rc.5.19 are closed, so it recommends production release.
+
+Linux tests, release bench, Windows x64 cross-compile and Wine smoke carry over from rc.5.19; the official assets only repackage the docs and package label. Exact bytes and SHA-256 are in the “Official assets” section below and in the GitHub Release.
+
+### Official assets (ov1.2.1-V)
+
+| Asset | Bytes | SHA-256 |
+|---|---:|---|
+| `FeatherAgent-ov1.2.1-V-windows-x64.zip` | 8,680,243 | `c8adeabd6dbe7f9b781abcf92cc7237b23bedf8c1db88e14eba9741ec78c356f` |
+| `FeatherAgent-ov1.2.1-V-windows-x64.manifest.json` | 10,731 | `331744700eff66bf08ac7a9c1db183444c51930878d1728604af886851c95bd6` |
+| `featheragent-core-ov1.2.1-V-linux-x64.tar.gz` | 8,405,350 | `d4760fa4230c75817bee5c1706b54641108434d8d5d5b9f4ed53addc2b5b4270` |
+| `featheragent-webui-ov1.2.1-V-linux-x64.tar.gz` | 1,071,984 | `7e34f40f786ef7cd94affe3e6a940078a7310747e544f12723020415c176c2e1` |
+| `featheragent-plugins-ov1.2.1-V-linux-x64.tar.gz` | 135,727 | `abee1310dfacaa7a4589ff065d62e1271115af0bfe094afa2c7442d7767cbd85` |
+| `featheragent-manifest-ov1.2.1-V-linux-x64.json` | 695 | `ed99ab7b24cde625ef704526555c6f7d5fd513fed61faf1467eebeec0ee47739` |
+
+Note: these are the final official packaging values. The `docs/` inside the package is a pre-hash snapshot (carrying the first packaging values); use the Release assets and repository docs for authoritative bytes and hashes.
 
 ## v1.2.1-rc.5.19 summary (tool-plugin prompt trimming; `/kb-clear`; cache-zero wording)
 

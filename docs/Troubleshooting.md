@@ -1,12 +1,12 @@
 # FeatherAgent Troubleshooting Guide
 
-> Applies to the **1.2.1-IV** official line on the `version121-IV` branch and to **1.2.1-rc.5.x** on `main`; current candidate **1.2.1-rc.5.19**. The official line ships the hardware-verified build `1.2.1-rc.4.11` unchanged, so `version` still reports `1.2.1-rc.4.11`; see the added rows for rc.5.19 tool-plugin prompt trimming / `/kb-clear` / KB preflight, rc.5.18 TUI metrics / prompt-prefix cache and rc.5.17 CPU-offload GPU enforcement and sidebar snapshot merge, rc.5.16 provider token usage / cache hit rate / accurate tok/s, rc.5.15 kb switches and sidebar persistence, rc.5.14 N81, rc.5.13 N80, rc.5.12 N78/N79, rc.5.11 spawn fast fail / `start_failures` / retrieval-first, rc.5.7 explicit `Child` close / spawn trace / Job diagnostics, rc.5.5 lifecycle hardening and rc.5.4 knowledge-base metadata. Chinese: [排查手册](排查手册.zh-CN.md).
+> Applies to the **1.2.1-V** official line on `version121-V`, the historical **1.2.1-IV** line on `version121-IV`, and **1.2.1-rc.5.x** on `main`; current release **ov1.2.1-V** (embedded `1.2.1-rc.5.19`). The 1.2.1-V line ships the hardware-verified `1.2.1-rc.5.19` build unchanged, so `version` still reports `1.2.1-rc.5.19`; 1.2.1-IV keeps `1.2.1-rc.4.11`. see the added rows for rc.5.19 tool-plugin prompt trimming / `/kb-clear` / KB preflight, rc.5.18 TUI metrics / prompt-prefix cache and rc.5.17 CPU-offload GPU enforcement and sidebar snapshot merge, rc.5.16 provider token usage / cache hit rate / accurate tok/s, rc.5.15 kb switches and sidebar persistence, rc.5.14 N81, rc.5.13 N80, rc.5.12 N78/N79, rc.5.11 spawn fast fail / `start_failures` / retrieval-first, rc.5.7 explicit `Child` close / spawn trace / Job diagnostics, rc.5.5 lifecycle hardening and rc.5.4 knowledge-base metadata. Chinese: [排查手册](排查手册.zh-CN.md).
 >
 > Purpose: separate a FeatherAgent defect from an environment problem with the smallest possible amount of evidence. When a report is filed with the three items in §1, most cases can be located without a reproduction.
 
 ## 1. Before filing an issue: three required items
 
-1. **Version** — the exact output of `featheragent version` (for example `FeatherAgent 1.2.1-rc.4.11 (contract 1.0)` on the 1.2.1-IV line).
+1. **Version** — the exact output of `featheragent version` (for example `FeatherAgent 1.2.1-rc.5.19 (contract 1.0)` on the 1.2.1-V line, or `1.2.1-rc.4.11` on the 1.2.1-IV line).
 2. **Environment readout** — `featheragent bench --json`, at least the `diagnostics` object: `platform`, `reliability`, `boot_gate_status` / `write_gate_status`, and the raw values. On a machine where bench cannot run, state the OS build, CPU/RAM, and whether a real-time antivirus is active.
 3. **The failing turn's full event log** — redirect `chat` stdout to a file and attach it. For TUI/WebUI, export the session JSONL from `data/sessions/<session>/` (or the workspace's `.featheagent` directory when the session is project-scoped).
 

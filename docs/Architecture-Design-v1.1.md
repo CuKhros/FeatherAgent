@@ -4,7 +4,7 @@
 >
 > History: v0.1 → v0.3 (review revisions) → v1.0 (baseline) → **v1.1**
 >
-> **Document status:** this is the **v1.1 design baseline** (2026-11-21). The implementation has since added provider plugins, `review-gate`, tool plugins, WebUI/TUI settings, the English binary editions and the 1.2.1-IV hardening line. For current behavior, use the [README](../README.md), [Verification Report](Verification-Report.md) and [Troubleshooting Guide](Troubleshooting.md); this document is kept for design rationale, not as a current feature list.
+> **Document status:** this is the **v1.1 design baseline** (2026-11-21). The implementation has since added provider plugins, `review-gate`, tool plugins, WebUI/TUI settings, the English binary editions, the 1.2.1-IV hardening line and the 1.2.1-V official line. For current behavior, use the [README](../README.md), [Verification Report](Verification-Report.md) and [Troubleshooting Guide](Troubleshooting.md); this document is kept for design rationale, not as a current feature list.
 > This English edition mirrors the structure of the full Chinese design and summarizes its decisions. The Chinese edition ([FeatherAgent架构设计文档-v1.1.zh-CN.md](FeatherAgent架构设计文档-v1.1.zh-CN.md)) remains the detailed reference for tables and rationale.
 
 ## Revision notes (v1.0 → v1.1)

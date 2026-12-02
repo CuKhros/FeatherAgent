@@ -1,6 +1,12 @@
 # Changelog
 
-Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-V** line (`version121-V`, release `ov1.2.1-V`) keeps the hardware-tested `1.2.1-rc.5.19` build. The older **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps `1.2.1-rc.4.11`; new feature work continues on `main`.
+
+## [ov1.2.1-V] - 2026-12-03
+
+### Release
+- The 1.2.1-V official line ships from `version121-V`. The package label is `ov1.2.1-V`; the embedded binary version stays `1.2.1-rc.5.19`, the hardware-verified build, with no code change.
+- The rc.5.19 hardware reports passed tool-context trimming, `/kb-clear` on empty and populated libraries, the KB preflight boundary and the cache-zero tooltip; the release-recommendation report recommends production release.
 
 ## [1.2.1-rc.5.19] - 2026-12-02
 

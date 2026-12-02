@@ -65,7 +65,7 @@
 | 平台 | 架构 | 构建方式 | 发布形态 | 当前状态 |
 |---|---|---|---|---|
 | Linux x64 | x86_64 | 原生 `cargo` / `scripts/build-linux.sh` | 三产物 tar.gz | **已实测**（自动化测试、TUI PTY、WebUI、mock/Ollama 联调） |
-| Windows x64 | x86_64 | mingw-w64 交叉编译 / `scripts/build-windows.sh` | 10 exe 单 zip（5 中文 + 5 英文 `-en`） | **已实测**（v1.1.9 真机；rc.4.2–rc.4.11 已复测；1.2.1-IV 正式线即由此代码发布） |
+| Windows x64 | x86_64 | mingw-w64 交叉编译 / `scripts/build-windows.sh` | 10 exe 单 zip（5 中文 + 5 英文 `-en`） | **已实测**（v1.1.9 真机；rc.4.2–rc.5.19 已复测；**1.2.1-V** 正式线即由此代码发布） |
 | Linux arm64 | aarch64 | 未提供构建脚本 | 无 | 未支持、未实测 |
 | Windows arm64 | aarch64 | 未提供构建脚本 | 无 | 未支持、未实测 |
 | Windows x86 | i686 | 未提供构建脚本 | 无 | 未支持、未实测 |
@@ -161,7 +161,7 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 - **[总体设计 v1.1](docs/FeatherAgent架构设计文档-v1.1.zh-CN.md)** —— v1.1 设计基线（含 v1.0 → v1.1 修订说明、勘误 R1、技术清单、路线图与风险对策）；当前实现状态以 README 与验证报告为准
 - **[验证报告](docs/验证报告.zh-CN.md)** —— 测试矩阵、实测门禁数字、已修缺陷、未测项与偏差
 - **[前端契约 · Wire Format](docs/前端契约-WireFormat.zh-CN.md)** —— 4 字节小端长度 + MsgPack/JSON、端点发现、握手顺序、错误码
-- **[v1.2.1-rc.5.19 变更说明](docs/v1.2.1-rc.5.19-变更说明.zh-CN.md)** —— 关闭 `tool` 插件后，工具清单只保留 `kb.*`，系统提示删除全部通用工具规则；`/kb-clear` 先备份旧索引再清空；不依赖 embedding 的 KB 命令跳过模型预检；WebUI 解释 provider 上报的缓存 0。归档两份 rc.5.18 报告（索引 52）。N72 仍开放；预写 `plugin_settings.kb.*` 仍是未决项（[English](docs/v1.2.1-rc.5.19-Changes.md)）
+- **[v1.2.1-rc.5.19 变更说明](docs/v1.2.1-rc.5.19-变更说明.zh-CN.md)** —— 关闭 `tool` 插件后，工具清单只保留 `kb.*`，系统提示删除全部通用工具规则；`/kb-clear` 先备份旧索引再清空；不依赖 embedding 的 KB 命令跳过模型预检；WebUI 解释 provider 上报的缓存 0。归档两份 rc.5.18 与两份 rc.5.19 报告（索引 54）。N72 仍开放；预写 `plugin_settings.kb.*` 仍是未决项（[English](docs/v1.2.1-rc.5.19-Changes.md)）
 - **[v1.2.1-rc.5.18 变更说明](docs/v1.2.1-rc.5.18-变更说明.zh-CN.md)** —— 中英文 TUI 右侧栏新增 tok/s、耗时、输入/输出/缓存 token 与命中率。动态 task_state、技能、记忆与摘要卡从合并的 system 块移入 `[runtime_context]` user 消息，Ollama 因此能跨轮复用 system + tools 前缀；缓存字段覆盖原生 Ollama、OpenAI 兼容、DeepSeek 兼容与 llama.cpp/LM Studio `timings`。归档 rc.5.17 报告（索引 50）。N72 仍开放；真机第二轮缓存命中仍待验证（[English](docs/v1.2.1-rc.5.18-Changes.md)）
 - **[v1.2.1-rc.5.17 变更说明](docs/v1.2.1-rc.5.17-变更说明.zh-CN.md)** —— CPU 分担**关闭**时改为 Ollama 原生 `num_gpu:999`（用 GPU 或失败），不再省略放置参数；只有显式开启才发 `num_gpu:0` + `keep_alive:-1`。`sidebar.json` 与磁盘旧指标合并、压缩时保留，并对 Windows 文件锁写入重试三次、失败可见。归档 rc.5.16 报告（索引 49）。N72 仍开放；真机 GPU 放置与 +9～10% tok/s 残留仍待验证（[English](docs/v1.2.1-rc.5.17-Changes.md)）
 - **[v1.2.1-rc.5.16 变更说明](docs/v1.2.1-rc.5.16-变更说明.zh-CN.md)** —— 改为 provider 上报的**输入 / 输出 / 缓存** token 与**缓存命中率**；tok/s 按 `eval_count / eval_duration` 计算，`elapsed_ms` 改为整轮模型请求墙钟；中英文 WebUI 侧栏显示四项数据，侧栏快照跨回合合并且提前落盘。归档 rc.5.15 Windows 复测与 tok/s 更正（索引 48）。N72 仍开放；CPU 分担证据仍被真机沙箱阻塞（[English](docs/v1.2.1-rc.5.16-Changes.md)）
@@ -220,6 +220,8 @@ scripts/build-linux.sh                                  # 版本门禁 + --locke
 > 文档中所有「目标值」必须经 Spike / 阶段门禁实测后回填，未测不写数字。
 
 ## 状态
+
+**`ov1.2.1-V` 是 1.2.1-V 正式线**，由 `version121-V` 分支上的 rc.5.19 真机验证代码构建；包标签为 `ov1.2.1-V`，二进制内嵌版本仍是 `1.2.1-rc.5.19`。rc.5.19 报告已通过空库/非空库 `/kb-clear`、KB 预检与工具上下文裁剪；发布建议报告记录了作者侧日常使用通过。正式 Windows 包为 **8,680,243 B**，SHA-256 `c8adeabd6dbe7f9b781abcf92cc7237b23bedf8c1db88e14eba9741ec78c356f`；Linux core 为 **8,405,350 B**。详见[验证报告](docs/验证报告.zh-CN.md)。
 
 `v1.2.1-rc.5.19` 跟进两份 rc.5.18 报告。关闭 `tool` 插件后，所有非 `kb.*` 工具被过滤，系统提示里的通用工具段也被移除；mock 夹具从 `system=1011 / tools=1077` 降到 `system=674 / tools=189`，只剩 `kb.search`。`/kb-clear` 先备份非空索引再清空；`kb-list`、`kb-stats`、`kb-remove`、`kb-clear`、`kb-export`、`kb-import` 不再要求 embedding 模型。WebUI 会说明 provider 上报的 `cached_tokens=0` 可能是未命中，也可能是 provider 未提供缓存统计。CI 于 2026-12-02T12:19:35Z 通过（fmt、Clippy、版本与英文 UI 检查）；Linux **295 项、294 通过、1 ignored**。release bench 三连（内核 2,674,016 B）：热启动 P50 1.167 / 1.158 / 1.174 ms，冷启动 1.945 / 3.176 / 2.216 ms，RSS 3,584 KiB，写入 P95 2.694 / 2.704 / 2.704 µs，RPC P95 0.0256 / 0.0263 / 0.0296 ms，8/8 门禁。Windows x64：10 个 exe，内核 2,419,200 B（SHA-256 `ac3a0e69cddd1726bf8559f3b601b25401408ca5b5018fb6e7ba380e83bec21b`），仅系统 DLL；包 8,677,651 B（SHA-256 `c185d4ed1628ef9ce5f5eecf063ca1f1c52cb14833116a84f0efa58c3fa19bf0`），manifest 10,955 B。Wine 6.0.3 冒烟通过 version/doctor/serve/chat 与包内 WebUI；关闭 `tool` 实测 `system 1011 → 674` / `tools 889 → 189`；三次 bench 为 6/8（cold-spawn 与 RSS 红，boot 与 write 通过）。N72 仍开放；预写 `plugin_settings.kb.*` 与真机缓存命中仍待验证。
 

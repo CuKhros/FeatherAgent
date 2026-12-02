@@ -1,6 +1,12 @@
 # Changelog
 
-格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
+格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-V** 正式线（`version121-V`，Release `ov1.2.1-V`）保留真机验证过的 `1.2.1-rc.5.19` 构建；**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）继续保留 `1.2.1-rc.4.11` 构建；新功能在 `main` 上继续推进。
+
+## [ov1.2.1-V] - 2026-12-03
+
+### 发布
+- 1.2.1-V 正式线从 `version121-V` 分支发布；包标签为 `ov1.2.1-V`，二进制内嵌版本仍是 `1.2.1-rc.5.19`，即真机验证过的 rc.5.19 构建，未改代码。
+- rc.5.19 真机报告通过工具上下文裁剪、`/kb-clear`（空库与非空库）、KB 预检边界与缓存 0 tooltip；发布建议报告结论为可以正式发布。
 
 ## [1.2.1-rc.5.19] - 2026-12-02
 
