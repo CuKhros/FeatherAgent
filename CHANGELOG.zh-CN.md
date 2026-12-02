@@ -2,6 +2,33 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.17] - 2026-12-02
+
+### 变更
+- **CPU 分担关闭 = 用 GPU 或失败。** `cpu_offload=false` 时 Ollama 原生 `/api/embed` 发送 `options.num_gpu:999`，不再省略放置参数、让 Ollama 静默把向量模型放到 CPU；`cpu_offload=true` 仍发送 `options.num_gpu:0` + `keep_alive:-1`。HTTP 错误若包含 GPU / VRAM / memory / offload，追加可读提示：“CPU 分担已关闭，已要求全部层上 GPU”。
+- kb 插件设置说明同步写清两个方向：关闭 = 全量上 GPU 或显式失败；开启 = CPU + `keep_alive:-1`。
+- `sidebar.json` 落盘改为把当前快照合并到磁盘旧文件，而不是直接覆盖；回合组装的基础写入不再抹掉已有指标。
+- 上下文压缩改为原地更新 `stats` / `cards` / `task_state` / `turns` / `model` / `compacted`，保留 `tok_s` / `tokens` / `elapsed_ms` / token 字段。
+- 侧栏写入遇到 Windows 文件锁时以 30 ms 间隔重试三次；仍失败向 stderr 打印 `[sidebar] 写入 … 失败（已重试 3 次）`，不再静默消失。
+- 某轮 provider 没有回传用量时，指标字段写为 `null`，不残留上一轮数字。
+
+### 修复
+- rc.5.16 报告的四份 `sidebar.json` 仍缺少全部指标；压缩覆盖、磁盘替换与静默写失败三条路径已关闭。
+- CPU 分担开关与实际 Ollama 放置不一致：省略 `num_gpu` 可能让向量模型全程跑 CPU；现在请求变成显式 GPU 约束。
+
+### 验证
+- Linux：**288 项、287 通过、1 ignored**（lib 118；plugin 40；plugin-en 40；kernel 5；TUI 6；WebUI 7；WebUI-en 7；golden 2；integration 56 passed / 1 ignored；plugin lifecycle 7）。`scripts/ci.sh` 通过，CI 于 `2026-12-02T07:29:44Z` 结束。
+- release bench（内核 **2,674,464 B**，三连跑）：热启动 P50 **1.443 / 1.410 / 1.416 ms**，P90 **1.469 / 1.446 / 1.876 ms**；冷启动 P50 **9.159 / 8.497 / 9.638 ms**；RSS **2,048 / 1,920 / 1,920 KiB**；写入 P95 **16.624 / 20.310 / 19.910 µs**；组装 P95 **0.180 / 0.179 / 0.209 ms**；RPC P95 **0.163 / 0.125 / 0.163 ms**；三次 **8/8** 门禁。宿主 `cpu_load_pct=95 / 95 / 91`、`reliability:"low"`、boot/write 标签 `advisory`，原始值仍在严格阈值内。
+- Windows x64：**10 个 exe**；内核 **2,419,712 B**，SHA-256 `2608d1a9681e7467d9f819b7057a60701a14d4cc6dee4433a69e0614d646f3ac`；仅系统 DLL 导入。包 **8,649,339 B**，SHA-256 `94c5c528fc08e668a79e994cb46372e6dd3b81137ce9b7e964a454e04c9c39b2`；manifest **10,955 B**，SHA-256 `695d9959359384cd3aaa9632b48ba7ab96bdbe03c7f03c651ed7caa610a4c551`；9 个 docs 文件、10 个 exe、无 stub。
+- Wine 6.0.3 冒烟：`version`、`serve ready`、`chat TOKEN_USAGE_TEST` 均通过；侧栏含 `input_tokens:1000`、`output_tokens:500`、`cached_tokens:750`、`cache_hit_pct:75.0`、`tok_s:100.0`、`elapsed_ms:28`；包内 WebUI 提供四项标签。三次 `bench --json` 各 **5/8**；Wine 下 boot、cold-spawn 与 RPC P95（**1.3420 / 1.2284 / 1.3323 ms**）红。仅冒烟，不是 Windows 结论。
+- Linux 包：core **8,379,375 B** / `f44dd2ea814633e146de9fa23e7803ba41aca0a054570f35c10e7f206a88d415`；WebUI **1,048,042 B** / `9558fa5d0166dc1816aa781ea75e6b3d28f726cdd4164edb5d748422b9fe9c1d`；plugins **126,534 B** / `6b8587464afd8cdf2b01000244583cc8c7cc5623fb6a535fcf1b1f3df87f5489`；manifest **711 B** / `ece7f98757bbb8fd03face3bd5f814e15a528a0fdbb63bfc70528b8566964341`。
+
+### 备注
+- CPU 放置只在请求形态与测试层面验证；仍需真实 Windows + Ollama 确认：关闭开关时 `ollama ps` 显示 GPU；显存不足时返回失败而不是转 CPU。
+- rc.5.16 的 tok/s 残留偏差（+9～10%）本版不修。
+- 缓存命中率仍需真实同会话多轮、`cached_tokens > 0` 的场景。
+- N72 仍开放。归档 rc.5.16 Windows 复测；精选报告索引 49 份。
+
 ## [1.2.1-rc.5.16] - 2026-12-02
 
 ### 新增

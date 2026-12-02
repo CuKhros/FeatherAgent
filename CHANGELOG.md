@@ -2,6 +2,33 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.17] - 2026-12-02
+
+### Changed
+- **CPU offload off now means GPU or fail.** Ollama native `/api/embed` sends `options.num_gpu:999` when `cpu_offload=false`; it no longer omits placement and lets Ollama silently put the embedding model on CPU. `cpu_offload=true` still sends `options.num_gpu:0` + `keep_alive:-1`. HTTP errors that mention GPU/VRAM/memory/offload now append a readable “CPU offload is off, all layers were required on GPU” hint.
+- The kb plugin setting description now states both directions: off = full GPU or explicit failure; on = CPU + `keep_alive:-1`.
+- `sidebar.json` persistence merges the current snapshot over the existing disk file instead of replacing it. A basic turn-assembly write can no longer erase earlier metrics.
+- Context compaction now updates `stats` / `cards` / `task_state` / `turns` / `model` / `compacted` in place, preserving `tok_s` / `tokens` / `elapsed_ms` / token fields.
+- Sidebar writes retry three times with a 30 ms gap on Windows file locks; a permanent failure prints `[sidebar] 写入 … 失败（已重试 3 次）` to stderr instead of disappearing.
+- A turn with no provider usage clears the metric fields to `null`; stale numbers from the previous turn are not left on screen.
+
+### Fixed
+- The rc.5.16 report's four `sidebar.json` files still lacked every metric. The compaction overwrite, disk-replace and silent write-failure paths are closed.
+- CPU offload looked enabled/disabled inconsistently with actual Ollama placement: omitting `num_gpu` could run the embedding model entirely on CPU. The request is now an explicit GPU constraint.
+
+### Validation
+- Linux: **288 tests, 287 passed, 1 ignored** (lib 118; plugin 40; plugin-en 40; kernel 5; TUI 6; WebUI 7; WebUI-en 7; golden 2; integration 56 passed / 1 ignored; plugin lifecycle 7). `scripts/ci.sh` passed; CI finished `2026-12-02T07:29:44Z`.
+- Release bench (kernel **2,674,464 B**; three runs): warm P50 **1.443 / 1.410 / 1.416 ms**, P90 **1.469 / 1.446 / 1.876 ms**; cold P50 **9.159 / 8.497 / 9.638 ms**; RSS **2,048 / 1,920 / 1,920 KiB**; write P95 **16.624 / 20.310 / 19.910 µs**; assemble P95 **0.180 / 0.179 / 0.209 ms**; RPC P95 **0.163 / 0.125 / 0.163 ms**; all **8/8** gates. Host `cpu_load_pct=95 / 95 / 91`, `reliability:"low"`, boot/write labels `advisory`; raw values stayed inside the strict limits.
+- Windows x64: **10 exes**; kernel **2,419,712 B**, SHA-256 `2608d1a9681e7467d9f819b7057a60701a14d4cc6dee4433a69e0614d646f3ac`; only system DLL imports. Package **8,649,339 B**, SHA-256 `94c5c528fc08e668a79e994cb46372e6dd3b81137ce9b7e964a454e04c9c39b2`; manifest **10,955 B**, SHA-256 `695d9959359384cd3aaa9632b48ba7ab96bdbe03c7f03c651ed7caa610a4c551`; 9 docs files, 10 exes, no stub.
+- Wine 6.0.3 smoke: `version` / `serve ready` / `chat TOKEN_USAGE_TEST` all pass; sidebar has `input_tokens:1000`, `output_tokens:500`, `cached_tokens:750`, `cache_hit_pct:75.0`, `tok_s:100.0`, `elapsed_ms:28`; packaged WebUI serves the four labels. Three `bench --json` runs are **5/8**; boot, cold-spawn and RPC P95 (**1.3420 / 1.2284 / 1.3323 ms**) are red under Wine. Smoke only, not a Windows conclusion.
+- Linux packages: core **8,379,375 B** / `f44dd2ea814633e146de9fa23e7803ba41aca0a054570f35c10e7f206a88d415`; WebUI **1,048,042 B** / `9558fa5d0166dc1816aa781ea75e6b3d28f726cdd4164edb5d748422b9fe9c1d`; plugins **126,534 B** / `6b8587464afd8cdf2b01000244583cc8c7cc5623fb6a535fcf1b1f3df87f5489`; manifest **711 B** / `ece7f98757bbb8fd03face3bd5f814e15a528a0fdbb63bfc70528b8566964341`.
+
+### Notes
+- CPU placement is verified at request-shape/test level; a real Windows + Ollama run must confirm `ollama ps` shows GPU when the switch is off, and a VRAM-shortage failure instead of CPU fallback.
+- The rc.5.16 residual tok/s overhead (+9–10%) is not changed.
+- Cache hit rate still needs a real same-session multi-turn test with `cached_tokens > 0`.
+- N72 remains open. Archived the rc.5.16 Windows retest; the curated report index is now 49.
+
 ## [1.2.1-rc.5.16] - 2026-12-02
 
 ### Added

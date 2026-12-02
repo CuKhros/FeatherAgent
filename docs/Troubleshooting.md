@@ -1,6 +1,6 @@
 # FeatherAgent Troubleshooting Guide
 
-> Applies to the **1.2.1-IV** official line on the `version121-IV` branch and to **1.2.1-rc.5.x** on `main`; current candidate **1.2.1-rc.5.16**. The official line ships the hardware-verified build `1.2.1-rc.4.11` unchanged, so `version` still reports `1.2.1-rc.4.11`; see the added rows for rc.5.16 provider token usage / cache hit rate / accurate tok/s, rc.5.15 kb switches and sidebar persistence, rc.5.14 N81, rc.5.13 N80, rc.5.12 N78/N79, rc.5.11 spawn fast fail / `start_failures` / retrieval-first, rc.5.7 explicit `Child` close / spawn trace / Job diagnostics, rc.5.5 lifecycle hardening and rc.5.4 knowledge-base metadata. Chinese: [排查手册](排查手册.zh-CN.md).
+> Applies to the **1.2.1-IV** official line on the `version121-IV` branch and to **1.2.1-rc.5.x** on `main`; current candidate **1.2.1-rc.5.17**. The official line ships the hardware-verified build `1.2.1-rc.4.11` unchanged, so `version` still reports `1.2.1-rc.4.11`; see the added rows for rc.5.17 CPU-offload GPU enforcement and sidebar snapshot merge, rc.5.16 provider token usage / cache hit rate / accurate tok/s, rc.5.15 kb switches and sidebar persistence, rc.5.14 N81, rc.5.13 N80, rc.5.12 N78/N79, rc.5.11 spawn fast fail / `start_failures` / retrieval-first, rc.5.7 explicit `Child` close / spawn trace / Job diagnostics, rc.5.5 lifecycle hardening and rc.5.4 knowledge-base metadata. Chinese: [排查手册](排查手册.zh-CN.md).
 >
 > Purpose: separate a FeatherAgent defect from an environment problem with the smallest possible amount of evidence. When a report is filed with the three items in §1, most cases can be located without a reproduction.
 
@@ -134,8 +134,11 @@ A: No. Unknown values are deliberately `null` and rendered as `—`; they are no
 **Q: The hit rate looks impossible, or cached is larger than input.**
 A: The kernel clamps cached to input before computing `cached / input × 100`. If a provider reports cached independently, the displayed rate is capped at 100%; the raw provider frame is still the place to check for a provider-side inconsistency.
 
+**Q: CPU offload is off, but `ollama ps` shows the embedding model on CPU.**
+A: rc.5.17 and later send `options.num_gpu:999` on Ollama native `/api/embed` when the switch is off, so Ollama must fully offload to GPU or fail. If it still shows `100% CPU`, first check that the build is rc.5.17+ and the kernel was restarted after saving; then capture the `/api/embed` request body (a local proxy is enough) and `ollama ps`. If VRAM is insufficient, the expected result is a readable failure with the CPU-offload-off hint, not a successful CPU build. For OpenAI-compatible endpoints there is no per-request placement field; the switch only controls Ollama native requests.
+
 **Q: The sidebar is empty after switching sessions or restarting.**
-A: It restores from `data/sessions/<id>/sidebar.json`. If that file was deleted, the session directory was cleaned, or the session is new, it shows “no snapshot yet”. A message or context assembly rewrites it; a write failure never blocks chat. rc.5.16 writes the file after metrics and before `chat.finished`, so even a CLI that exits immediately should leave a complete snapshot. If the file exists but lacks `input_tokens` / `cached_tokens` / `cache_hit_pct`, the provider did not report them (`null`) rather than the fields being dropped.
+A: It restores from `data/sessions/<id>/sidebar.json`. If that file was deleted, the session directory was cleaned, or the session is new, it shows “no snapshot yet”. A message or context assembly rewrites it; a write failure never blocks chat. rc.5.16 writes the file after metrics and before `chat.finished`, so even a CLI that exits immediately should leave a complete snapshot. rc.5.17 merges the current snapshot over the existing file, so a basic turn-assembly write cannot erase earlier metrics, and compaction preserves them. If the file exists but lacks `input_tokens` / `cached_tokens` / `cache_hit_pct`, the provider did not report them (`null`) rather than the fields being dropped. If the write itself fails, stderr contains `[sidebar] 写入` after three retries.
 
 ## 7. What not to report
 

@@ -559,6 +559,24 @@ pub fn normalize_workspace_name(name: &str) -> Result<String, String> {
     Ok(n.to_string())
 }
 
+/// 侧栏快照落盘前的合并：以磁盘旧快照为底，再用内存快照覆盖。
+///
+/// 这样即使内存快照暂时只有 `stats/cards/turns`（例如刚完成压缩、或某次
+/// provider 没有回传 metrics），上一轮已落盘的 `tok_s/input_tokens/...` 也不会
+/// 被一次基础写入抹掉。字段真正变成 `null` 时仍以内存值为准，避免展示过期数据。
+fn merge_sidebar_snapshot(existing: Option<Value>, current: &Value) -> Value {
+    let mut out = match existing {
+        Some(Value::Object(m)) => Value::Object(m),
+        _ => Value::Object(serde_json::Map::new()),
+    };
+    if let (Some(dst), Some(src)) = (out.as_object_mut(), current.as_object()) {
+        for (k, v) in src {
+            dst.insert(k.clone(), v.clone());
+        }
+    }
+    out
+}
+
 impl Kernel {
     pub fn new(paths: Paths, cfg: Config, force: bool) -> Result<Arc<Self>, String> {
         paths
@@ -1064,11 +1082,26 @@ impl Kernel {
     /// 输入、缓存与命中率来自 provider 的 prompt 用量字段。缺失时保留 `null`，
     /// 前端显示 `—`，不能把“未知”伪装成 0。
     fn apply_model_metrics(&self, session: &Arc<Session>, metrics: Option<&ModelMetrics>) {
-        let Some(m) = metrics else { return };
         let mut snap = session.snapshot.write();
         if snap.is_null() {
             *snap = json!({});
         }
+        let Some(m) = metrics else {
+            // provider 本轮没有回传用量：清空为“未知”，不能继续展示上一轮的数字。
+            for key in [
+                "tokens",
+                "output_tokens",
+                "input_tokens",
+                "cached_tokens",
+                "cache_hit_pct",
+                "elapsed_ms",
+                "tok_s",
+                "tok_s_estimated",
+            ] {
+                snap[key] = Value::Null;
+            }
+            return;
+        };
         snap["tokens"] = json!(m.output_tokens);
         snap["output_tokens"] = json!(m.output_tokens);
         snap["input_tokens"] = json!(m.input_tokens);
@@ -1092,19 +1125,37 @@ impl Kernel {
     }
 
     pub fn persist_sidebar(&self, session: &Session) {
-        let mut snap = session.snapshot.read().clone();
-        if !snap.is_object() {
+        let current = session.snapshot.read().clone();
+        if !current.is_object() {
             return;
         }
+        // 先与磁盘旧快照合并，避免一次只含 stats 的写入把上一轮用量抹掉。
+        let mut snap = merge_sidebar_snapshot(self.load_persisted_sidebar(&session.id), &current);
         snap["persisted_ms"] = json!(now_ms());
         let path = self.sidebar_path(&session.id);
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
+        let Ok(bytes) = serde_json::to_vec_pretty(&snap) else {
+            return;
+        };
         // 侧栏是缓存，不是审计数据：直接覆盖，避免 Windows 上 rename 覆盖已存在文件
-        // 被安全软件/沙箱拦截。写失败不阻塞对话，下一次回合会再写。
-        if let Ok(bytes) = serde_json::to_vec_pretty(&snap) {
-            let _ = std::fs::write(path, bytes);
+        // 被安全软件/沙箱拦截。Windows 文件锁常是瞬时的，重试三次；仍失败时留下
+        // stderr 诊断，不能再静默丢掉指标。
+        let mut last_err = None;
+        for attempt in 0..3 {
+            match std::fs::write(&path, &bytes) {
+                Ok(()) => return,
+                Err(e) => {
+                    last_err = Some(e);
+                    if attempt < 2 {
+                        std::thread::sleep(Duration::from_millis(30));
+                    }
+                }
+            }
+        }
+        if let Some(e) = last_err {
+            eprintln!("[sidebar] 写入 {} 失败（已重试 3 次）: {e}", path.display());
         }
     }
 
@@ -2130,14 +2181,19 @@ impl Kernel {
             .ctx
             .assemble(&events, &profile, &tools, &s.locked_skills, &[])
         {
-            *s.snapshot.write() = json!({
-                "stats": assembled.stats,
-                "cards": assembled.summary_cards,
-                "task_state": assembled.task_state,
-                "turns": events.len(),
-                "model": cfg.model,
-                "compacted": true,
-            });
+            {
+                // 不要整对象覆盖：压缩后仍要保留最近一轮的 token/tok-s 指标。
+                let mut snap = s.snapshot.write();
+                if !snap.is_object() {
+                    *snap = json!({});
+                }
+                snap["stats"] = json!(assembled.stats);
+                snap["cards"] = json!(assembled.summary_cards);
+                snap["task_state"] = json!(assembled.task_state);
+                snap["turns"] = json!(events.len());
+                snap["model"] = json!(cfg.model);
+                snap["compacted"] = json!(true);
+            }
             self.persist_sidebar(&s);
             self.emit(
                 id,
@@ -4333,6 +4389,38 @@ fn empty_tool_name_correction() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sidebar_merge_keeps_existing_metrics_when_current_is_basic() {
+        let old = json!({
+            "stats": {"total_tokens": 1},
+            "tok_s": 42.5,
+            "input_tokens": 1000,
+            "output_tokens": 500,
+            "persisted_ms": 1
+        });
+        let current = json!({
+            "stats": {"total_tokens": 2},
+            "cards": [],
+            "turns": 4,
+            "model": "qwen3.5:4b"
+        });
+        let merged = merge_sidebar_snapshot(Some(old), &current);
+        assert_eq!(merged["stats"]["total_tokens"], 2);
+        assert_eq!(merged["turns"], 4);
+        assert_eq!(merged["tok_s"], 42.5);
+        assert_eq!(merged["input_tokens"], 1000);
+        assert_eq!(merged["output_tokens"], 500);
+    }
+
+    #[test]
+    fn sidebar_merge_null_clears_stale_metrics() {
+        let old = json!({"tok_s": 42.5, "input_tokens": 1000});
+        let current = json!({"tok_s": null, "input_tokens": null});
+        let merged = merge_sidebar_snapshot(Some(old), &current);
+        assert!(merged["tok_s"].is_null());
+        assert!(merged["input_tokens"].is_null());
+    }
 
     #[test]
     fn default_tools_advertise_fs_list_for_directory_queries() {

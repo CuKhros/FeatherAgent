@@ -1,6 +1,6 @@
 # FeatherAgent 前端契约 · Wire Format v1.0
 
-> 适用版本：FeatherAgent **1.2.1-rc.5.16**（契约 API `1.0`）
+> 适用版本：FeatherAgent **1.2.1-rc.5.17**（契约 API `1.0`）
 > 本文描述**真正在线上传输的字节**，不是设计草案。任何第三方前端（Python / Node / Go / C# / WebSocket 桥）都应按本文实现，不要再靠试错猜测分帧。
 
 ## 1. 传输端点
@@ -380,6 +380,7 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 - 1.2.1-rc.4.9：没有新增帧、端点、事件类型或错误码。`review.warn` 仍是既有事件，payload 增量携带 `source`、`kind`、`model`、`retry`（旧客户端可忽略）。provider 插件的流式 `done` 现在带完整 `text` 与可选 `warn`；这是内核与内置插件之间的协议，不是前端 wire 字段。`review.verdict` 字段不变；N43 与 N45 是解析/提示词行为，不是 wire 变更。
 - 1.2.1-rc.4.8：没有新增帧、端点、事件类型或错误码。`chat.send` 返回值在 `session`、`accepted`、`turn` 之外新增 `run`（u64）；`chat.finished.payload` 新增 `run`（u64），都是增量。订阅共享事件流的客户端应忽略 `run` 不是自己那次 `chat.send` 的 `chat.finished`；否则被强杀的旧回合可能被当成自己的 `stopped` 结果。`session.create` 现在可能先取消同会话旧 holder（属于其他连接）再接管；这是行为修正，不是新方法。
 - 1.2.1-rc.4.7：没有新增帧、端点、事件类型或错误码。`permission_denied` 的 `tool.result` 新增 `hint` 字符串，提示模型不要重复调用同一工具、改用文字完成；旧客户端可忽略。judge evidence 的接受条件只是语义调整（6 个汉字 / 3 个英文词 / 10 个 ASCII 字母数字字符），`review.verdict` 字段不变。数学推导要求是系统提示文本，不是 wire 变更。
+- 1.2.1-rc.5.17：没有新增帧、端点、事件类型、错误码或字段。`plugin.settings.kb.cpu_offload` 语义收紧：`false` 时插件向 Ollama 原生 `/api/embed` 发送 `options.num_gpu:999`（全量上 GPU，显存不足直接失败）；`true` 时仍发送 `options.num_gpu:0` + `keep_alive:-1`。这是插件内部请求，不是前端 wire 变更。`sidebar.json` 改为把当前快照合并到磁盘旧文件上，压缩时保留指标；某轮 provider 没有回传用量时写入 `null`；`ctx.inspect` / `session.resume` 的结构不变。
 - 1.2.1-rc.5.16：没有新增帧、端点、事件类型或错误码。`model.done.payload` 增量携带可选 `usage` 对象：`input_tokens`、`output_tokens`、`cached_tokens`、`eval_duration_ns`、`total_duration_ns`（均为 u64；缺失表示未知，不是 0）。`ctx.inspect` / `session.resume` 的 `snapshot` 增量携带 `input_tokens`、`output_tokens`、`cached_tokens`、`cache_hit_pct`（一位小数）与 `tok_s_estimated`（布尔）；`tokens` 仍是输出 token 的别名。provider 提供 `eval_count / eval_duration` 时 `tok_s` 按它计算；没有时标记为估算，WebUI 显示 `≈`。`elapsed_ms` 改为整轮模型请求墙钟，包含思考阶段，但不含上下文组装、工具执行与 review。`data/sessions/<id>/sidebar.json` 与 snapshot 一致，在 metrics 写入后、`chat.finished` 之前落盘；字段缺失表示未知（`null`/`—`），不是被丢掉。OpenAI 兼容 provider 请求新增 `stream_options.include_usage`，属于插件内部协议，不是前端 wire 变更。
 - 1.2.1-rc.5.15：没有新增帧、端点、事件类型或错误码。`model.done.payload` 增量增加可选 `eval_count`（u64，Ollama 的 `eval_count` 或 OpenAI 兼容的 `usage.completion_tokens`）；不返回时前端不得推断为 0。`ctx.inspect` / `session.resume` 的 `snapshot` 增量增加 `tokens`、`elapsed_ms`、`tok_s`（保留一位小数），旧客户端可忽略。`plugin.settings` 的 kb 声明新增 `prefer_search` 与 `cpu_offload` 两个布尔项，仍走既有 schema/values 形状。每个会话的 `data/sessions/<id>/sidebar.json` 是本地 UI 缓存，不是 wire 消息；文件包含完整 snapshot 与 `persisted_ms`，由内核在上下文组装、回合结束和压缩后覆盖写入，读取失败时前端显示“尚无快照”。
 - 1.2.1-rc.5.14：新增 `plugin.recover` JSON-RPC 方法（无参数）。成功返回 `{ok, killed, probe}`；三种 spawn 变体仍全失败时返回 `{ok:false, killed, probe, error}`；`killed` 为回收的存活插件进程数。它是破坏性动作：会终止所有插件（含 provider/storage），正在生成的回答可能中断。帧、端点、事件类型与错误码均未变化；前端应把它作为带确认的显式用户动作，而不是自动重试钩子。

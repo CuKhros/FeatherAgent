@@ -1,8 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.16 · Windows x64 测试说明
+# FeatherAgent v1.2.1-rc.5.17 · Windows x64 测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.5.16-windows-x64.zip`
-> 二进制内嵌版本：`1.2.1-rc.5.16`。本包包含插件 TUI 命令转述、内置本地知识库（`kb`）与 provider 上报的侧栏 token 用量。
+> 被测包：`FeatherAgent-1.2.1-rc.5.17-windows-x64.zip`
+> 二进制内嵌版本：`1.2.1-rc.5.17`。本包包含插件 TUI 命令转述、内置本地知识库（`kb`）与 provider 上报的侧栏 token 用量。
 > Windows 结论仍以你的真机复测为准；Wine 6.0.3 结果只作启动/协议冒烟，不作 Windows 结论。
+> 说明：v1.2.1-rc.5.17 跟进 rc.5.16 真机复测与用户额外提出的 P0 问题：**CPU 分担关闭时，构建知识库仍可能把向量模型放到 CPU**。现在关闭时显式发送 `num_gpu:999`，要求 Ollama 全量上 GPU，显存不足就失败；只有显式开启时才发送 `num_gpu:0` + `keep_alive:-1`。侧栏快照改为与磁盘旧指标合并、压缩时保留指标，并对 Windows 文件锁写入重试三次，仍失败会打印可见错误。rc.5.16 说明保留在下一行。
 > 说明：v1.2.1-rc.5.16 跟进 rc.5.15 Windows 真机复测与 **tok/s 更正**。主报告因 `kb-add` 在写索引阶段被 `os error 5` 拒绝，没能走到 embedding，CPU 分担无法实测；`plugin.recover` 返回 `ok=false, killed=1`。更正报告确认旧侧栏 tok/s 偏高 1.6～2.1 倍：只算可见输出，且耗时排除思考阶段。本版改用 provider 的**输入 / 输出 / 缓存**计数并计算**缓存命中率**，tok/s 优先用 `eval_count / eval_duration`，`elapsed_ms` 改为整轮模型请求墙钟，且在 `chat.finished` 之前落盘 `sidebar.json`。rc.5.15 说明保留在下一行。
 > 说明：v1.2.1-rc.5.15 跟进 rc.5.14 五份真机报告。报告确认 N79 首启缓解与 70 分钟 / 736 点 100% `ok`；N81 `plugin.recover` 在本机沙箱失效形态下 recover 成功后 toggle/对话仍失败，因此本版**不宣称 N72/N81 根因修复**。本版在 kb 设置页新增 **“优先检索知识库”** 与 **“CPU 分担模式”** 两个开关；WebUI 右侧栏显示近似 **tok/s**，并把每个会话的侧栏快照写入 `data/sessions/<id>/sidebar.json`。rc.5.14 说明保留在下一行。
 > 说明：v1.2.1-rc.5.14 跟进 rc.5.13 真机复测。N79 首问缓解与“每批 ≤50”建议已确认：全新 `data/` 第一问可用，247 文件 / 1,434 块 / 21.91 MB 零崩溃建完。N72 仍**开放**，但已收窄到插件开关；WebUI 新增 **“修复通道”**，调用 `plugin.recover` 回收全部插件进程、清空死通道熔断并重新探测 spawn 通道，不必重启 FeatherAgent。这是恢复辅助，不是根因修复；旧 data 同内核两轮 soak 仍是判据。rc.5.13 说明保留在下一行。
@@ -28,7 +29,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.16\
+D:\FeatherAgent-1.2.1-rc.5.17\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -39,10 +40,10 @@ D:\FeatherAgent-1.2.1-rc.5.16\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.5.16` 后再操作。
+看到 `serve ready: 1.2.1-rc.5.17` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.16
+cd D:\FeatherAgent-1.2.1-rc.5.17
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -273,6 +274,14 @@ v1.2.1-rc.4 回归核对：
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
 
+v1.2.1-rc.5.17 回归核对：
+
+1. **CPU 分担关闭 = 用 GPU 或失败。** 使用 Ollama 原生 embedding，`CPU 分担模式` **关闭**，做一次 `/kb-add` 或 `/kb-search`；在 PowerShell 运行 `ollama ps`。向量模型必须显示 `100% GPU`（或仍使用显存的 GPU/CPU 分层），绝不能是 `100% CPU`。显存不足时必须返回“CPU 分担已关闭、已要求全部上 GPU”的新提示并失败，不能静默在 CPU 上跑完。记录 `PROCESSOR` 列与建库耗时。
+2. **CPU 分担开启仍正常。** 打开开关保存后重复一次；`ollama ps` 应显示向量模型在 CPU/内存侧、显存占用下降；请求带 `num_gpu:0` + `keep_alive:-1`。再关闭开关，确认下一次建库回到 GPU。
+3. **侧栏指标跨重启与压缩。** 完成一次对话，`data/sessions/<id>/sidebar.json` 必须含 `tok_s` / `tokens` / `elapsed_ms` / `input_tokens` / `output_tokens` / `cached_tokens`。重启 FeatherAgent 进入同一会话，侧栏应恢复同一组值。完成至少两轮后执行上下文压缩，确认 `ctx.inspect` 与 `sidebar.json` 仍保留这些值。
+4. **快照合并与失败可见。** 保留一份带指标的 `sidebar.json`，再发一轮，确认回合组装的基础写入不会抹掉指标。把该文件设为只读，对话仍应完成；stderr 应在三次重试后出现 `[sidebar] 写入`。
+5. **包完整性。** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.17-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
+
 v1.2.1-rc.5.16 回归核对：
 
 1. **provider token 与缓存命中率。** 用 Ollama 原生完成一次对话（模型需上报 `prompt_eval_count` / `prompt_eval_cached_count` / `eval_count` / `eval_duration`）。WebUI 右侧栏必须显示 `输入 / 输出 / 缓存 / 命中率`；输出 token 应与 Ollama 的 `eval_count` 一致，命中率应为 `cached / input` 保留一位小数。未知字段必须显示 `—`，不能显示 `0`。
@@ -280,7 +289,7 @@ v1.2.1-rc.5.16 回归核对：
 3. **整轮耗时。** 侧栏 `elapsed_ms` 应不小于 provider 的 `total_duration`，且包含思考阶段；应接近模型请求墙钟，而不是首 token 到结束。它不等于整个 chat 回合（不含上下文组装、工具执行与 review）。
 4. **快照一致性。** `chat.finished` 后读取 `data/sessions/<id>/sidebar.json`：`input_tokens` / `output_tokens` / `cached_tokens` / `cache_hit_pct` / `tok_s` / `elapsed_ms` 必须与 `ctx.inspect` 一致。再用 `featheragent chat`（CLI 完成后立即退出）重复一次，文件仍必须有 metrics。
 5. **中英双版。** 中文 WebUI 显示 `输入 / 输出 / 缓存 / 命中率`；英文显示 `in / out / cached / hit`。
-6. **包完整性。** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.16-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
+6. **包完整性。** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.17-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
 
 v1.2.1-rc.5.15 回归核对：
 
@@ -565,13 +574,13 @@ v1.2.1 追加核对：
 - N80：rc.5.12 规模报告在长时建库约 5.1 MB / 75 个文件时观察到 `kb` 崩溃，之后 `stats` 为空；重启内核后剩余文件能跑完。rc.5.13 增加 WebUI 提示与恢复文案；rc.5.14 增加手动 **“修复通道”**，回收插件进程并重新探测 spawn 通道。两者都不修复 exit-5 路径，也不自动重启 `kb`。继续按每批 ≤50 个操作；复现时记录 `plugin.list.start_failures`。N72 仍开放。
 - N81：`plugin.recover` 是恢复辅助，不是 N72 根因修复。它会终止所有插件进程（含 provider/storage），可能中断正在生成的回答；日常问答不会自动调用。若探测仍显示三种 spawn 变体全失败，只有重启内核是已知恢复手段。
 - Markdown 表格渲染由静态嵌入断言与 Node 行为测试覆盖；Windows 真实浏览器视觉验收仍需补做，本版不作此宣称。
-- Wine 6.0.3 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录，不进包）：`version` 打印 `FeatherAgent 1.2.1-rc.5.16 (contract 1.0)`；`doctor --root .` 为 `ok:true` 且零问题；`doctor --job` 返回 `pid:148`、`in_job:false`；干净首次启动登记 12 个内置插件，provider-mock/storage 预热 541/500 ms，打印 `serve ready: 1.2.1-rc.5.16`；`chat --text TOKEN_USAGE_TEST` 返回 `status:"ok"`，并生成 `data/sessions/cli/sidebar.json`（`input_tokens:1000`、`output_tokens:500`、`cached_tokens:750`、`cache_hit_pct:75.0`、`tok_s:100.0`、`tok_s_estimated:false`、`elapsed_ms:16`）；`ctx.inspect` 返回同一快照。包内 WebUI 可启动并打印带 token 的 `127.0.0.1` URL，实际服务的 `app.js` 含四项侧栏标签与 `cache_hit_pct`。`plugin.recover` 返回 `ok:true`、`killed:0`、三种 probe 变体全 `ok`。三次 `bench --json` 各通过 **6/8**；Wine 下 `boot_lt_100ms` 与 `cold_spawn_lt_250ms` 红。热启动 P50 **122.775 / 117.215 / 123.551 ms**；冷启动 **855.501 / 904.757 / 887.320 ms**；RSS **9,728 / 9,728 / 9,728 KiB**；写入 P95 **4,679.9 / 4,742.7 / 4,751.0 µs**；组装 P95 **0.2418 / 0.2840 / 0.2699 ms**；RPC P95 **0.6500 / 0.6420 / 0.6858 ms**。`platform:"windows"`、`reliability:"high"`、boot gate 因 100 ms 阈值 `fail`、write gate `pass`。这是冒烟结果，不是 Windows 结论；stub **不进包**。
+- Wine 6.0.3 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录，不进包）：`version` 打印 `FeatherAgent 1.2.1-rc.5.17 (contract 1.0)`；`doctor --root .` 为 `ok:true` 且零问题；`doctor --job` 返回 `pid:340`、`in_job:false`；干净首次启动登记 12 个内置插件，provider-mock/storage 预热 500/942 ms，打印 `serve ready: 1.2.1-rc.5.17`；`chat --text TOKEN_USAGE_TEST` 返回 `status:"ok"`，并生成 `data/sessions/cli/sidebar.json`（`input_tokens:1000`、`output_tokens:500`、`cached_tokens:750`、`cache_hit_pct:75.0`、`tok_s:100.0`、`tok_s_estimated:false`、`elapsed_ms:28`）；`ctx.inspect` 返回同一快照。包内 WebUI 可启动并打印带 token 的 `127.0.0.1` URL，实际服务的 `app.js` 含四项侧栏标签与 `cache_hit_pct`。三次 `bench --json` 各通过 **5/8**；Wine 下 `boot_lt_100ms`、`cold_spawn_lt_250ms` 与 `rpc_p95_lt_1ms` 红。热启动 P50 **271.276 / 279.438 / 273.565 ms**；冷启动 **1,319.153 / 1,351.539 / 1,323.056 ms**；RSS **9,984 / 9,984 / 9,856 KiB**；写入 P95 **8,032.8 / 8,044.3 / 8,183.3 µs**；组装 P95 **0.1788 / 0.1867 / 0.1919 ms**；RPC P95 **1.3420 / 1.2284 / 1.3323 ms**。`platform:"windows"`、`reliability:"high"`、boot gate 因 100 ms 阈值 `fail`、write gate `pass`。这是冒烟结果，不是 Windows 结论；stub **不进包**。
 - 仍需复测：高 DPI/中文渲染、真实 Ollama 7B/4B 指标、代理环境、网络盘/同步盘、24h 浸泡。
 
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.16-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.17-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`，以及 12 个插件清单（含 `plugins/kb/plugin.json`）。

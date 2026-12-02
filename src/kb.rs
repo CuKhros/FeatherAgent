@@ -809,10 +809,12 @@ fn normalize(mut v: Vec<f32>) -> Vec<f32> {
 }
 
 /// 构造 embedding 请求。CPU 分担只对 Ollama 原生生效：
-/// - `num_gpu: 0` 强制向量模型在 CPU 上运行；
-/// - `keep_alive: -1` 让模型常驻内存，避免每次检索/建库重新加载。
+/// - 开启：`num_gpu: 0` 强制向量模型在 CPU 上运行，`keep_alive: -1` 常驻；
+/// - 关闭：显式 `num_gpu: 999` 要求全部层上 GPU。不能只省略 `num_gpu`：
+///   Ollama 在显存不足时会自动把模型放到 CPU，造成“设置关着、实际在 CPU 慢跑”。
+///   显存不够时让 Ollama 直接失败，比静默降级更符合设置。
 ///
-/// OpenAI 兼容端点没有等价参数，validate 会提前拒绝该组合。
+/// OpenAI 兼容端点没有等价参数，validate 会提前拒绝 CPU 分担组合。
 fn embed_request(settings: &Settings, text: &str) -> (String, Value) {
     if settings.is_openai() {
         (
@@ -824,6 +826,8 @@ fn embed_request(settings: &Settings, text: &str) -> (String, Value) {
         if settings.cpu_offload {
             body["options"] = json!({"num_gpu": 0});
             body["keep_alive"] = json!(-1);
+        } else {
+            body["options"] = json!({"num_gpu": 999});
         }
         (format!("{}/api/embed", settings.base_url), body)
     }
@@ -856,12 +860,23 @@ pub fn embed(settings: &Settings, text: &str) -> Result<Vec<f32>, String> {
         )
     })?;
     if r.status >= 400 {
-        return Err(format!(
-            "向量模型 HTTP {}（{}）: {}",
-            r.status,
-            settings.model,
-            r.text()
-        ));
+        let body = r.text();
+        let mut msg = format!("向量模型 HTTP {}（{}）: {}", r.status, settings.model, body);
+        let lower = body.to_lowercase();
+        if !settings.cpu_offload
+            && (lower.contains("memory")
+                || lower.contains("cuda")
+                || lower.contains("gpu")
+                || lower.contains("vram")
+                || lower.contains("offload"))
+        {
+            msg.push_str(
+                "\nCPU 分担已关闭：已要求 Ollama 把向量模型全部放入 GPU（num_gpu=999）。\
+                 显存不足时 Ollama 会直接失败，不会自动改跑 CPU；请释放显存、换更小的向量模型，\
+                 或在 kb 插件设置里显式开启 CPU 分担。",
+            );
+        }
+        return Err(msg);
     }
     let v: Value = r.json()?;
     let arr = if settings.is_openai() {
@@ -1276,6 +1291,21 @@ mod tests {
         assert_eq!(body["options"]["num_gpu"], 0);
         assert_eq!(body["keep_alive"], -1);
         assert_eq!(body["model"], "bge-m3:latest");
+    }
+
+    #[test]
+    fn cpu_offload_off_requires_full_gpu_offload() {
+        let mut s = mock_settings();
+        s.provider = "provider-ollama".into();
+        s.model = "bge-m3:latest".into();
+        s.base_url = "http://127.0.0.1:11434".into();
+        assert!(!s.cpu_offload, "默认必须是关闭 CPU 分担");
+        let (_url, body) = embed_request(&s, "GPU 优先");
+        assert_eq!(body["options"]["num_gpu"], 999);
+        assert!(
+            body.get("keep_alive").is_none(),
+            "关闭 CPU 分担时不应带 CPU 常驻参数: {body}"
+        );
     }
 
     #[test]

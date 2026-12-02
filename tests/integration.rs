@@ -2700,6 +2700,54 @@ fn sidebar_reports_provider_token_usage_and_cache_hit() {
 }
 
 #[test]
+fn compaction_keeps_sidebar_metrics() {
+    let (_h, conn) = start("sidebar-compact", |_| {});
+    conn.client
+        .call("session.create", json!({"id": "scompact"}))
+        .unwrap();
+    let first = send_and_wait(&conn, "scompact", "hello sidebar", Duration::from_secs(20));
+    assert!(first
+        .iter()
+        .any(|v| is_kind(v, "chat.finished", "scompact")));
+    let second = send_and_wait(&conn, "scompact", "second turn", Duration::from_secs(20));
+    assert!(second
+        .iter()
+        .any(|v| is_kind(v, "chat.finished", "scompact")));
+
+    let before = conn
+        .client
+        .call("ctx.inspect", json!({"session": "scompact"}))
+        .unwrap();
+    let tok_s = before["snapshot"]["tok_s"].clone();
+    let tokens = before["snapshot"]["tokens"].clone();
+    assert!(tok_s.as_f64().unwrap_or(0.0) > 0.0, "{before}");
+    assert!(tokens.as_u64().unwrap_or(0) > 0, "{before}");
+
+    let compacted = conn
+        .client
+        .call("context.compact", json!({"session": "scompact"}))
+        .unwrap();
+    assert_eq!(compacted["ok"], true, "{compacted}");
+
+    let after = conn
+        .client
+        .call("ctx.inspect", json!({"session": "scompact"}))
+        .unwrap();
+    assert_eq!(after["snapshot"]["tok_s"], tok_s, "{after}");
+    assert_eq!(after["snapshot"]["tokens"], tokens, "{after}");
+    assert_eq!(after["snapshot"]["compacted"], true, "{after}");
+
+    let path = _h
+        .kernel
+        .store
+        .session_dir_path("scompact")
+        .join("sidebar.json");
+    let disk: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(disk["tok_s"], tok_s, "{disk}");
+    assert_eq!(disk["tokens"], tokens, "{disk}");
+}
+
+#[test]
 fn plugin_settings_defaults_and_enable_flag() {
     let (_h, conn) = start("kb-defaults", |_| {});
     let schema = conn
