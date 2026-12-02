@@ -1,0 +1,11 @@
+# bge-m3 本地导入
+# 用法：ollama create bge-m3 -f Modelfile.bge
+#
+# 这是 embedding 专用模型，不是对话模型，不要用 ollama run 测，
+# 要通过 /api/embed 接口调用，或者用配了 embed 能力的客户端。
+#
+# 不写 TEMPLATE / PARAMETER：GGUF 里带有完整的模型架构元数据，
+# Ollama 会据此判定这是 embedding 模型并启用对应推理路径。
+# 手写模板反而会干扰它的能力识别。
+
+FROM D:/Users/60518/Desktop/bge-m3.gguf

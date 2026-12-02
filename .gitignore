@@ -1,25 +1,60 @@
-# Rust 构建产物
+# ---------- Rust 构建产物 ----------
 /target
 **/*.rs.bk
 *.pdb
+*.exe
+*.dll
+*.lib
 
-# 运行时目录（按设计文档 §7.1 三类路径，不入库）
+# ---------- 运行时目录（按设计文档 §7.1 三类路径，不入库）----------
 /data
 /workspace
 /runtime
 
-# 打包产物（由 scripts/package.sh 生成，哈希见验证报告）
+# ---------- 打包产物（由 scripts/package.sh 生成，哈希见验证报告）----------
 /dist
 
-# 编辑器 / 系统
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# ---------- 本机配置（可能含 base_url / API Key），提供 example 供参考 ----------
+/config.json
+!config.example.json
+
+# ---------- 模型与向量库 ----------
+*.gguf
+*.safetensors
+*.onnx
+/kb/data/kbdb/
+/kb/data/assets/
+# 用户自己的文档（可能含内部资料），保留目录但不入库内容
+/kb/data/docs/*
+!/kb/data/docs/.gitkeep
+
+# ---------- 本地工具链 ----------
+/_toolchain/
+/.cargo/
+/.rustup/
+
+# ---------- 编辑器 / 系统 ----------
 .DS_Store
+Thumbs.db
 .idea/
 .vscode/
 *.swp
 
-# 日志与临时文件
+# ---------- 日志与临时文件 ----------
 *.log
 *.tmp
+*.zip
+!docs/**/*.zip
 
-__pycache__/
-*.pyc
+# ---------- Node（前端 UI 测试）----------
+node_modules/
+package-lock.json

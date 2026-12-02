@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FeatherAgent · Material 3 Expressive 预览</title>
+<!-- 直接引用项目里改好的样式，不复制、不覆盖，保证预览与实际产物一致 -->
+<link rel="stylesheet" href="webapp/static/style.css">
+<style>
+  /* 仅预览页自用：让设置页和模态框平铺展开，便于一次看全 */
+  .preview-note {
+    max-width: 1000px;
+    margin: 18px auto 0;
+    padding: 14px 20px;
+    background: var(--surface);
+    border-radius: var(--r-lg);
+    box-shadow: var(--elev-1);
+    font-size: 12.5px;
+    color: var(--on-surface-var);
+    line-height: 1.7;
+  }
+  .preview-note b { color: var(--on-surface); font-weight: 500; }
+  .preview-stage { position: relative; }
+  .stage-label {
+    max-width: 1000px;
+    margin: 26px auto 10px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--on-surface-faint);
+  }
+  .inline-settings { position: static; display: block; padding: 0; background: transparent; }
+  .inline-modal { position: static; display: flex; padding: 30px 0; background: transparent; backdrop-filter: none; }
+  /* 预览页需要把主界面、设置页、模态框都摊开看，所以主区不占满视口 */
+  main { height: 780px; }
+  html, body { height: auto; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <img class="brand-logo" src="webapp/static/logo.png" alt="FeatherAgent">FeatherAgent
+    <span class="ver">v1.2.1</span>
+  </div>
+  <div class="meta">
+    <span id="session-label">sess-2026-1201-kb</span>
+    <span class="dot idle" id="state-dot"></span><span id="state-label">idle</span>
+  </div>
+  <div class="meta" id="conn">已连接内核 · ollama / qwen3-8b</div>
+  <button id="btn-settings" class="settings-btn">⚙ 设置</button>
+  <button id="btn-plugins" class="ghost top-plugins">插件</button>
+</header>
+
+<main>
+  <aside class="sessions">
+    <div class="panel-title">会话</div>
+    <div class="new-row">
+      <input id="new-id" placeholder="新会话 id（可空）">
+      <button id="btn-new">新建</button>
+    </div>
+    <div class="new-row">
+      <select id="new-workspace">
+        <option>kb-workspace</option>
+        <option>exam-lab</option>
+      </select>
+      <button id="btn-new-workspace" class="ghost">＋项目</button>
+    </div>
+    <div id="session-list" class="list">
+      <div class="session active">
+        <div class="sid">sess-2026-1201-kb</div>
+        <div class="smeta">kb-workspace · 18 轮</div>
+      </div>
+      <div class="session">
+        <div class="sid">sess-2026-1130-audit</div>
+        <div class="smeta">exam-lab · 42 轮</div>
+      </div>
+      <div class="session">
+        <div class="sid">sess-2026-1129-docx</div>
+        <div class="smeta">kb-workspace · 7 轮</div>
+      </div>
+    </div>
+  </aside>
+
+  <section class="chat">
+    <div class="panel-title">对话</div>
+    <div id="messages" class="messages">
+
+      <div class="msg system"><span class="role">system</span>会话已创建，绑定工作区 kb-workspace</div>
+
+      <div class="msg user">
+        <span class="role">你</span>帮我看一下 Nginx 访问日志里这几条是不是 SQL 注入扫描，并把判断依据整理成表。
+      </div>
+
+      <div class="msg tool">
+        <span class="role">tool · read_file</span>logs/access.log → 200 OK · 14823 bytes
+      </div>
+
+      <div class="msg assistant md">
+        <span class="role">FeatherAgent</span>
+        <p>结论：<strong>是扫描</strong>，且属于自动化工具批量探测，不是针对性攻击。</p>
+        <h3>判断依据</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>字段</th><th>特征</th><th>判定</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code class="inline">request</code></td><td>参数含 <code class="inline">' OR 1=1--</code></td><td>确定</td></tr>
+              <tr><td><code class="inline">status</code></td><td>集中返回 200 / 500</td><td>推测</td></tr>
+              <tr><td><code class="inline">user_agent</code></td><td>sqlmap/1.8.2</td><td>确定</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>建议把该源 IP 加入临时封禁，并检查同网段是否有其他主机被扫。</p>
+        <pre class="code"><code>awk '{print $1}' access.log | sort | uniq -c | sort -rn | head</code></pre>
+        <blockquote>注意：状态码 500 也可能来自应用自身异常，需要结合时间线区分。</blockquote>
+      </div>
+
+      <div class="msg user steer">
+        <span class="role">你 · 追加指令</span>顺便给出封禁用的 iptables 命令。
+      </div>
+
+      <div class="msg assistant">
+        <span class="role">FeatherAgent</span>iptables -I INPUT -s 203.0.113.42 -j DROP
+      </div>
+
+    </div>
+
+    <div class="composer">
+      <div id="attachments" class="attachments">
+        <span class="attachment"><span class="apath">logs/access.log</span><button>×</button></span>
+        <span class="attachment"><span class="apath">rules/sqli.rules</span><button>×</button></span>
+      </div>
+      <div class="composer-main">
+        <button id="btn-attach" class="attach" type="button">+</button>
+        <textarea id="input" rows="3" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+      </div>
+      <div class="actions">
+        <button id="btn-send" class="primary">发送</button>
+        <button id="btn-stop" class="danger">停止并保存</button>
+        <button id="btn-compact">压缩上下文</button>
+        <button id="btn-fork">Fork</button>
+        <span id="hint" class="hint">Enter 发送 · Shift+Enter 换行</span>
+        <div class="meter" id="meter" title="上下文 6214 / 16384 tokens（38%）">
+          <span class="meter-speed" id="meterSpeed">42.3 tok/s</span>
+          <span class="meter-ctx" id="meterCtx">6,214 / 16,384</span>
+          <div class="meter-bar"><i id="meterBar" style="width:38%"></i></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="context">
+    <div class="panel-title">上下文</div>
+    <div id="ctx" class="ctx"><span class="k">预算</span> 6,214 / 16,384 tokens (37%)<div class="bar"><i style="width:37%"></i></div><span class="k">消息</span> 14 · <span class="k">工具回合</span> 3 / 6
+<span class="k">工作区</span> kb-workspace
+<span class="k">模型</span> qwen3:8b</div>
+  </aside>
+</main>
+
+<div class="stage-label">设置页 · 常规</div>
+<div class="settings-page inline-settings">
+  <div class="settings-shell">
+    <aside class="settings-nav">
+      <div class="nav-title">设置</div>
+      <button class="nav-item active">常规</button>
+      <button class="nav-item">插件管理</button>
+      <div class="nav-subtitle">插件页面</div>
+      <div class="plugin-nav">
+        <button class="nav-item">kb · 知识库</button>
+        <button class="nav-item">provider-ollama</button>
+        <button class="nav-item">storage · 索引</button>
+      </div>
+      <div class="nav-foot">侧栏与设置项都由插件清单声明：内核只转述，前端按声明渲染，装新插件不需要改 UI。</div>
+    </aside>
+
+    <div class="settings-card">
+      <div class="settings-head">
+        <div>
+          <h2>设置</h2>
+          <p class="warn">保存后通过 <code class="inline">config.set</code> 提交给内核。</p>
+        </div>
+        <button class="ghost">关闭</button>
+      </div>
+
+      <div class="settings-section">
+        <div class="section-title">服务端</div>
+        <div class="settings-grid">
+          <label>Provider 插件<select><option>provider-ollama</option><option>provider-llamacpp</option></select></label>
+          <label>Base URL<input value="http://127.0.0.1:11434"></label>
+          <label>API Key（可选）<input type="password" placeholder="留空则不发送 Authorization">
+            <span class="form-hint">仅保存在本机 config.json，只发给当前 provider。</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="section-title">模型与采样</div>
+        <div class="settings-grid">
+          <label>模型
+            <div class="model-row">
+              <input value="qwen3:8b">
+              <select><option>qwen3:8b</option><option>kb-analyst</option></select>
+            </div>
+            <span class="form-hint ok">已发现 2 个本地模型</span>
+          </label>
+          <label>温度 <span class="value">0.70</span>
+            <input type="range" min="0" max="2" step="0.05" value="0.7">
+          </label>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="section-title">上下文与工作区</div>
+        <div class="settings-grid">
+          <label>上下文窗口（tokens）<input type="number" value="16384"></label>
+          <label>单轮最大工具回合<input type="number" value="6"></label>
+        </div>
+        <label class="check-row"><input type="checkbox" checked> 自动放行安全工具（如读文件）</label>
+      </div>
+
+      <div class="settings-actions">
+        <span class="hint">上次保存于 23:41</span>
+        <button>刷新模型列表</button>
+        <button class="ghost">取消</button>
+        <button class="primary">保存并应用</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="stage-label">插件管理</div>
+<div class="settings-page inline-settings">
+  <div class="settings-shell" style="grid-template-columns:1fr">
+    <div class="settings-card">
+      <div class="settings-head">
+        <div><h2>插件管理</h2><p class="warn">安装目录必须是含 plugin.json 的绝对路径。</p></div>
+      </div>
+      <div class="settings-section">
+        <div class="section-title">已安装插件</div>
+        <div class="plugin-tools">
+          <input placeholder="插件目录绝对路径（含 plugin.json）">
+          <button class="primary">安装</button>
+          <button>刷新</button>
+          <button class="ghost">自检</button>
+        </div>
+        <div class="plugin-list">
+          <div class="plugin-row">
+            <div class="plugin-info">
+              <strong>kb · 本地向量知识库</strong>
+              <code>plugins/kb</code>
+              <div class="plugin-meta">启用 · 1,284 chunks · 索引 4.2 MB</div>
+            </div>
+            <div class="plugin-actions">
+              <span class="tag">running</span>
+              <button class="ghost">配置</button>
+            </div>
+          </div>
+          <div class="plugin-row">
+            <div class="plugin-info">
+              <strong>provider-ollama</strong>
+              <code>plugins/provider-ollama</code>
+              <div class="plugin-meta">启用 · qwen3:8b / bge-m3</div>
+            </div>
+            <div class="plugin-actions">
+              <span class="tag">running</span>
+              <button class="ghost">配置</button>
+            </div>
+          </div>
+          <div class="plugin-row">
+            <div class="plugin-info">
+              <strong>search · 全文检索</strong>
+              <code>plugins/search</code>
+              <div class="plugin-meta">已停止 · 未启用</div>
+            </div>
+            <div class="plugin-actions">
+              <button class="primary">启用</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="stage-label">危险工具确认框</div>
+<div class="modal inline-modal">
+  <div class="modal-box">
+    <h3>危险工具需要确认</h3>
+    <p id="modal-tool">tool · run_shell</p>
+    <pre id="modal-preview" class="modal-pre">iptables -I INPUT -s 203.0.113.42 -j DROP
+# 影响：立即阻断该源地址所有入站流量</pre>
+    <p class="warn">这是协作式权限门，不是沙箱：确认后工具将以当前用户权限执行。</p>
+    <div class="actions">
+      <button id="btn-allow" class="danger">允许</button>
+      <button id="btn-deny" class="ghost">拒绝</button>
+    </div>
+  </div>
+</div>
+
+<div class="preview-note">
+  <b>这是静态预览页，不参与项目构建。</b>它直接引用 <code>web/style.css</code> 与项目原始 DOM 结构渲染，
+  用于确认 Material 3 Expressive 主题在实际组件上的效果。FeatherAgent 本体功能、HTML 结构与 JS 逻辑未做任何改动。
+</div>
+
+</body>
+</html>

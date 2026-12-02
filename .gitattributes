@@ -16,3 +16,6 @@
 *.ico binary
 *.png binary
 *.jpg binary
+
+# Windows 批处理必须 CRLF，否则 cmd 会吞字符（LF 下 set/p、标签跳转会出错）
+*.bat text eol=crlf

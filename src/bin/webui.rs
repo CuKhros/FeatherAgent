@@ -25,14 +25,14 @@ use featheragent::governance::paths::{Overrides, Paths};
 use featheragent::server::client::Client;
 use featheragent::util::{base64, random_token, sha1, Args};
 
-const INDEX_HTML: &str = include_str!("../../web/index.html");
-const INDEX_HTML_EN: &str = include_str!("../../web/index.en.html");
-const APP_JS: &str = include_str!("../../web/app.js");
-const APP_JS_EN: &str = include_str!("../../web/app.en.js");
-const STYLE_CSS: &str = include_str!("../../web/style.css");
-const FAVICON_ICO: &[u8] = include_bytes!("../../web/favicon.ico");
-const LOGO_PNG: &[u8] = include_bytes!("../../web/logo.png");
-const LOGO_TILE_PNG: &[u8] = include_bytes!("../../web/logo-tile.png");
+const INDEX_HTML: &str = include_str!("../../webapp/static/index.html");
+const INDEX_HTML_EN: &str = include_str!("../../webapp/static/index.en.html");
+const APP_JS: &str = include_str!("../../webapp/static/app.js");
+const APP_JS_EN: &str = include_str!("../../webapp/static/app.en.js");
+const STYLE_CSS: &str = include_str!("../../webapp/static/style.css");
+const FAVICON_ICO: &[u8] = include_bytes!("../../webapp/static/favicon.ico");
+const LOGO_PNG: &[u8] = include_bytes!("../../webapp/static/logo.png");
+const LOGO_TILE_PNG: &[u8] = include_bytes!("../../webapp/static/logo-tile.png");
 
 /// 英文版二进制以 `-en` 结尾；同一份源码编译出中英两个 bin target。
 fn has_en_suffix(name: &str) -> bool {
