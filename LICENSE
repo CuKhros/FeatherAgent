@@ -19,3 +19,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+--------------------------------------------------------------------------
+
+衍生版本声明
+
+本仓库的 "FeatherAgent-兼容性知识库网页优化特供版" 分支（版本号
+v1.1.1-Web-SuperKB-SP）基于上游 CuKhros/FeatherAgent 的 tag
+v1.2.1-rc.5.19 修改而来。上游代码遵循 MIT License；衍生分支中新增或修改
+的部分（webapp/ 网页版后端、kb/ 知识库工作台、前端资源与文档）同样以
+MIT License 发布。
+
+按 MIT License 要求，上方原始版权声明与许可声明已完整保留。
+--------------------------------------------------------------------------

@@ -1,0 +1,26 @@
+{
+  "provider": "ollama",
+  "base_url": "http://127.0.0.1:11434",
+  "model": "kb-analyst",
+  "embed_model": "bge-m3-cpu",
+  "temperature": 0.7,
+  "context_window": 16384,
+  "max_turns": 6,
+  "workspace_root": "",
+  "auto_allow_safe": true,
+  "system_prompt": "你是一名网络安全分析助手，服务于授权的安全测试、应急响应与防守研判工作。",
+  "kb_enabled": true,
+  "kb_db": "kb/data/kbdb",
+  "kb_libraries": [
+    {
+      "name": "默认",
+      "path": "kb/data/kbdb",
+      "enabled": false
+    },
+    {
+      "name": "示例库",
+      "path": "kb/data/kbdb2",
+      "enabled": true
+    }
+  ]
+}

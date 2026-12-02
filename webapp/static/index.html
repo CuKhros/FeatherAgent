@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <script>
+    // 用 file:// 直接打开时没有后端，样式和数据都拿不到，
+    // 自动跳到本地服务。服务没起时浏览器会提示无法连接，
+    // 双击「启动网页版.bat」再刷新即可。
+    if (location.protocol === "file:") {
+      location.replace("http://127.0.0.1:8800/");
+    }
+  </script>
+
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="FeatherAgent：把机械重复的步骤交给本机 1B–14B 小模型执行——上下文引擎与轻量 Agent 内核，供上层 Agent 调度">
+  <title>FeatherAgent</title>
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="apple-touch-icon" href="logo-tile.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img class="brand-logo" src="logo.png" alt="FeatherAgent">FeatherAgent <span class="ver">v{{VERSION}}</span></div>
+    <div class="meta">
+      <span id="session-label">未选择会话</span>
+      <span class="dot" id="state-dot"></span><span id="state-label">idle</span>
+    </div>
+    <div class="meta" id="conn">正在连接内核…</div>
+    <button id="btn-settings" class="settings-btn" title="服务端、模型与采样设置">⚙ 设置</button>
+  </header>
+
+  <main>
+    <aside class="sessions collapsed" id="sidebar">
+      <!-- 收起时整个侧栏隐藏；展开 / 新建入口在聊天面板顶部工具条 -->
+      <div class="side-body">
+        <button id="btn-new" class="side-new">＋ 新建对话</button>
+        <div id="session-list" class="list"></div>
+        <div class="side-foot">
+          <select id="new-workspace" title="会话所属项目工作区"></select>
+          <button id="btn-new-workspace" class="ghost side-ghost" title="新建项目工作区">＋项目</button>
+        </div>
+      </div>
+      <input id="new-id" type="hidden">
+    </aside>
+
+    <section class="chat">
+      <div class="panel-title">
+        <button id="btn-side-toggle" class="pt-btn" title="展开 / 收起历史对话">☰</button>
+        <button id="btn-new-icon" class="pt-btn" title="新建对话">✎</button>
+        <span class="pt-label">对话</span>
+      </div>
+      <div id="messages" class="messages"></div>
+      <div class="composer">
+        <div id="attachments" class="attachments"></div>
+        <input id="file-input" type="file" multiple hidden>
+
+        
+        <!-- 加号展开菜单 -->
+        <div id="plus-menu" class="plus-menu hidden">
+          <div class="pm-group">
+            <button class="pm-item" data-act="attach">
+              <span class="pm-ico">＋</span><span class="pm-label">添加文件</span><span class="pm-arrow">›</span>
+            </button>
+            <button class="pm-item" data-act="quote">
+              <span class="pm-ico">＠</span><span class="pm-label">引用对话中的文件</span><span class="pm-arrow">›</span>
+            </button>
+            <button class="pm-item" data-act="shot">
+              <span class="pm-ico">⌗</span><span class="pm-label">截图提问</span><span class="pm-arrow">›</span>
+            </button>
+          </div>
+
+          <div class="pm-sep"></div>
+
+          <div class="pm-group">
+            <button class="pm-item" data-act="mode">
+              <span class="pm-ico">◍</span><span class="pm-label">模式</span><span class="pm-arrow">›</span>
+            </button>
+            <button class="pm-item" data-act="plugins">
+              <span class="pm-ico">◈</span><span class="pm-label">插件</span><span class="pm-arrow">›</span>
+            </button>
+            <button class="pm-item" data-act="experts">
+              <span class="pm-ico">◎</span><span class="pm-label">专家</span><span class="pm-arrow">›</span>
+            </button>
+            <button class="pm-item" data-act="skills">
+              <span class="pm-ico">◇</span><span class="pm-label">技能</span><span class="pm-arrow">›</span>
+            </button>
+            <button class="pm-item" data-act="kb">
+              <span class="pm-ico">▤</span><span class="pm-label">知识库</span><span class="pm-arrow">›</span>
+            </button>
+          </div>
+
+          <div class="pm-sep"></div>
+
+          <div class="pm-group">
+            <button class="pm-item" data-act="compact">
+              <span class="pm-ico">⇲</span><span class="pm-label">压缩上下文</span><span class="pm-arrow">›</span>
+            </button>
+            <button class="pm-item" data-act="fork">
+              <span class="pm-ico">⑂</span><span class="pm-label">Fork 会话</span><span class="pm-arrow">›</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 数据库快速开关：从加号菜单唤出，不再占用独立页面 -->
+  <div id="kb-pop" class="kb-pop hidden">
+    <div class="kb-pop-head">
+      <span>知识库</span>
+      <label class="switch">
+        <input type="checkbox" id="kb-master">
+        <span class="slider"></span>
+      </label>
+    </div>
+    <p class="kb-pop-hint" id="kb-pop-hint">开启后对话会自动引用知识库内容</p>
+    <div id="kb-pop-libs" class="kb-pop-libs"></div>
+  </div>
+
+        <div class="composer-box">
+          <button id="btn-attach" class="cb-btn" type="button" title="添加附件">+</button>
+
+          <textarea id="input" rows="1"
+                    placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+
+          <div class="cb-actions">
+            <button id="btn-think" class="cb-think hidden" type="button"
+                    title="深度思考：模型先推理再回答">深度思考</button>
+            <button id="btn-send" class="cb-send" title="发送">↑</button>
+          </div>
+        </div>
+
+        <div class="composer-foot">
+          <span id="hint" class="hint"></span>
+          <div class="meter" id="meter" title="上下文用量与生成速度">
+            <span class="meter-speed" id="meterSpeed">—</span>
+            <span class="meter-ctx" id="meterCtx">— / —</span>
+            <div class="meter-bar"><i id="meterBar"></i></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="settings-page" class="settings-page hidden">
+    <div class="settings-shell">
+      <aside class="settings-nav">
+        <div class="nav-title">设置</div>
+        <button class="nav-item active" data-view="general">常规</button>
+        <button class="nav-item" data-view="plugins">插件管理</button>
+        <button class="nav-item" data-view="database">数据库</button>
+        <button class="nav-item" data-view="search">检索</button>
+        <div class="nav-subtitle">插件页面</div>
+        <div id="plugin-nav" class="plugin-nav"></div>
+        <div class="nav-foot">侧栏与设置项都由插件清单声明：内核只转述，前端按声明渲染，装新插件不需要改 UI。</div>
+      </aside>
+
+      <div class="settings-card">
+        <div class="settings-head">
+          <div>
+            <h2 id="settings-title">设置</h2>
+            <p id="settings-subtitle" class="warn">保存后通过 <code>config.set</code> 提交给内核；插件自己的设置在左侧对应插件页里，由插件声明、内核转述。</p>
+          </div>
+          <button id="btn-settings-close" class="ghost">关闭</button>
+        </div>
+
+        <div id="view-general" class="settings-view">
+          <div class="settings-section">
+            <div class="section-title">服务端</div>
+            <div class="settings-grid">
+              <label>Provider 插件
+                <select id="cfg-provider"></select>
+              </label>
+              <label>Base URL
+                <input id="cfg-base-url" placeholder="http://127.0.0.1:11434" autocomplete="off">
+              </label>
+              <label>API Key（可选）
+                <input id="cfg-provider-key" type="password" placeholder="留空则不发送 Authorization" autocomplete="off">
+                <span class="form-hint">仅保存在本机 config.json，只发给当前 provider；Ollama / llama.cpp / NInfer 通常留空。</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <div class="section-title">模型与采样</div>
+            <div class="settings-grid">
+              <label>模型
+                <div class="model-row">
+                  <input id="cfg-model" placeholder="qwen2.5:7b" autocomplete="off">
+                  <select id="cfg-model-select" title="已发现的模型"></select>
+                </div>
+                <span id="cfg-models-hint" class="form-hint"></span>
+              </label>
+              <label>温度 <span id="cfg-temperature-val" class="value">0.70</span>
+                <input id="cfg-temperature" type="range" min="0" max="2" step="0.05" value="0.7">
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <div class="section-title">上下文与工作区</div>
+            <div class="settings-grid">
+              <label>上下文窗口（tokens）
+                <input id="cfg-context-window" type="number" min="512" max="131072" step="256" value="16384">
+              </label>
+              <label>单轮最大工具回合
+                <input id="cfg-max-turns" type="number" min="1" max="32" step="1" value="6">
+              </label>
+            </div>
+            <label class="stack-row">项目工作区容器（留空 = 安装根/workspace）
+              <input id="cfg-workspace-root" placeholder="D:\Projects\featheragent-workspaces 或 /home/me/work" autocomplete="off">
+              <span class="form-hint">这里不是单个工作区，而是项目容器：每个直接子目录是一个独立项目，各自拥有 <code>.featheagent/</code>（worklog.md / memory.md）。可指向安装目录外；保存后需重启 serve。</span>
+            </label>
+            <label class="check-row">
+              <input id="cfg-auto-allow-safe" type="checkbox"> 自动放行安全工具（如读文件）
+            </label>
+          </div>
+
+          <div class="settings-actions">
+            <span id="settings-status" class="hint"></span>
+            <button id="btn-settings-refresh">刷新模型列表</button>
+            <button id="btn-settings-cancel" class="ghost">取消</button>
+            <button id="btn-settings-save" class="primary">保存并应用</button>
+          </div>
+        </div>
+
+
+        <div id="view-database" class="settings-view hidden">
+          <h3>知识库分类</h3>
+          <p class="warn">
+            每个分类是一个独立的向量库目录。对话与检索只使用「已启用」的分类——
+            启用「网络安全」并关掉「网络搭建」，回答就只引用前者的内容。
+          </p>
+
+          <div class="lib-head-row">
+            <span id="lib-updated" class="lib-updated"></span>
+            <button id="btn-lib-refresh" class="ghost lib-refresh">刷新</button>
+          </div>
+          <div id="lib-list" class="lib-list"></div>
+
+          <h3 style="margin-top:26px">添加分类</h3>
+          <div class="lib-add-row">
+            <input id="lib-name" placeholder="分类名称，如 网络安全">
+            <input id="lib-path" placeholder="库目录，如 kb/data/security">
+            <button id="btn-lib-browse" class="ghost">浏览…</button>
+            <button id="btn-lib-add" class="primary">添加</button>
+          </div>
+          <p class="warn" style="margin-top:8px">
+            目录需要先建好索引（下方「创建索引」可直接建）；也可以先添加空目录，之后入库。
+          </p>
+
+          <h3 style="margin-top:26px">创建索引</h3>
+          <p class="warn">
+            扫描源目录里的 docx / md 文档，切分并向量化后写入所选分类。
+            大文档库需要几分钟（bge-m3 逐批编码），进度在下方实时显示；完成后分类的片段数会自动刷新。
+          </p>
+          <div class="lib-add-row">
+            <input id="kb-src" placeholder="源文档目录，如 D:/weijiaguang/网安资料" autocomplete="off">
+            <button id="btn-kb-src-browse" class="ghost">浏览…</button>
+          </div>
+          <div class="lib-add-row">
+            <select id="kb-target-lib" title="索引写入哪个分类"></select>
+            <button id="btn-kb-build" class="primary">开始建索引</button>
+            <button id="btn-kb-build-stop" class="ghost hidden">停止</button>
+          </div>
+          <div id="kb-build-log" class="kb-build-log hidden"></div>
+        </div>
+
+
+        <div id="view-search" class="settings-view hidden">
+          <h3>模型连接</h3>
+          <p class="warn">
+            发消息失败时先看这里。连接被拒说明 Ollama 没启动；
+            模型未加载说明首次提问会等几十秒。
+          </p>
+          <div class="diag-box">
+            <div class="diag-row">
+              <span class="diag-label">服务</span>
+              <span id="diag-online" class="diag-val">检测中…</span>
+            </div>
+            <div class="diag-row">
+              <span class="diag-label">地址</span>
+              <span id="diag-url" class="diag-val">—</span>
+            </div>
+            <div class="diag-row">
+              <span class="diag-label">可用模型</span>
+              <span id="diag-models" class="diag-val">—</span>
+            </div>
+            <div class="diag-row">
+              <span class="diag-label">当前模型</span>
+              <span id="diag-model" class="diag-val">—</span>
+            </div>
+            <div id="diag-error" class="diag-error hidden"></div>
+          </div>
+          <button id="btn-diag-refresh" class="ghost" style="margin-top:10px">重新检测</button>
+
+          <h3 style="margin-top:28px">检索测试</h3>
+          <p class="warn">
+            直接查知识库，不经过模型。用来确认「库里到底有没有这条内容」——
+            如果这里查不到，对话里的引用也不会有。
+          </p>
+
+          <div class="search-row">
+            <input id="search-q" placeholder="输入关键词，例如 口令长度">
+            <button id="btn-search-run" class="primary">检索</button>
+          </div>
+          <p id="search-meta" class="search-meta"></p>
+          <div id="search-result" class="search-result"></div>
+        </div>
+
+        <div id="view-plugins" class="settings-view hidden">
+          <div class="settings-section">
+            <div class="section-title">已安装插件</div>
+            <div class="plugin-tools">
+              <input id="plugin-install-path" placeholder="插件目录绝对路径（含 plugin.json）" autocomplete="off">
+              <button id="btn-plugin-install">安装</button>
+              <button id="btn-plugin-refresh">刷新</button>
+              <button id="btn-plugin-selftest" class="ghost">自检</button>
+            </div>
+            <div id="plugin-list" class="plugin-list"></div>
+            <div id="plugin-status" class="form-hint"></div>
+          </div>
+        </div>
+
+        <div id="view-plugin" class="settings-view hidden">
+          <div id="plugin-detail" class="plugin-detail"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal" class="modal hidden">
+    <div class="modal-box">
+      <h3>危险工具需要确认</h3>
+      <p id="modal-tool"></p>
+      <pre id="modal-preview" class="modal-pre"></pre>
+      <p class="warn">这是协作式权限门，不是沙箱：确认后工具将以当前用户权限执行。</p>
+      <div class="actions">
+        <button id="btn-allow" class="danger">允许</button>
+        <button id="btn-deny">拒绝</button>
+      </div>
+    </div>
+  </div>
+
+  
+
+  <!-- 本机文件夹选择器 -->
+  <div id="fs-modal" class="fs-modal hidden">
+    <div class="fs-card">
+      <div class="fs-head">
+        <h3>选择文件夹</h3>
+        <div class="fs-path" id="fs-path">—</div>
+        <button id="btn-fs-close" class="ghost">关闭</button>
+      </div>
+      <div class="fs-list" id="fs-list"></div>
+      <div class="fs-foot">
+        <button id="btn-fs-up" class="ghost">上一级</button>
+        <button id="btn-fs-pick" class="primary">用此文件夹</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

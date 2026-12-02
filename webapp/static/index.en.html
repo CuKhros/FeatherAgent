@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html data-page-node-id="48zAWhEtnUpa64upVMJkGg" lang="en"><head data-page-node-id="1BKQxrLsdWhLJXCMVcAryM">
+  <meta data-page-node-id="4HYQAfhqFiBkJ5xUDXRE7v" charset="utf-8">
+  <meta data-page-node-id="AAx2x93sRGlrDNBIkn1AnO" name="viewport" content="width=device-width, initial-scale=1">
+  <meta data-page-node-id="ytVIDDV5BVUolHn3s6ZP0G" name="description" content="FeatherAgent: hand repetitive steps to a local 1B–14B model — a context engine and lightweight agent kernel for higher-level agents">
+  <title data-page-node-id="F58X7D9kWLVRXIPchqGB4t" data-pnid-children="YOwus3XmTQRrTSCKYmwVYP">FeatherAgent</title>
+  <link data-page-node-id="4mj5MEMQ7smX6l26JzFT1F" rel="icon" type="image/x-icon" href="favicon.ico">
+  <link data-page-node-id="MK7bbLXqUtxBSdgPJ5coxi" rel="apple-touch-icon" href="logo-tile.png">
+  <link data-page-node-id="R6IbYlGWGFfIZ1d0GXe8Ak" rel="stylesheet" href="style.css">
+  <script data-page-node-id="D6xTccjdk7W5QlhhLXjjPx" src="app.js" defer=""></script>
+</head>
+<body data-page-node-id="WBXYRZPXfPu5bAad4Svl3x" style="background-color:#000000">
+  <header data-page-node-id="vEqUr1IWLbaJN7GvVvqomW">
+    <div data-page-node-id="kiUE273w4QOMJBatoISewG" class="brand"><img data-page-node-id="lknABXMxIV35SNffibujHz" class="brand-logo" src="logo.png" alt="FeatherAgent">FeatherAgent <span data-page-node-id="fPWuzVooUQUDeiYZ7QGSMX" class="ver">v{{VERSION}}</span></div>
+    <div data-page-node-id="ZFfxyxBWStDtrsyDOJyn8H" class="meta">
+      <span data-page-node-id="fuehPgtEcyHiBiUAzYglmL" id="session-label">No session selected</span>
+      <span data-page-node-id="gR1OYbYJaP4DIh4czRoEiG" class="dot" id="state-dot"></span><span data-page-node-id="Mz0QR9xv1o2VBorjOvOH8Q" id="state-label">idle</span>
+    </div>
+    <div data-page-node-id="9bTIJRtGAdRl0wyrfkC24j" class="meta" id="conn">Connecting to kernel…</div>
+    <button data-page-node-id="lpQQm3DkOgNETIdvA0EJDm" id="btn-settings" class="settings-btn" title="Server, model, and sampling settings">⚙ Settings</button>
+    <button data-page-node-id="Fivn7rWhl8Z3mbfwDPsgTx" id="btn-plugins" class="ghost top-plugins" title="Plugin management and plugin pages">Plugins</button>
+  </header>
+
+  <main data-page-node-id="ICP5kG8fTFm72s4EGk9GOW">
+    <aside data-page-node-id="ZZZokkCusYEQ9ZtXTka1aE" class="sessions">
+      <div data-page-node-id="FdsNI3Lv4UgTGEOmHzPWTO" class="panel-title">Sessions</div>
+      <div data-page-node-id="GxMjki1hKQADUVUuC2FmBm" class="new-row">
+        <input data-page-node-id="7QDH2i4VPIDhpBkoDphlT0" id="new-id" placeholder="New session id (optional)">
+        <button data-page-node-id="tdWQ9v2m3B4P5Tlz3Rrugg" id="btn-new">New</button>
+      </div>
+      <div data-page-node-id="7fvmBuF7F3NiFwpWHtkqcy" class="new-row">
+        <select data-page-node-id="H7Sa7QMNWAjHkbQJ9YYAAH" id="new-workspace" title="Project workspace for the session"></select>
+        <button data-page-node-id="lTFzlkW7D5rn9y4FCGF5Eh" id="btn-new-workspace" class="ghost" title="Create a project under workspace_root">+ Project</button>
+      </div>
+      <div data-page-node-id="XgGrhM3XhWIxHpNS3pZzVD" id="session-list" class="list"></div>
+    </aside>
+
+    <section data-page-node-id="0lqCcPxNEg0LpLgEtSLWIx" class="chat">
+      <div data-page-node-id="tRUMAGjMt8QYVcLFsCkhvr" class="panel-title">Conversation</div>
+      <div data-page-node-id="na5U6uxO1E2DTsW64LRiIf" id="messages" class="messages"></div>
+      <div data-page-node-id="2AOMly4TPVZHizXfXiA9ov" class="composer">
+        <div data-page-node-id="1PR2L8KRkAZT0RqrlEAidR" id="attachments" class="attachments"></div>
+        <div data-page-node-id="286bwnUZlG22QBPGWbFuCz" class="composer-main">
+          <button data-page-node-id="cC5TDgLBE3ZG3RJYj3Q9iE" id="btn-attach" class="attach" type="button" aria-label="Attach file">+</button>
+          <textarea data-page-node-id="E79MJ0Dj3oIpnn46FmNqC1" id="input" rows="3" placeholder="Type a message; Enter sends, Shift+Enter inserts a newline"></textarea>
+        </div>
+        <input data-page-node-id="5oUSDFHMcoVlcyW9IzPxOl" id="file-input" type="file" multiple="" hidden="">
+        <div data-page-node-id="sczGuvkbn8k1qprcXRM6BO" class="actions">
+          <button data-page-node-id="t6zumvqErgiGUS5Rwaupg1" id="btn-send" class="primary">Send</button>
+          <button data-page-node-id="tylDwYLsHiWD0ITtVSbS7V" id="btn-stop" class="danger">Stop and save</button>
+          <button data-page-node-id="uDzd5bPUqkM1eR4GZkPWpS" id="btn-compact">Compact context</button>
+          <button data-page-node-id="iTKktBR2VHFlLXSFM7pH7F" id="btn-fork">Fork</button>
+          <span data-page-node-id="B5JtEzvymnYUVqDEVce8UG" id="hint" class="hint"></span>
+          <div class="meter" id="meter" title="上下文用量与生成速度">
+            <span class="meter-speed" id="meterSpeed">—</span>
+            <span class="meter-ctx" id="meterCtx">— / —</span>
+            <div class="meter-bar"><i id="meterBar"></i></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside data-page-node-id="udIxYBxmzs6LeayHN91wkF" class="context">
+      <div data-page-node-id="vV0AC7TKGsmtqrfk81Y3iN" class="panel-title">Context</div>
+      <div data-page-node-id="wn00zMSjDwKM2U1viODMOA" id="ctx" class="ctx">No snapshot yet</div>
+    </aside>
+  </main>
+
+  <div data-page-node-id="zCKqP5zEkako9b95dyBF87" id="settings-page" class="settings-page hidden">
+    <div data-page-node-id="QtCGtVTYfaDNcZD2FfSess" class="settings-shell">
+      <aside data-page-node-id="N9srmBuyZVNtUHVeuaBogA" class="settings-nav">
+        <div data-page-node-id="kyjTQZ0Uv063bHkF0pT0EH" class="nav-title">Settings</div>
+        <button data-page-node-id="pqy5stqasaQx3PnSlPpKFm" class="nav-item active" data-view="general">General</button>
+        <button data-page-node-id="1TEo25qTvMobHg8gNaF2PK" class="nav-item" data-view="plugins">Plugin management</button>
+        <div data-page-node-id="8O8EzOT0eRwkqUgcMCwAKo" class="nav-subtitle">Plugin pages</div>
+        <div data-page-node-id="9k6iw2fl8G5suyxR3qzG0r" id="plugin-nav" class="plugin-nav"></div>
+        <div data-page-node-id="6U4iGzLHJCk2MckEwRbf3O" class="nav-foot">The sidebar and settings are declared by plugin manifests: the kernel only relays them, the frontend renders them, and new plugins need no UI changes.</div>
+      </aside>
+
+      <div data-page-node-id="wzwnOoCBg2xQFEW0vNa8ol" class="settings-card">
+        <div data-page-node-id="FJDthJnJYw5u9lI9YvD3OY" class="settings-head">
+          <div data-page-node-id="EfIHwiLQuKKGdxkBmrYuye">
+            <h2 data-page-node-id="DXhVYtyqCw6EolUrGz0enV" id="settings-title">Settings</h2>
+            <p data-page-node-id="F7sK7aABJDZn8QbE7j7g0v" id="settings-subtitle" class="warn">Saved and submitted to the kernel via <code data-page-node-id="6BovRHbbNinWKRfXy8ruXJ" data-pnid-children="6t1hGsMVhYYcfdg1zNlmRg">config.set</code>; each plugin's settings are on its own page on the left, declared by the plugin and relayed by the kernel.</p>
+          </div>
+          <button data-page-node-id="ovI00hrC3jZbwHNB8G0HGS" id="btn-settings-close" class="ghost">Close</button>
+        </div>
+
+        <div data-page-node-id="WzZrsMSG99hRgIq39F4q6M" id="view-general" class="settings-view">
+          <div data-page-node-id="kSXmBo0o6nyreDUvzJPH0F" class="settings-section">
+            <div data-page-node-id="BNZHmh7ChjBhcAxUv1qbJC" class="section-title">Server</div>
+            <div data-page-node-id="VScFSQ8T8xwTdY6A5rT2sP" class="settings-grid">
+              <label data-page-node-id="jSgaWCq0mbjDV71yB9kBGI">Provider plugin
+                <select data-page-node-id="GbpBGW7tLZKcfZGqsCZSrF" id="cfg-provider"></select>
+              </label>
+              <label data-page-node-id="nfRgbi7oVt3Y8ferbHsQjt">Base URL
+                <input data-page-node-id="cT0rnUVmcBaEjgIjO1owmA" id="cfg-base-url" placeholder="http://127.0.0.1:11434" autocomplete="off">
+              </label>
+              <label data-page-node-id="BifIVfQ3zXb5lx1LqrfEF2">API Key (optional)
+                <input data-page-node-id="PExuSdmEGVwNmpDgWcl5BC" id="cfg-provider-key" type="password" placeholder="Leave empty to omit Authorization" autocomplete="off">
+                <span data-page-node-id="x9BM7tnpr8UqyDkpILGQVe" class="form-hint">Stored only in the local config.json and sent only to the current provider; Ollama / llama.cpp / NInfer usually leave this empty.</span>
+              </label>
+            </div>
+          </div>
+
+          <div data-page-node-id="ufQcabrA2qlOlDCq8bAGZF" class="settings-section">
+            <div data-page-node-id="YLFYMBCNZjB5W3r3IYOLoz" class="section-title">Model &amp; sampling</div>
+            <div data-page-node-id="eUeIRTPvgDV1ZuL7Nz11zp" class="settings-grid">
+              <label data-page-node-id="Y1Tm0ltZv0sAvjUb8VrInh">Model
+                <div data-page-node-id="ggioDdKsKIRmBCAUDis9YO" class="model-row">
+                  <input data-page-node-id="HVRRE8H4BpQtDMKyBYp5Mb" id="cfg-model" placeholder="qwen2.5:7b" autocomplete="off">
+                  <select data-page-node-id="8bLfqTbel9PHJiHHjMJTYB" id="cfg-model-select" title="Discovered models"></select>
+                </div>
+                <span data-page-node-id="YSsWWTtldjltvftQhuVFFJ" id="cfg-models-hint" class="form-hint"></span>
+              </label>
+              <label data-page-node-id="Xw3LJCfKekw5Th6owRsFNT">Temperature <span data-page-node-id="bz0zJaAcK8cVRvs1bkGC0z" id="cfg-temperature-val" class="value">0.70</span>
+                <input data-page-node-id="U30LoRlq57au3BK5TCFUSP" id="cfg-temperature" type="range" min="0" max="2" step="0.05" value="0.7">
+              </label>
+            </div>
+          </div>
+
+          <div data-page-node-id="DDzG4xJrPsb4egsdXiN6w3" class="settings-section">
+            <div data-page-node-id="HTtJLAuSrF0S8Wt2OK3amp" class="section-title">Context &amp; workspace</div>
+            <div data-page-node-id="e90JrRhNxBSvOUI1OB8yFE" class="settings-grid">
+              <label data-page-node-id="VJt911RkpTwpk5iduKG20R">Context window (tokens)
+                <input data-page-node-id="VlTmIg4O7UHrLjoSpyMLu3" id="cfg-context-window" type="number" min="512" max="131072" step="256" value="16384">
+              </label>
+              <label data-page-node-id="gKZoI5Uqb5OqXWgYe5lus4">Max tool turns per turn
+                <input data-page-node-id="78rjSkUVlig7kGgGf9ID3H" id="cfg-max-turns" type="number" min="1" max="32" step="1" value="6">
+              </label>
+            </div>
+            <label data-page-node-id="jUINqxvs3lCm77TBGuHLbe" class="stack-row">Project workspace container (empty = install root/workspace)
+              <input data-page-node-id="yXzUXdhO2QIMBdxt2JQeKU" id="cfg-workspace-root" placeholder="D:\Projects\featheragent-workspaces or /home/me/work" autocomplete="off">
+              <span data-page-node-id="chxSuiOTFjxhRgNyu4EEWF" class="form-hint">This is not a single workspace but a project container: each direct subdirectory is an independent project with its own <code data-page-node-id="bQ3Avof9hMn47HG3WCk82Y" data-pnid-children="85S31cdge5P6hj0ZiPdqTR">.featheagent/</code> (worklog.md / memory.md). It may point outside the install directory; restart serve after saving.</span>
+            </label>
+            <label data-page-node-id="Nqqtva1QKOFbfCWcALQQVY" class="check-row">
+              <input data-page-node-id="Y4lbHvHt1Hb9QqdYXFT2rT" id="cfg-auto-allow-safe" type="checkbox"> Auto-allow safe tools (e.g. file reads)
+            </label>
+          </div>
+
+          <div data-page-node-id="04JOQ0NUQCSy6BlajLiCzi" class="settings-actions">
+            <span data-page-node-id="qdRlx09cxoOS21OFWNghKw" id="settings-status" class="hint"></span>
+            <button data-page-node-id="DFUgzR35G6pMGeyM7Oaah2" id="btn-settings-refresh">Refresh model list</button>
+            <button data-page-node-id="nqHkTuJ4MdIVRsBUlA3VCI" id="btn-settings-cancel" class="ghost">Cancel</button>
+            <button data-page-node-id="7SqwM5eJFn6wCJ7POmh3M8" id="btn-settings-save" class="primary">Save and apply</button>
+          </div>
+        </div>
+
+        <div data-page-node-id="vuTJ6CVBQcv4sJQZfSe4Rf" id="view-plugins" class="settings-view hidden">
+          <div data-page-node-id="ccjWGgod8pjRUi421RbNGh" class="settings-section">
+            <div data-page-node-id="1c0PTgQ8M7MauEUfra90Ku" class="section-title">Installed plugins</div>
+            <div data-page-node-id="TOY0YlM0AHskRQqa9VgWT9" class="plugin-tools">
+              <input data-page-node-id="I43WWiQbwkC5dqwTdmftDJ" id="plugin-install-path" placeholder="Absolute plugin directory (containing plugin.json)" autocomplete="off">
+              <button data-page-node-id="FHmAx0o09eIbe1aVCSSOpo" id="btn-plugin-install">Install</button>
+              <button data-page-node-id="n9Z2WQRIroV3dIkkVD0iyR" id="btn-plugin-refresh">Refresh</button>
+              <button data-page-node-id="N0yOmFOvboaP6hqMa5RZQZ" id="btn-plugin-selftest" class="ghost">Self-test</button>
+            </div>
+            <div data-page-node-id="SSUmyPSLjbZskVbj3j7Asq" id="plugin-list" class="plugin-list"></div>
+            <div data-page-node-id="FpKg3RIcvxG9TT2WKXrscX" id="plugin-status" class="form-hint"></div>
+          </div>
+        </div>
+
+        <div data-page-node-id="cUUBa6XNvz9IPnuy7IVWaL" id="view-plugin" class="settings-view hidden">
+          <div data-page-node-id="6fak7r4HQxM8qJVBYyaUY3" id="plugin-detail" class="plugin-detail"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div data-page-node-id="gytqEoD9CMA0YQHVRW8H3y" id="modal" class="modal hidden">
+    <div data-page-node-id="GB9gEjkfZYwZjBdDCDktZP" class="modal-box">
+      <h3 data-page-node-id="NLCmn2go77AwfiTzqv1u5j">Dangerous tool needs confirmation</h3>
+      <p data-page-node-id="Au4BdSEjlGUCf0yfCWjcHo" id="modal-tool"></p>
+      <pre data-page-node-id="tPfLPirsFUSENGg9AB95rk" id="modal-preview" class="modal-pre"></pre>
+      <p data-page-node-id="xrJq3UnZVdqiSqgLgQZvLB" class="warn">This is a cooperative permission gate, not a sandbox: after confirmation the tool runs with the current user's permissions.</p>
+      <div data-page-node-id="XaXvF9tBuxRgiGLVivRQC7" class="actions">
+        <button data-page-node-id="F7KueHOTvpNHAQQbSikkGD" id="btn-allow" class="danger">Allow</button>
+        <button data-page-node-id="tnB0mEJmaP58wi0331iXR1" id="btn-deny">Deny</button>
+      </div>
+    </div>
+  </div>
+
+
+</body></html>
