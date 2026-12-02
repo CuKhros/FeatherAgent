@@ -2627,6 +2627,43 @@ fn tool_plugin_crash_is_restarted_once() {
 }
 
 #[test]
+fn sidebar_snapshot_persists_speed_and_restores() {
+    let (_h, conn) = start("sidebar-persist", |_| {});
+    conn.client
+        .call("session.create", json!({"id": "ssidebar"}))
+        .unwrap();
+    let seen = send_and_wait(&conn, "ssidebar", "hello sidebar", Duration::from_secs(20));
+    assert!(seen.iter().any(|v| is_kind(v, "chat.finished", "ssidebar")));
+
+    let first = conn
+        .client
+        .call("ctx.inspect", json!({"session": "ssidebar"}))
+        .unwrap();
+    let snap = &first["snapshot"];
+    assert!(snap["tok_s"].as_f64().unwrap_or(0.0) > 0.0, "{snap}");
+    assert!(snap["tokens"].as_u64().unwrap_or(0) > 0, "{snap}");
+    assert!(snap["elapsed_ms"].as_u64().unwrap_or(0) > 0, "{snap}");
+
+    let path = _h
+        .kernel
+        .store
+        .session_dir_path("ssidebar")
+        .join("sidebar.json");
+    assert!(path.is_file(), "missing {}", path.display());
+    let disk: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(disk["tok_s"], snap["tok_s"]);
+
+    // 模拟进程重启/会话换入：丢掉内存会话后再次 inspect，必须从 sidebar.json 恢复。
+    _h.kernel.sessions.write().remove("ssidebar");
+    let restored = conn
+        .client
+        .call("ctx.inspect", json!({"session": "ssidebar"}))
+        .unwrap();
+    assert_eq!(restored["snapshot"]["tok_s"], first["snapshot"]["tok_s"]);
+    assert!(restored["snapshot"]["stats"].is_object());
+}
+
+#[test]
 fn plugin_settings_defaults_and_enable_flag() {
     let (_h, conn) = start("kb-defaults", |_| {});
     let schema = conn
@@ -2637,6 +2674,8 @@ fn plugin_settings_defaults_and_enable_flag() {
     assert_eq!(schema["values"]["model"], "nomic-embed-text");
     assert_eq!(schema["values"]["timeout_secs"], 120);
     assert_eq!(schema["defaults"]["top_k"], 5);
+    assert_eq!(schema["defaults"]["prefer_search"], true);
+    assert_eq!(schema["defaults"]["cpu_offload"], false);
 
     // N66：enabled:false 不能被 plugin.enable 忽略。
     conn.client

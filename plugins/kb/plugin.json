@@ -1,7 +1,7 @@
 {
   "manifest": {
     "name": "kb",
-    "version": "1.2.1-rc.5.14",
+    "version": "1.2.1-rc.5.15",
     "api": ">=1.0 <2.0",
     "capabilities": [
       "kb.search",
@@ -78,6 +78,20 @@
           "default": "",
           "placeholder": "留空跟随全局 provider",
           "description": "Ollama 默认 http://127.0.0.1:11434；OpenAI 兼容服务填写含 /v1 的根地址，如 http://127.0.0.1:8080/v1。"
+        },
+        {
+          "key": "prefer_search",
+          "label": "优先检索知识库",
+          "type": "bool",
+          "default": true,
+          "description": "开启后，涉及项目资料、内部文档、配置、流程、报告或“知识库”的问题，模型必须先调用 kb.search；关闭后 kb.search 仍可用，但不再强制先检索。"
+        },
+        {
+          "key": "cpu_offload",
+          "label": "CPU 分担模式",
+          "type": "bool",
+          "default": false,
+          "description": "仅 Ollama 原生 embedding 生效：用 num_gpu=0 把向量模型放到 CPU 内存并常驻（keep_alive=-1），减少显存占用与回答模型切换；首次启用会重新加载，建库会更慢。"
         },
         {
           "key": "top_k",

@@ -11,6 +11,8 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 pub mod parse;
 
@@ -88,6 +90,8 @@ pub struct CtxConfig {
     pub recall_items: usize,
     /// 工作区/项目记忆说明，追加到稳定 system 前缀。
     pub workspace_note: Option<String>,
+    /// kb 插件设置里的“优先检索知识库”。动态开关，配置保存后立即生效。
+    pub prefer_kb_search: Arc<AtomicBool>,
 }
 
 impl Default for CtxConfig {
@@ -98,6 +102,7 @@ impl Default for CtxConfig {
             summary_card_chars: 240,
             recall_items: 5,
             workspace_note: None,
+            prefer_kb_search: Arc::new(AtomicBool::new(true)),
         }
     }
 }
@@ -230,9 +235,15 @@ impl ContextEngine {
         );
 
         // ---- 稳定前缀 ----
+        let kb_rule = if self.cfg.prefer_kb_search.load(Ordering::Relaxed) {
+            "工具列表含 `kb.search` 时，凡涉及项目资料、内部文档、设备、配置、流程、报告，或用户提到“知识库”的问题，必须先调用 `kb.search` 检索；命中结果不足以回答时才使用模型自身知识，并说明未命中，不能凭记忆直接作答。"
+        } else {
+            "工具列表含 `kb.search` 时，可按需检索本地资料；不要声称已检索而未调用，也不要把未检索的内容说成来自知识库。"
+        };
         let mut system = format!(
-            "你是 FeatherAgent 的助手，服务于本地 {} 模型。默认简洁、工具优先、不要臆造；工具优先只用于获取或变更必要信息。工具列表含 `kb.search` 时，凡涉及项目资料、内部文档、设备、配置、流程、报告，或用户提到“知识库”的问题，必须先调用 `kb.search` 检索；命中结果不足以回答时才使用模型自身知识，并说明未命中，不能凭记忆直接作答。用户要代码、文本、方案或译文时，默认直接写在回答里，不要为了展示工具能力而写入文件；只有用户明确要求保存、写入或生成文件时才调用文件工具。用户要求列举、比较、穷举、区别或说明全部要点时，必须覆盖全部要点；先确认用户要求的数量与对比轴，第一层条目直接对齐这些轴。问“区别/对比/差异”时，先列出机制/连接、可靠性/一致性、性能与开销、典型场景，再按用户要求的条数逐轴展开；每个维度至少一行、双方各写关键取值。未指定维度时优先覆盖上述四类，不要用同一维度的近义表述凑数；这类题不受默认简洁限制，不能只写一个维度或写到一半。文件工具成功返回后不要反复读取同一文件自检，最终答复报告路径或结果即可。查看目录内容或目录里有哪些文件时，必须调用 tool.fs.list，不要用 tool.shell 执行 ls 代替；涉及文件内容、文件是否存在或目录内容时，必须先调用对应文件工具确认，不要凭记忆或猜测作答。数学、证明、推导类任务必须写出可复核过程：从已知/假设到每一步变换再到结论，不能只写标题或最终答案就停。已有推导且有把握时，直接给出并守住结论；需要验证时可以调用工具，但一旦调用就必须等工具结果再下结论，不能在没有工具结果时凭想象否定已有推导。要么调用工具并等待结果，要么相信并保留已有推导，严禁先给正确结论又用未执行的“验证”自我推翻。推导完成后收束到最终结论，不要用大段重复验算凑篇幅，也不要在结论前草率停下。工具被拒绝时不要重复调用同一工具，改用文字完成推导。当前工作目录是一个项目工作区根；文件工具用普通相对路径或 `workspace/` 前缀均可，都会落在该项目内，不要用前导斜杠。",
-            profile.name
+            "你是 FeatherAgent 的助手，服务于本地 {} 模型。默认简洁、工具优先、不要臆造；工具优先只用于获取或变更必要信息。{}用户要代码、文本、方案或译文时，默认直接写在回答里，不要为了展示工具能力而写入文件；只有用户明确要求保存、写入或生成文件时才调用文件工具。用户要求列举、比较、穷举、区别或说明全部要点时，必须覆盖全部要点；先确认用户要求的数量与对比轴，第一层条目直接对齐这些轴。问“区别/对比/差异”时，先列出机制/连接、可靠性/一致性、性能与开销、典型场景，再按用户要求的条数逐轴展开；每个维度至少一行、双方各写关键取值。未指定维度时优先覆盖上述四类，不要用同一维度的近义表述凑数；这类题不受默认简洁限制，不能只写一个维度或写到一半。文件工具成功返回后不要反复读取同一文件自检，最终答复报告路径或结果即可。查看目录内容或目录里有哪些文件时，必须调用 tool.fs.list，不要用 tool.shell 执行 ls 代替；涉及文件内容、文件是否存在或目录内容时，必须先调用对应文件工具确认，不要凭记忆或猜测作答。数学、证明、推导类任务必须写出可复核过程：从已知/假设到每一步变换再到结论，不能只写标题或最终答案就停。已有推导且有把握时，直接给出并守住结论；需要验证时可以调用工具，但一旦调用就必须等工具结果再下结论，不能在没有工具结果时凭想象否定已有推导。要么调用工具并等待结果，要么相信并保留已有推导，严禁先给正确结论又用未执行的“验证”自我推翻。推导完成后收束到最终结论，不要用大段重复验算凑篇幅，也不要在结论前草率停下。工具被拒绝时不要重复调用同一工具，改用文字完成推导。当前工作目录是一个项目工作区根；文件工具用普通相对路径或 `workspace/` 前缀均可，都会落在该项目内，不要用前导斜杠。",
+            profile.name,
+            kb_rule
         );
         if let Some(note) = &self.cfg.workspace_note {
             system.push('\n');
@@ -836,6 +847,24 @@ mod tests {
         assert!(prompt.contains("kb.search"), "{prompt}");
         assert!(prompt.contains("必须先调用"), "{prompt}");
         assert!(prompt.contains("不能凭记忆直接作答"), "{prompt}");
+    }
+
+    #[test]
+    fn system_prompt_can_disable_preferred_kb_search() {
+        let engine = ContextEngine::new(CtxConfig {
+            prefer_kb_search: Arc::new(AtomicBool::new(false)),
+            ..CtxConfig::default()
+        });
+        let profile = ModelProfile {
+            context_window: 16_384,
+            max_output: 256,
+            ..Default::default()
+        };
+        let a = engine.assemble(&[], &profile, &[], &[], &[]).unwrap();
+        let prompt = &a.messages[0].content;
+        assert!(prompt.contains("kb.search"), "{prompt}");
+        assert!(prompt.contains("可按需检索本地资料"), "{prompt}");
+        assert!(!prompt.contains("必须先调用 `kb.search`"), "{prompt}");
     }
 
     #[test]

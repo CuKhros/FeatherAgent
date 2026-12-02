@@ -1,6 +1,6 @@
 # FeatherAgent Troubleshooting Guide
 
-> Applies to the **1.2.1-IV** official line on the `version121-IV` branch and to **1.2.1-rc.5.x** on `main`; current candidate **1.2.1-rc.5.14**. The official line ships the hardware-verified build `1.2.1-rc.4.11` unchanged, so `version` still reports `1.2.1-rc.4.11`; see the added rows for rc.5.14 N81, rc.5.13 N80, rc.5.12 N78/N79, rc.5.11 spawn fast fail / `start_failures` / retrieval-first, rc.5.7 explicit `Child` close / spawn trace / Job diagnostics, rc.5.5 lifecycle hardening and rc.5.4 knowledge-base metadata. Chinese: [排查手册](排查手册.zh-CN.md).
+> Applies to the **1.2.1-IV** official line on the `version121-IV` branch and to **1.2.1-rc.5.x** on `main`; current candidate **1.2.1-rc.5.15**. The official line ships the hardware-verified build `1.2.1-rc.4.11` unchanged, so `version` still reports `1.2.1-rc.4.11`; see the added rows for rc.5.15 kb switches and sidebar tok/s, rc.5.14 N81, rc.5.13 N80, rc.5.12 N78/N79, rc.5.11 spawn fast fail / `start_failures` / retrieval-first, rc.5.7 explicit `Child` close / spawn trace / Job diagnostics, rc.5.5 lifecycle hardening and rc.5.4 knowledge-base metadata. Chinese: [排查手册](排查手册.zh-CN.md).
 >
 > Purpose: separate a FeatherAgent defect from an environment problem with the smallest possible amount of evidence. When a report is filed with the three items in §1, most cases can be located without a reproduction.
 
@@ -121,6 +121,15 @@ A: Check whether the same turn contains a denied tool. If yes, this is the N58/N
 
 **Q: Can I run the official version and main side by side?**
 A: Yes. `version121-IV` is the official patch line; `main` continues new development. They are separate branches/worktrees and separate build outputs.
+
+**Q: I enabled kb CPU offload. Why are builds/retrieval slower, or why does `ollama ps` still show VRAM use?**
+A: CPU offload reloads the embedding model on CPU, so a slower first enable and slower builds are expected. Ollama decides when to release the old runner; restart Ollama or run `ollama stop <embedding-model>` and retry if needed. On an OpenAI-compatible endpoint (including `/v1`) the setting is rejected explicitly, which is expected.
+
+**Q: The sidebar tok/s does not match the real speed.**
+A: tok/s is approximate: without provider `eval_count` / `usage.completion_tokens` it uses the context estimate, and elapsed time starts at the first non-empty delta. Use it for trends, not as a precise benchmark; use `bench --json` or provider logs for exact numbers.
+
+**Q: The sidebar is empty after switching sessions or restarting.**
+A: It restores from `data/sessions/<id>/sidebar.json`. If that file was deleted, the session directory was cleaned, or the session is new, it shows “no snapshot yet”. A message or context assembly rewrites it; a write failure never blocks chat.
 
 ## 7. What not to report
 

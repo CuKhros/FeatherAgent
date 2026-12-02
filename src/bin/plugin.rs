@@ -976,6 +976,7 @@ fn provider_http(
             let mut native_calls: Vec<Value> = Vec::new();
             let mut openai_calls: BTreeMap<u64, (String, String)> = BTreeMap::new();
             let mut upstream_finish = "stop".to_string();
+            let mut eval_count: Option<u64> = None;
             // N44：正文已经流完、只是在收尾的伪 XML 工具标记上触发 provider 解析错误。
             // 保留正文，把错误降级成 warn，不要因为尾部标记把整轮置 failed。
             let mut upstream_warn: Option<String> = None;
@@ -998,6 +999,15 @@ fn provider_http(
                 let Ok(v) = serde_json::from_str::<Value>(payload) else {
                     return true;
                 };
+                if let Some(n) = v.get("eval_count").and_then(|x| x.as_u64()) {
+                    eval_count = Some(n);
+                }
+                if let Some(n) = v
+                    .pointer("/usage/completion_tokens")
+                    .and_then(|x| x.as_u64())
+                {
+                    eval_count = Some(n);
+                }
                 if let Some(r) = v.get("done_reason").and_then(|x| x.as_str()) {
                     upstream_finish = r.to_string();
                 }
@@ -1168,6 +1178,9 @@ fn provider_http(
                 "tool_calls": calls_json.clone(),
                 "text": answer_text.clone(),
             });
+            if let Some(n) = eval_count {
+                done["eval_count"] = json!(n);
+            }
             if let Some(w) = &upstream_warn {
                 done["warn"] = json!(w);
             }

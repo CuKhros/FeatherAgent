@@ -66,6 +66,10 @@ pub struct Settings {
     /// 单次等待向量模型的最长秒数；冷加载大模型时可能接近 60–90 秒。
     #[serde(default = "default_timeout_secs")]
     pub timeout_secs: u64,
+    /// CPU 分担：Ollama 原生 /api/embed 使用 num_gpu=0 并常驻内存，
+    /// 避免向量模型占用显存、与回答模型来回换入换出。
+    #[serde(default)]
+    pub cpu_offload: bool,
 }
 
 impl Default for Settings {
@@ -80,6 +84,7 @@ impl Default for Settings {
             overlap: default_overlap(),
             min_score: 0.0,
             timeout_secs: default_timeout_secs(),
+            cpu_offload: false,
         }
     }
 }
@@ -115,16 +120,24 @@ impl Settings {
         if self.timeout_secs < 5 || self.timeout_secs > 600 {
             return Err("timeout_secs 必须在 5..600 秒之间".into());
         }
+        if self.cpu_offload && self.is_openai() {
+            return Err(
+                "CPU 分担模式仅支持 Ollama 原生 /api/embed；当前是 OpenAI 兼容端点，无法传递 num_gpu"
+                    .into(),
+            );
+        }
         Ok(())
     }
 
     fn is_openai(&self) -> bool {
         let p = self.provider.to_ascii_lowercase();
+        let b = self.base_url.trim_end_matches('/').to_ascii_lowercase();
         p.contains("openai")
             || p.contains("vllm")
             || p.contains("lmstudio")
             || p.contains("llamacpp")
             || p.contains("ninfer")
+            || b.ends_with("/v1")
     }
 
     fn is_mock(&self) -> bool {
@@ -795,6 +808,27 @@ fn normalize(mut v: Vec<f32>) -> Vec<f32> {
     v
 }
 
+/// 构造 embedding 请求。CPU 分担只对 Ollama 原生生效：
+/// - `num_gpu: 0` 强制向量模型在 CPU 上运行；
+/// - `keep_alive: -1` 让模型常驻内存，避免每次检索/建库重新加载。
+///
+/// OpenAI 兼容端点没有等价参数，validate 会提前拒绝该组合。
+fn embed_request(settings: &Settings, text: &str) -> (String, Value) {
+    if settings.is_openai() {
+        (
+            format!("{}/embeddings", settings.base_url),
+            json!({"model": settings.model, "input": text}),
+        )
+    } else {
+        let mut body = json!({"model": settings.model, "input": text});
+        if settings.cpu_offload {
+            body["options"] = json!({"num_gpu": 0});
+            body["keep_alive"] = json!(-1);
+        }
+        (format!("{}/api/embed", settings.base_url), body)
+    }
+}
+
 /// 调 embedding 端点；provider-mock 用确定性哈希，供测试与无模型环境。
 pub fn embed(settings: &Settings, text: &str) -> Result<Vec<f32>, String> {
     settings.validate()?;
@@ -806,17 +840,7 @@ pub fn embed(settings: &Settings, text: &str) -> Result<Vec<f32>, String> {
         }
         return Ok(normalize(v));
     }
-    let (url, body) = if settings.is_openai() {
-        (
-            format!("{}/embeddings", settings.base_url),
-            json!({"model": settings.model, "input": text}),
-        )
-    } else {
-        (
-            format!("{}/api/embed", settings.base_url),
-            json!({"model": settings.model, "input": text}),
-        )
-    };
+    let (url, body) = embed_request(settings, text);
     let key = settings.api_key.trim();
     let wait = Duration::from_secs(settings.timeout_secs);
     let r = crate::net::post_json_auth_timeout(
@@ -1238,6 +1262,30 @@ mod tests {
         assert_eq!(a, b);
         let n: f32 = a.iter().map(|x| x * x).sum::<f32>().sqrt();
         assert!((n - 1.0).abs() < 1e-5, "norm={n}");
+    }
+
+    #[test]
+    fn cpu_offload_uses_num_gpu_zero_and_keep_alive() {
+        let mut s = mock_settings();
+        s.provider = "provider-ollama".into();
+        s.model = "bge-m3:latest".into();
+        s.base_url = "http://127.0.0.1:11434".into();
+        s.cpu_offload = true;
+        let (url, body) = embed_request(&s, "CPU 分担");
+        assert_eq!(url, "http://127.0.0.1:11434/api/embed");
+        assert_eq!(body["options"]["num_gpu"], 0);
+        assert_eq!(body["keep_alive"], -1);
+        assert_eq!(body["model"], "bge-m3:latest");
+    }
+
+    #[test]
+    fn cpu_offload_rejects_openai_compatible_endpoint() {
+        let mut s = mock_settings();
+        s.provider = "provider-ollama".into();
+        s.base_url = "http://127.0.0.1:11434/v1".into();
+        s.cpu_offload = true;
+        let err = s.validate().unwrap_err();
+        assert!(err.contains("Ollama 原生"), "{err}");
     }
 
     #[test]

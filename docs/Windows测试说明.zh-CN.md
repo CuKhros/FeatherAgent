@@ -1,8 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.14 · Windows x64 测试说明
+# FeatherAgent v1.2.1-rc.5.15 · Windows x64 测试说明
 
-> 被测包：`FeatherAgent-1.2.1-rc.5.14-windows-x64.zip`
-> 二进制内嵌版本：`1.2.1-rc.5.14`。本包包含插件 TUI 命令转述与内置本地知识库（`kb`）。
+> 被测包：`FeatherAgent-1.2.1-rc.5.15-windows-x64.zip`
+> 二进制内嵌版本：`1.2.1-rc.5.15`。本包包含插件 TUI 命令转述、内置本地知识库（`kb`）与 WebUI 侧栏速度缓存。
 > Windows 结论仍以你的真机复测为准；Wine 6.0.3 结果只作启动/协议冒烟，不作 Windows 结论。
+> 说明：v1.2.1-rc.5.15 跟进 rc.5.14 五份真机报告。报告确认 N79 首启缓解与 70 分钟 / 736 点 100% `ok`；N81 `plugin.recover` 在本机沙箱失效形态下 recover 成功后 toggle/对话仍失败，因此本版**不宣称 N72/N81 根因修复**。本版在 kb 设置页新增 **“优先检索知识库”** 与 **“CPU 分担模式”** 两个开关；WebUI 右侧栏显示近似 **tok/s**，并把每个会话的侧栏快照写入 `data/sessions/<id>/sidebar.json`。rc.5.14 说明保留在下一行。
 > 说明：v1.2.1-rc.5.14 跟进 rc.5.13 真机复测。N79 首问缓解与“每批 ≤50”建议已确认：全新 `data/` 第一问可用，247 文件 / 1,434 块 / 21.91 MB 零崩溃建完。N72 仍**开放**，但已收窄到插件开关；WebUI 新增 **“修复通道”**，调用 `plugin.recover` 回收全部插件进程、清空死通道熔断并重新探测 spawn 通道，不必重启 FeatherAgent。这是恢复辅助，不是根因修复；旧 data 同内核两轮 soak 仍是判据。rc.5.13 说明保留在下一行。
 > 说明：v1.2.1-rc.5.13 跟进 rc.5.12 知识库规模负载复测。201 文件 / 724 块 / 11.05 MB 下检索为 170–177 ms，问答耗时由主模型生成主导，普通日常使用保持稳定。WebUI 现在渲染 GFM 表格（对齐、行内格式、转义管道、横向滚动），并提示长时大规模建库可能让 `kb` 退出（N80），建议每批 ≤50 个文件、重启后续跑。rc.5.13 **不宣称** N72/N80 已修复，旧 data 同内核两轮 soak 仍是验收判据。rc.5.12 说明保留在下一行。
 > 说明：v1.2.1-rc.5.12 跟进 rc.5.11 真机复测。N77 检索优先已确认（触发 1/12 → 11/12，命中文档 11/11），WebUI 多文件队列前后端均通过。本版修复 N78（启用回滚把 `start_failures` 删空），并缓解全新安装首问失败（N79：登记内置插件后预热 provider/storage，第一次 spawn 使用 6 次窗口）。N72 仍**开放**，旧 `data/` 同内核两轮 soak 仍是验收判据。rc.5.11 说明保留在下一行。
@@ -26,7 +27,7 @@
 解压到有写权限的目录（不要放 `Program Files`）：
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.14\
+D:\FeatherAgent-1.2.1-rc.5.15\
 ```
 
 首次启动可能 1–2 分钟：Windows 首次执行每个插件二进制会触发杀毒扫描，内核会打印：
@@ -37,10 +38,10 @@ D:\FeatherAgent-1.2.1-rc.5.14\
 ...
 ```
 
-看到 `serve ready: 1.2.1-rc.5.13` 后再操作。
+看到 `serve ready: 1.2.1-rc.5.15` 后再操作。
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.13
+cd D:\FeatherAgent-1.2.1-rc.5.15
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -77,6 +78,22 @@ cd D:\FeatherAgent-1.2.1-rc.5.13
 8. 负向核对：工作区外的绝对路径必须被拒；非 UTF-8/二进制文件必须被拒；索引后更换 embedding 模型必须报错，直到换回旧模型或重建索引。
 
 `provider-mock` 的向量是确定性测试向量，不是语义基线。
+
+### 1.2 kb 的两个新开关
+
+1. 打开 WebUI → 插件 → `kb` 设置页，确认出现 **“优先检索知识库”**（默认勾选）与 **“CPU 分担模式”**（默认不勾选）。
+2. 保持“优先检索”开启，问一个项目资料问题：模型应先调用 `kb.search`，工具结果含 `hits`。
+3. 关闭“优先检索”并保存，再问同类问题：不再强制先检索；`kb.search` 仍可手动/按需调用。重新开启后恢复强制先检索。
+4. 使用 Ollama 原生 embedding 时开启“CPU 分担”，保存后做一次 `/kb-search` 或 `/kb-add`，然后在 PowerShell 运行 `ollama ps`：`bge-m3` 应显示在 CPU/内存侧，显存占用应下降；回答模型不应再因 bge-m3 换入换出。
+5. 若 `base_url` 是 OpenAI 兼容端点（含 `/v1`），开启“CPU 分担”应被明确拒绝；这是预期行为，不是崩溃。
+
+### 1.3 WebUI 右侧栏 tok/s 与会话恢复
+
+1. 在 WebUI 完成一次对话，右侧“上下文”栏应出现 `tok/s ≈ N · tokens N · 耗时 N ms`。这是近似值；provider 没有返回计数时使用上下文估算。
+2. 切换到另一个会话再切回：右侧栏应直接显示上次的预算、tok/s、tokens、耗时，不需要再发一条消息。
+3. 关闭并重新打开 FeatherAgent（或重启 `serve`），进入同一会话：侧栏应从 `data/sessions/<id>/sidebar.json` 恢复；若文件被删除，则只显示“尚无快照”，不阻塞对话。
+4. 中英文 WebUI 都检查一次；两套 bundle 的字段应一致。
+
 
 ## 2. S1 项目级工作区
 
@@ -255,12 +272,19 @@ v1.2.1-rc.4 回归核对：
 7. **N1–N3 回归。** 保留 rc.3.6 检查：`must_include` 术语化与连接词拒绝、P50 ≤ P90 且 `metrics_consistent`、空响应/工具格式重试的 `model.retry`。
 8. **中英双版。** 10 个 exe 均可启动；英文 CLI/TUI/WebUI 显示英文，中文版保持中文。
 
+v1.2.1-rc.5.15 回归核对：
+
+1. **kb“优先检索知识库”。** 插件 → kb 设置页应出现开关，默认开。开启时问项目资料问题，必须先出现 `tool.call(kb.search)`，结果含 `hits`；关闭并保存后，同类问题不再强制先检索，但 `kb.search` 仍可手动/按需调用；重新开启后恢复。
+2. **kb“CPU 分担模式”。** 使用 Ollama 原生 embedding，开启后保存，做一次 `/kb-search` 或 `/kb-add`；在 PowerShell 运行 `ollama ps`，`bge-m3` 应在 CPU/内存侧，显存占用下降。OpenAI 兼容端点（含 `/v1`）开启时应被明确拒绝。记录首次启用耗时与建库速度损失。
+3. **侧栏 tok/s 与恢复。** WebUI 完成一次对话，右侧栏出现 `tok/s ≈ N · tokens N · 耗时 N ms`；切换会话再切回，侧栏直接显示上次统计；重启 FeatherAgent 后进入同一会话，应从 `data/sessions/<id>/sidebar.json` 恢复。中英文 WebUI 都检查。
+4. **包完整性。** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.15-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
+
 v1.2.1-rc.5.14 回归核对：
 
 1. **修复通道已接线。** 打开 WebUI 插件页；**“修复通道 / Repair channel”** 必须出现在“自检”旁。点击后出现破坏性操作确认；健康安装上应返回 `ok:true`、报告回收进程数、刷新插件列表，并保持聊天可用。
 2. **N81：失败 toggle 的软恢复。** 复现一次插件 toggle 失败（旧 data soak，或临时改名 exe），确认 `plugin.selftest` 为 `ok:false`。点击 **“修复通道”**。若探测恢复，`plugin.enable` 必须在不重启 FeatherAgent 的情况下启动插件，且成功启动应清除 `plugin.list.start_failures[name]`；若探测仍失败，结果必须是 `ok:false` 且带重启提示，不得把 `ok:false` 说成已恢复。
 3. **日常路径不变。** 修复后问一个普通问题，确认流式输出与 `chat.finished(status:"ok")`。记录修复会终止 provider/storage、可能中断正在生成的回答；日常问答不会自动调用它。
-4. **包完整性。** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.14-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
+4. **包完整性。** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.15-windows-x64.zip -Algorithm SHA256` 必须与 Release 资产一致；`docs/` 白名单与 10 个 exe 仍符合第 6 项要求。
 
 v1.2.1-rc.5.13 回归核对：
 
@@ -531,13 +555,13 @@ v1.2.1 追加核对：
 - N80：rc.5.12 规模报告在长时建库约 5.1 MB / 75 个文件时观察到 `kb` 崩溃，之后 `stats` 为空；重启内核后剩余文件能跑完。rc.5.13 增加 WebUI 提示与恢复文案；rc.5.14 增加手动 **“修复通道”**，回收插件进程并重新探测 spawn 通道。两者都不修复 exit-5 路径，也不自动重启 `kb`。继续按每批 ≤50 个操作；复现时记录 `plugin.list.start_failures`。N72 仍开放。
 - N81：`plugin.recover` 是恢复辅助，不是 N72 根因修复。它会终止所有插件进程（含 provider/storage），可能中断正在生成的回答；日常问答不会自动调用。若探测仍显示三种 spawn 变体全失败，只有重启内核是已知恢复手段。
 - Markdown 表格渲染由静态嵌入断言与 Node 行为测试覆盖；Windows 真实浏览器视觉验收仍需补做，本版不作此宣称。
-- Wine 6.0.3 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录，不进包）：`version` 打印 `FeatherAgent 1.2.1-rc.5.14 (contract 1.0)`；`doctor --root .` 为 `ok:true` 且零问题；`doctor --job` 返回 `pid:32`、`in_job:false`；干净首次启动登记 12 个内置插件，provider-mock/storage 预热 505/463 ms，打印 `serve ready: 1.2.1-rc.5.14`；第一次 `chat` 返回 `status:"ok"`、`ctx.snapshot.window_tokens=16384`。包内 WebUI 可启动并打印带 token 的 `127.0.0.1` URL；`plugin.recover` 返回 `ok:true`、`killed:2`、三种 probe 变体全 `ok`，恢复后第二次 `chat` 仍为 `status:"ok"`。包内资源含 `renderTable`、`.table-wrap`、`recoverPluginChannel` 与 `btn-plugin-recover`。三次 `bench --json` 各通过 **6/8**；Wine 下 `boot_lt_100ms` 与 `cold_spawn_lt_250ms` 红。热启动 P50 **102.437 / 104.362 / 107.035 ms**；冷启动 **805.256 / 790.063 / 799.108 ms**；RSS **9,600 / 9,728 / 9,728 KiB**；写入 P95 **4,791.8 / 4,810.6 / 4,786.0 µs**；组装 P95 **0.2459 / 0.2273 / 0.2291 ms**；RPC P95 **0.6699 / 0.8741 / 0.8289 ms**。`platform:"windows"`、`reliability:"high"`、boot gate 因 100 ms 阈值 `fail`、write gate `pass`。这是冒烟结果，不是 Windows 结论；stub **不进包**。
+- Wine 6.0.3 冒烟（临时 `bcryptprimitives` stub，旁挂于测试目录，不进包）：`version` 打印 `FeatherAgent 1.2.1-rc.5.15 (contract 1.0)`；`doctor --root .` 为 `ok:true` 且零问题；`doctor --job` 返回 `pid:32`、`in_job:false`；干净首次启动登记 12 个内置插件，provider-mock/storage 预热 627/505 ms，打印 `serve ready: 1.2.1-rc.5.15`；第一次 `chat` 返回 `status:"ok"`，并实际生成 `data/sessions/swine/sidebar.json`（`tok_s:666.7`、`tokens:6`、`elapsed_ms:9`、`stats.total_tokens:1927`）。包内 WebUI 可启动并打印带 token 的 `127.0.0.1` URL；`plugin.recover` 返回 `ok:true`、`killed:2`、三种 probe 变体全 `ok`，恢复后第二次 `chat` 仍为 `status:"ok"`。包内资源含 `renderTable`、`.table-wrap`、`recoverPluginChannel`、`btn-plugin-recover` 与侧栏 tok/s 字段。三次 `bench --json` 各通过 **6/8**；Wine 下 `boot_lt_100ms` 与 `cold_spawn_lt_250ms` 红。热启动 P50 **121.926 / 121.418 / 116.846 ms**；冷启动 **929.077 / 880.620 / 841.006 ms**；RSS **9,600 / 9,600 / 9,600 KiB**；写入 P95 **4,270.6 / 4,663.1 / 4,470.0 µs**；组装 P95 **0.2302 / 0.2407 / 0.2421 ms**；RPC P95 **0.8006 / 0.7410 / 0.7244 ms**。`platform:"windows"`、`reliability:"high"`、boot gate 因 100 ms 阈值 `fail`、write gate `pass`。这是冒烟结果，不是 Windows 结论；stub **不进包**。
 - 仍需复测：高 DPI/中文渲染、真实 Ollama 7B/4B 指标、代理环境、网络盘/同步盘、24h 浸泡。
 
 ## 8. 产物校验
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.14-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.15-windows-x64.zip -Algorithm SHA256
 ```
 
 以 Release 资产与 manifest 的字节数/哈希为准；包内 10 个 exe 只依赖 Windows 系统 DLL，根目录含 `LICENSE`、`SECURITY.md`、`CONTRIBUTING.md`、`CHANGELOG.md`，以及 12 个插件清单（含 `plugins/kb/plugin.json`）。

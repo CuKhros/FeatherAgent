@@ -2,6 +2,28 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.15] - 2026-12-02
+
+### Added
+- The kb settings page gains **Prefer knowledge base** (default on). When off, `kb.search` stays available but the system prompt and tool description no longer force a search first; the change applies on save.
+- The kb settings page gains **CPU offload** (default off). Ollama native `/api/embed` requests carry `options.num_gpu:0` and `keep_alive:-1`, keeping the embedding model in CPU memory and reducing bge-m3's VRAM footprint and answer-model swapping. OpenAI-compatible endpoints are rejected explicitly.
+- The WebUI sidebar shows approximate **tok/s**, token count and elapsed time. After context assembly, turn completion or compaction, the snapshot is written to `data/sessions/<id>/sidebar.json`; switching sessions or restarting restores it directly.
+- The provider `model.done` event gains an optional `eval_count`; without a count the sidebar falls back to the context estimate.
+- Archived the five rc.5.14 Windows reports (main, conclusions/environment, 30-minute sampling, extended/heavy-load, embedding stress); the curated index is now 46.
+
+### Changed
+- The rc.5.14 reports confirm N79 first-run mitigation and 70 minutes / 736 samples at 100% `ok`, but N81 `plugin.recover` did not make toggle/chat work on this machine's sandbox failure mode even after a successful recover. This build does not claim an N72/N81 root-cause fix.
+- CPU offload affects only kb embedding, not answer-model parameters; the first enable reloads the model and makes builds/retrieval slower.
+
+### Validation
+- Linux: **280 tests, 279 passed, 1 ignored**; three release benches at 8/8 gates, kernel **2,671,800 B**.
+- Windows x64: ten exes, kernel **2,415,616 B**; Wine `version` / `doctor` / `serve` / `chat` pass and `sidebar.json` is actually written; bench 6/8 (Wine boot/cold-start red).
+- Windows hardware still needs to verify both kb switches, `ollama ps` CPU/VRAM placement, and sidebar restore across session switches and restarts.
+
+### Notes
+- N72 remains open; N80 is not fixed; sidebar tok/s is approximate and intended for trend observation, not precise benchmarking.
+- CPU offload depends on Ollama supporting `num_gpu` / `keep_alive` on `/api/embed`; OpenAI-compatible endpoints are unsupported.
+
 ## [1.2.1-rc.5.14] - 2026-12-01
 
 ### Added

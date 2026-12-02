@@ -279,8 +279,12 @@
       const total = st.total_tokens || 0;
       const pct = Math.min(100, Math.round((total / world) * 100));
       const layers = st.layers || {};
+      const rate = Number(snap.tok_s || 0);
+      const tokens = Number(snap.tokens || 0);
+      const elapsed = Number(snap.elapsed_ms || 0);
       const rows = [
         `<span class="k">Budget</span> ${total} / ${world} tokens (${pct}%)<div class="bar"><i style="width:${pct}%"></i></div>`,
+        `<span class="k">tok/s</span> ${rate > 0 ? "≈" + rate.toFixed(1) : "—"} · <span class="k">tokens</span> ${tokens || "—"} · <span class="k">elapsed</span> ${elapsed ? elapsed + " ms" : "—"}`,
         `<span class="k">L1</span> ${layers.l1_window_messages || 0} items · <span class="k">L2</span> ${layers.l2_summary_cards || 0} cards · <span class="k">L3</span> ${layers.l3_task_state_tokens || 0} tok · <span class="k">L4</span> ${layers.l4_recalled_items || 0} items`,
         `<span class="k">system</span> ${st.system_tokens || 0} · <span class="k">tools</span> ${st.tools_tokens || 0} · <span class="k">skills</span> ${st.skills_tokens || 0}`,
         `<span class="k">history</span> ${st.history_tokens || 0} · <span class="k">summary</span> ${st.summary_tokens || 0} · <span class="k">recall</span> ${st.recall_tokens || 0}`,

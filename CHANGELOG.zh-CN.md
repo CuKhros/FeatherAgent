@@ -2,6 +2,28 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.15] - 2026-12-02
+
+### 新增
+- kb 插件设置新增 **“优先检索知识库”** 开关（默认开）。关闭后 `kb.search` 仍可用，但系统提示与工具描述不再强制先检索；保存后立即生效。
+- kb 插件设置新增 **“CPU 分担模式”** 开关（默认关）。仅 Ollama 原生 `/api/embed` 生效：请求带 `options.num_gpu:0` 与 `keep_alive:-1`，让向量模型在 CPU 内存常驻，减少 bge-m3 的显存占用与回答模型切换；OpenAI 兼容端点明确拒绝该组合。
+- WebUI 右侧栏新增近似 **tok/s**、tokens 与耗时；每次上下文组装/回合结束/压缩后把侧栏快照写入 `data/sessions/<id>/sidebar.json`，切换会话或重启后直接恢复。
+- provider `model.done` 事件新增可选 `eval_count`；没有计数时回退到上下文估算。
+- 归档 rc.5.14 五份 Windows 真机报告（主报告、结论与环境、30 分钟采样、加长/重负载、embedding 压力）；精选索引 46 份。
+
+### 变更
+- rc.5.14 报告确认 N79 首启缓解与 70 分钟 / 736 点 100% `ok`，但 N81 `plugin.recover` 在本机沙箱失效形态下 recover 成功后 toggle/对话仍失败。本版不宣称 N72/N81 根因修复。
+- CPU 分担只影响 kb embedding，不改回答模型参数；首次启用会重新加载，建库/检索变慢。
+
+### 验证
+- Linux：**280 项、279 通过、1 ignored**；release bench 三连 8/8，内核 **2,671,800 B**。
+- Windows x64：10 exe，内核 **2,415,616 B**；Wine `version` / `doctor` / `serve` / `chat` 通过，`sidebar.json` 已实际生成；bench 6/8（Wine 启动与冷启动红）。
+- Windows 真机仍需验证两个 kb 开关、`ollama ps` 的 CPU/显存分配，以及侧栏在切换/重启后的恢复。
+
+### 备注
+- N72 仍开放；N80 未修；侧栏 tok/s 为近似值，用于趋势观察，不是精确 benchmark。
+- CPU 分担依赖 Ollama 对 `/api/embed` 的 `num_gpu` / `keep_alive` 支持；OpenAI 兼容端点不支持。
+
 ## [1.2.1-rc.5.14] - 2026-12-01
 
 ### 新增
