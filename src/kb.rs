@@ -1043,6 +1043,34 @@ pub fn remove_file(data: &Path, arg: &str) -> Result<Value, String> {
     Ok(json!({"removed": target, "chunks_left": idx.chunks.len()}))
 }
 
+/// 清空知识库全部文件与向量块。清空前把旧索引备份到同目录，
+/// 便于误操作后用 `/kb-import` 恢复；空知识库不重复备份。
+pub fn clear(data: &Path) -> Result<Value, String> {
+    let _guard = INDEX_LOCK.lock().map_err(|_| "知识库锁失效".to_string())?;
+    let idx = load(data)?;
+    if idx.files.is_empty() && idx.chunks.is_empty() {
+        return Ok(json!({
+            "already_empty": true,
+            "files": 0,
+            "chunks": 0,
+        }));
+    }
+    let backup = if index_path(data).exists() {
+        Some(backup_index(data, &idx)?)
+    } else {
+        None
+    };
+    let files = idx.files.len();
+    let chunks = idx.chunks.len();
+    save(data, &Index::default())?;
+    Ok(json!({
+        "already_empty": false,
+        "files": files,
+        "chunks": chunks,
+        "backup": backup.map(|p| p.to_string_lossy().into_owned()),
+    }))
+}
+
 pub fn list_files(data: &Path) -> Result<Value, String> {
     let idx = load(data)?;
     Ok(json!({
@@ -1153,6 +1181,23 @@ pub fn tui_command(params: &Value) -> Result<Value, String> {
             Ok(json!({
                 "text": format!("已从知识库删除：{}（剩余 {} 块）", v["removed"].as_str().unwrap_or(""), v["chunks_left"]),
                 "removed": v["removed"],
+            }))
+        }
+        "kb-clear" => {
+            let v = clear(&data)?;
+            if v["already_empty"].as_bool() == Some(true) {
+                return Ok(json!({"text": "知识库已经为空，无需清空", "cleared": v}));
+            }
+            let backup = v["backup"]
+                .as_str()
+                .map(|s| format!("\n旧索引备份：{s}"))
+                .unwrap_or_default();
+            Ok(json!({
+                "text": format!(
+                    "已清空知识库：删除 {} 个文件 / {} 块{backup}",
+                    v["files"], v["chunks"]
+                ),
+                "cleared": v,
             }))
         }
         "kb-list" => {
@@ -1355,6 +1400,40 @@ mod tests {
                 .len(),
             0
         );
+    }
+
+    #[test]
+    fn clear_backs_up_then_empties_and_is_idempotent() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = d.path().join("ws");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::write(
+            ws.join("notes.md"),
+            "清空测试 CLEAR_MARKER，本地向量知识库。",
+        )
+        .unwrap();
+        add_file(d.path(), &ws, "notes.md", &mock_settings()).unwrap();
+        assert_eq!(list_files(d.path()).unwrap()["chunks"], 1);
+
+        let cleared = clear(d.path()).unwrap();
+        assert_eq!(cleared["files"], 1);
+        assert_eq!(cleared["chunks"], 1);
+        assert!(cleared["backup"]
+            .as_str()
+            .unwrap()
+            .contains("index.json.bak-"));
+        assert_eq!(list_files(d.path()).unwrap()["chunks"], 0);
+        assert_eq!(
+            list_files(d.path()).unwrap()["files"]
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
+
+        let again = clear(d.path()).unwrap();
+        assert_eq!(again["already_empty"], true);
+        assert_eq!(again["files"], 0);
     }
 
     #[test]

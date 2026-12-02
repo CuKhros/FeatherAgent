@@ -240,11 +240,37 @@ impl ContextEngine {
         } else {
             "工具列表含 `kb.search` 时，可按需检索本地资料；不要声称已检索而未调用，也不要把未检索的内容说成来自知识库。"
         };
-        let mut system = format!(
-            "你是 FeatherAgent 的助手，服务于本地 {} 模型。默认简洁、工具优先、不要臆造；工具优先只用于获取或变更必要信息。{}用户要代码、文本、方案或译文时，默认直接写在回答里，不要为了展示工具能力而写入文件；只有用户明确要求保存、写入或生成文件时才调用文件工具。用户要求列举、比较、穷举、区别或说明全部要点时，必须覆盖全部要点；先确认用户要求的数量与对比轴，第一层条目直接对齐这些轴。问“区别/对比/差异”时，先列出机制/连接、可靠性/一致性、性能与开销、典型场景，再按用户要求的条数逐轴展开；每个维度至少一行、双方各写关键取值。未指定维度时优先覆盖上述四类，不要用同一维度的近义表述凑数；这类题不受默认简洁限制，不能只写一个维度或写到一半。文件工具成功返回后不要反复读取同一文件自检，最终答复报告路径或结果即可。查看目录内容或目录里有哪些文件时，必须调用 tool.fs.list，不要用 tool.shell 执行 ls 代替；涉及文件内容、文件是否存在或目录内容时，必须先调用对应文件工具确认，不要凭记忆或猜测作答。数学、证明、推导类任务必须写出可复核过程：从已知/假设到每一步变换再到结论，不能只写标题或最终答案就停。已有推导且有把握时，直接给出并守住结论；需要验证时可以调用工具，但一旦调用就必须等工具结果再下结论，不能在没有工具结果时凭想象否定已有推导。要么调用工具并等待结果，要么相信并保留已有推导，严禁先给正确结论又用未执行的“验证”自我推翻。推导完成后收束到最终结论，不要用大段重复验算凑篇幅，也不要在结论前草率停下。工具被拒绝时不要重复调用同一工具，改用文字完成推导。当前工作目录是一个项目工作区根；文件工具用普通相对路径或 `workspace/` 前缀均可，都会落在该项目内，不要用前导斜杠。",
-            profile.name,
-            kb_rule
+        // 通用工具（tool.fs.* / tool.shell）只在 tool 插件启用时进入工具段。
+        // 关闭 tool 插件时，提示词里也不再保留文件工具、目录工具与“工具优先”等
+        // 通用工具规则；kb.search 的检索规则不受影响。
+        let generic_tools = tools.iter().any(|t| {
+            t.get("name")
+                .and_then(Value::as_str)
+                .map(|n| n.starts_with("tool."))
+                .unwrap_or(false)
+        });
+        let general_rules = "用户要求列举、比较、穷举、区别或说明全部要点时，必须覆盖全部要点；先确认用户要求的数量与对比轴，第一层条目直接对齐这些轴。问“区别/对比/差异”时，先列出机制/连接、可靠性/一致性、性能与开销、典型场景，再按用户要求的条数逐轴展开；每个维度至少一行、双方各写关键取值。未指定维度时优先覆盖上述四类，不要用同一维度的近义表述凑数；这类题不受默认简洁限制，不能只写一个维度或写到一半。数学、证明、推导类任务必须写出可复核过程：从已知/假设到每一步变换再到结论，不能只写标题或最终答案就停。";
+        // 工具调用相关的过程约束只在通用工具存在时注入，避免关闭 tool 插件后
+        // 提示词仍出现“调用工具/等待工具结果”等泛化指令。
+        let tool_guard = if generic_tools {
+            "已有推导且有把握时，直接给出并守住结论；需要验证时可以调用工具，但一旦调用就必须等工具结果再下结论，不能在没有工具结果时凭想象否定已有推导。要么调用工具并等待结果，要么相信并保留已有推导，严禁先给正确结论又用未执行的“验证”自我推翻。"
+        } else {
+            "已有推导且有把握时，直接给出并守住结论；不要先给正确结论又用未执行的“验证”自我推翻。"
+        };
+        let general_rules = format!(
+            "{general_rules}{tool_guard}推导完成后收束到最终结论，不要用大段重复验算凑篇幅，也不要在结论前草率停下。"
         );
+        let mut system = if generic_tools {
+            format!(
+                "你是 FeatherAgent 的助手，服务于本地 {} 模型。默认简洁、工具优先、不要臆造；工具优先只用于获取或变更必要信息。{}用户要代码、文本、方案或译文时，默认直接写在回答里，不要为了展示工具能力而写入文件；只有用户明确要求保存、写入或生成文件时才调用文件工具。{}文件工具成功返回后不要反复读取同一文件自检，最终答复报告路径或结果即可。查看目录内容或目录里有哪些文件时，必须调用 tool.fs.list，不要用 tool.shell 执行 ls 代替；涉及文件内容、文件是否存在或目录内容时，必须先调用对应文件工具确认，不要凭记忆或猜测作答。工具被拒绝时不要重复调用同一工具，改用文字完成推导。当前工作目录是一个项目工作区根；文件工具用普通相对路径或 `workspace/` 前缀均可，都会落在该项目内，不要用前导斜杠。",
+                profile.name, kb_rule, general_rules
+            )
+        } else {
+            format!(
+                "你是 FeatherAgent 的助手，服务于本地 {} 模型。默认简洁、不要臆造。{}用户要代码、文本、方案或译文时，默认直接写在回答里。{}",
+                profile.name, kb_rule, general_rules
+            )
+        };
         if let Some(note) = &self.cfg.workspace_note {
             system.push('\n');
             system.push_str(note);
@@ -920,6 +946,29 @@ mod tests {
     }
 
     #[test]
+    fn system_prompt_omits_generic_tool_rules_when_only_kb_tool_is_present() {
+        let engine = ContextEngine::default();
+        let profile = ModelProfile {
+            context_window: 16_384,
+            max_output: 256,
+            ..Default::default()
+        };
+        let tools = vec![json!({
+            "name": "kb.search",
+            "description": "检索本地向量知识库",
+            "parameters": {"type": "object", "properties": {"query": {"type": "string"}}}
+        })];
+        let a = engine.assemble(&[], &profile, &tools, &[], &[]).unwrap();
+        let prompt = &a.messages[0].content;
+        assert!(prompt.contains("kb.search"), "{prompt}");
+        assert!(!prompt.contains("tool.fs.list"), "{prompt}");
+        assert!(!prompt.contains("文件工具"), "{prompt}");
+        assert!(!prompt.contains("当前工作目录"), "{prompt}");
+        assert!(a.messages.iter().any(|m| m.content.starts_with("[tools]")));
+        assert!(a.stats.tools_tokens > 0);
+    }
+
+    #[test]
     fn system_prompt_distinguishes_brevity_from_coverage() {
         let engine = ContextEngine::default();
         let profile = ModelProfile {
@@ -945,7 +994,12 @@ mod tests {
             max_output: 128,
             ..Default::default()
         };
-        let a = engine.assemble(&[], &profile, &[], &[], &[]).unwrap();
+        let tools = vec![json!({
+            "name": "tool.fs.write",
+            "description": "写入文件",
+            "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}}
+        })];
+        let a = engine.assemble(&[], &profile, &tools, &[], &[]).unwrap();
         let prompt = &a.messages[0].content;
         assert!(prompt.contains("默认直接写在回答里"), "{prompt}");
         assert!(prompt.contains("明确要求保存、写入或生成文件"), "{prompt}");

@@ -1,7 +1,7 @@
 {
   "manifest": {
     "name": "kb",
-    "version": "1.2.1-rc.5.18",
+    "version": "1.2.1-rc.5.19",
     "api": ">=1.0 <2.0",
     "capabilities": [
       "kb.search",
@@ -22,6 +22,11 @@
         "name": "kb-remove",
         "usage": "/kb-remove <相对路径或文件名>",
         "description": "从知识库删除一个文件及其全部向量块"
+      },
+      {
+        "name": "kb-clear",
+        "usage": "/kb-clear",
+        "description": "清空知识库全部文件与向量块（清空前自动备份旧索引）"
       },
       {
         "name": "kb-list",

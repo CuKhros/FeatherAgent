@@ -1010,9 +1010,11 @@ fn dispatch(
             };
             let settings = if plugin == "kb" {
                 let s = kernel.kb_settings();
-                // 导出/导入不需要调用 embedding：即使当前模型为空或与备份不同，
-                // 也应允许先把索引安全备份/恢复，再让用户调整模型。
-                if !matches!(command_decl.name.as_str(), "kb-export" | "kb-import") {
+                // 只有写入向量或检索时才依赖 embedding。清空、列表、统计、
+                // 删除、导出、导入都应能在模型为空或向量服务不可用时执行；
+                // 清空自身会先备份旧索引。
+                let needs_embedding = matches!(command_decl.name.as_str(), "kb-add" | "kb-search");
+                if needs_embedding {
                     kernel
                         .kb_preflight(&s)
                         .map_err(|e| (rpc::ERR_INVALID_PARAMS, e))?;

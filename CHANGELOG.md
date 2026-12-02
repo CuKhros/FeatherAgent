@@ -2,6 +2,31 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.19] - 2026-12-02
+
+### Added
+- `/kb-clear` empties all knowledge-base files and chunks under the index lock, backs up a non-empty index to `knowledge-base/index.json.bak-<UTC>` first, and is idempotent on an empty library. The `kb` manifest now declares eight TUI commands.
+- When `cached_tokens` is 0, the WebUI cache value explains that the hit rate is provider-reported and may mean a miss this turn or no cache statistics from the provider.
+
+### Changed
+- **Disabling the `tool` plugin now removes generic tool context.** `available_tools` filters every non-`kb.*` tool (`tool.fs.*`, `tool.shell`, `web.*`, future generic tools) when `tool` is off; `kb.*` stays controlled by the `kb` plugin. The system prompt drops `工具优先`, file-tool, `tool.fs.list`, current-directory and tool-result guard text, and `[tool_health]` is not injected. The KB rule and `kb.search` remain.
+- Only `kb-add` and `kb-search` run the embedding preflight. `kb-clear`, `kb-list`, `kb-stats`, `kb-remove`, `kb-export` and `kb-import` work while the model field is empty.
+
+### Fixed
+- rc.5.18 tool-context report: turning `tool` off left `tools_tokens=889` and provider `input_tokens=1868` unchanged. The mock regression now measures `system=1011 → 674` and `tools=1077 → 189` with only `kb.search` left.
+- The knowledge base had no one-step reset; users had to remove files individually.
+
+### Validation
+- Linux: **295 tests, 294 passed, 1 ignored** (lib 121; plugin 40; plugin-en 40; kernel 5; TUI 8; WebUI 7; WebUI-en 7; golden 2; integration 57 passed / 1 ignored; plugin lifecycle 7). `cargo fmt --check`, Clippy `-D warnings`, version/English-UI checks and `scripts/ci.sh` pass (CI finished 2026-12-02T12:19:35Z).
+- Release bench, kernel **2,674,016 B**, three runs: warm P50 **1.167 / 1.158 / 1.174 ms**, P90 **1.203 / 1.168 / 1.446 ms**; cold P50 **1.945 / 3.176 / 2.216 ms**; RSS **3,584 KiB**; write P95 **2.694 / 2.704 / 2.704 µs**; assemble P95 **0.146 / 0.137 / 0.138 ms**; RPC P95 **0.0256 / 0.0263 / 0.0296 ms**; **8/8** gates.
+- Windows x64: **10 exes**, kernel **2,419,200 B**, SHA-256 `ac3a0e69cddd1726bf8559f3b601b25401408ca5b5018fb6e7ba380e83bec21b`, system DLLs only. Wine 6.0.3 smoke passes `version` / `doctor` / `serve` / `chat` and the packaged WebUI; `tool` off reproduces `system 1011 → 674` / `tools 889 → 189`; three Wine benches are **6/8** (`cold_spawn_lt_250ms`, `rss_le_15mb`).
+- Packages: Windows zip **8,677,651 B**, SHA-256 `c185d4ed1628ef9ce5f5eecf063ca1f1c52cb14833116a84f0efa58c3fa19bf0`; manifest **10,955 B**, SHA-256 `db7f2ffec36673558d25bc5b9abf1b961c2c49b0048bbcb8fd633fb00173c684`. Linux core **8,400,150 B** `b6158894de740b3381e166cfd2a1b2060c85cba231f6a6dd7bf565ef1cd0aec4`, WebUI **1,065,151 B** `0f15ae6b47f88f76af234875dfd943bff03ec8716385985db49a638f6e97282a`, plugins **133,463 B** `d5749942a6038d6d019f2686079f27f97dbb6524b83398bcb70588cc40f52f1f`, manifest **711 B** `2f049c48e48d77592b18f0063a74250206d04b90bee07d2f383f46f82e2d1824`.
+
+### Notes
+- `plugin_settings.kb.*` pre-written before startup is still ignored; config loading is not changed in this build.
+- The cache-zero report is a provider observation: Ollama 0.40.19 on the test machine returned `prompt_eval_cached_count=0` for three direct, identical calls. rc.5.18's stable prefix remains correct at request-shape level.
+- TUI metrics are confirmed by the user and unchanged. N72 remains open; the +9–10% tok/s residual is unchanged.
+
 ## [1.2.1-rc.5.18] - 2026-12-02
 
 ### Added

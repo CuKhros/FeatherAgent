@@ -1487,7 +1487,11 @@ impl Kernel {
                 .ctx
                 .assemble(&events, &profile, &tools, &session.locked_skills, &recalls)
                 .map_err(|e| e.to_string())?;
-            let degraded = self.degraded_tools();
+            let degraded = if self.tool_plugin_enabled() {
+                self.degraded_tools()
+            } else {
+                Vec::new()
+            };
             if !degraded.is_empty() {
                 assembled.messages.push(crate::context::Message::new(
                     "system",
@@ -3352,6 +3356,13 @@ impl Kernel {
         self.tool_failure_count(name) >= MAX_TOOL_FAILURES
     }
 
+    fn tool_plugin_enabled(&self) -> bool {
+        self.registry
+            .find("tool")
+            .map(|e| e.enabled)
+            .unwrap_or(false)
+    }
+
     fn available_tools(&self, tools: &[Value]) -> Vec<Value> {
         let failures = self.tool_failures.lock();
         let cfg = self.cfg.read().clone();
@@ -3365,10 +3376,17 @@ impl Kernel {
             _ => false,
         };
         let prefer_kb = self.ctx.cfg.prefer_kb_search.load(Ordering::Relaxed);
+        let tool_plugin_enabled = self.tool_plugin_enabled();
         tools
             .iter()
             .filter(|t| {
                 let name = t.get("name").and_then(|x| x.as_str()).unwrap_or("");
+                // 关闭 tool 插件后，工具段只保留 kb.*；文件、命令、联网等
+                // 通用工具既不执行，也不再把 schema 注入提示词。kb 插件
+                // 有自己的启停状态，仍在下面单独过滤。
+                if !tool_plugin_enabled && !name.starts_with("kb.") {
+                    return false;
+                }
                 if name.starts_with("web.") && !web_ready {
                     return false;
                 }

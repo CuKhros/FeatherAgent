@@ -2789,9 +2789,19 @@ fn plugin_settings_defaults_and_enable_flag() {
             json!({"path": "plugin_settings.kb.model", "value": ""}),
         )
         .unwrap();
-    let err = conn
+    // 列表/清空等不依赖 embedding 的命令不再被模型预检挡住。
+    let listed = conn
         .client
         .call("plugin.command", json!({"command": "kb-list", "args": ""}))
+        .unwrap();
+    assert_eq!(listed["ok"], true, "{listed}");
+    assert_eq!(listed["result"]["files"].as_array().unwrap().len(), 0);
+    let err = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-search", "args": "empty-model"}),
+        )
         .unwrap_err();
     assert!(err.contains("未选择向量模型"), "{err}");
 
@@ -2973,6 +2983,78 @@ fn kb_export_import_command_roundtrip() {
 }
 
 #[test]
+fn disabling_tool_plugin_removes_generic_tools_from_prompt_but_keeps_kb() {
+    let (_h, conn) = start("tool-context", |cfg| {
+        cfg.plugin_settings.insert(
+            "kb".into(),
+            json!({"provider": "provider-mock", "model": "mock-embed", "top_k": 3, "min_score": 0.0}),
+        );
+    });
+    conn.client
+        .call("plugin.enable", json!({"name": "kb"}))
+        .unwrap();
+    conn.client
+        .call("session.create", json!({"id": "stoolctx"}))
+        .unwrap();
+
+    let _ = send_and_wait(
+        &conn,
+        "stoolctx",
+        "TOOL_CONTEXT_BASE",
+        Duration::from_secs(20),
+    );
+    let before = conn
+        .client
+        .call("ctx.inspect", json!({"session": "stoolctx"}))
+        .unwrap();
+    let before_tools = before
+        .pointer("/snapshot/stats/tools_tokens")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let before_system = before
+        .pointer("/snapshot/stats/system_tokens")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    assert!(before_tools > 0, "{before}");
+    assert!(before_system > 500, "{before}");
+
+    conn.client
+        .call("plugin.enable", json!({"name": "tool", "enabled": false}))
+        .unwrap();
+    let seen = send_and_wait(&conn, "stoolctx", "KB_SEARCH_TEST", Duration::from_secs(20));
+    let text = last_model_text(&seen);
+    assert!(text.contains("KB_TOOL_RESULT"), "{text}");
+
+    let after = conn
+        .client
+        .call("ctx.inspect", json!({"session": "stoolctx"}))
+        .unwrap();
+    let after_tools = after
+        .pointer("/snapshot/stats/tools_tokens")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let after_system = after
+        .pointer("/snapshot/stats/system_tokens")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    assert!(
+        after_tools > 0 && after_tools < 300,
+        "关闭 tool 插件后工具段应只剩 kb.search: before={before_tools} after={after_tools}"
+    );
+    assert!(
+        after_system < before_system,
+        "关闭 tool 插件后系统提示应缩短: before={before_system} after={after_system}"
+    );
+    assert!(
+        before_system.saturating_sub(after_system) >= 100,
+        "通用工具规则应被移除: before={before_system} after={after_system}"
+    );
+    println!(
+        "tool context: system {before_system} -> {after_system}, tools {before_tools} -> {after_tools}"
+    );
+}
+
+#[test]
 fn plugin_tui_commands_and_local_knowledge_base() {
     let (h, conn) = start("kb-plugin", |cfg| {
         cfg.plugin_settings.insert(
@@ -2990,8 +3072,9 @@ fn plugin_tui_commands_and_local_knowledge_base() {
         .expect("kb 必须作为内置插件登记");
     assert_eq!(kb["enabled"], false);
     let declared = kb["tui_commands"].as_array().unwrap();
-    assert_eq!(declared.len(), 7);
+    assert_eq!(declared.len(), 8);
     assert!(declared.iter().any(|c| c["name"] == "kb-add"));
+    assert!(declared.iter().any(|c| c["name"] == "kb-clear"));
 
     // 2) 未启用时不向 TUI 暴露任何 kb 命令。
     let cmds = conn.client.call("plugin.commands", json!({})).unwrap();
@@ -3101,4 +3184,27 @@ fn plugin_tui_commands_and_local_knowledge_base() {
     let text = last_model_text(&seen);
     assert!(text.contains("KB_TOOL_RESULT"), "{text}");
     assert!(text.contains("\"hits\""), "{text}");
+
+    // 6) 一键清空：保留旧索引备份，随后列表为空。
+    let cleared = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-clear", "args": "", "session": "skb"}),
+        )
+        .unwrap();
+    let text = cleared["result"]["text"].as_str().unwrap_or_default();
+    assert!(text.contains("已清空知识库"), "{text}");
+    assert!(text.contains("旧索引备份"), "{text}");
+    let listed = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-list", "args": "", "session": "skb"}),
+        )
+        .unwrap();
+    assert!(listed["result"]["text"]
+        .as_str()
+        .unwrap_or_default()
+        .contains("知识库为空"));
 }

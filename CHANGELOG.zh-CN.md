@@ -2,6 +2,31 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.19] - 2026-12-02
+
+### 新增
+- `/kb-clear` 在索引锁内清空知识库全部文件与向量块；非空库先备份到 `knowledge-base/index.json.bak-<UTC>`，空库幂等。`kb` 清单现在声明 8 条 TUI 命令。
+- WebUI 的 `cached_tokens` 为 0 时，缓存值带说明：命中率由 provider 报告，0 可能是本轮未命中，也可能是 provider 未提供缓存统计。
+
+### 变更
+- **关闭 `tool` 插件会移除通用工具上下文。** `available_tools` 在 `tool` 关闭时过滤所有非 `kb.*` 工具（`tool.fs.*`、`tool.shell`、`web.*` 与未来的通用工具）；`kb.*` 仍只由 `kb` 插件控制。系统提示删除 `工具优先`、文件工具、`tool.fs.list`、当前工作目录与等待工具结果的约束，也不再注入 `[tool_health]`；KB 规则与 `kb.search` 保留。
+- 只有 `kb-add` / `kb-search` 走 embedding 预检；`kb-clear`、`kb-list`、`kb-stats`、`kb-remove`、`kb-export`、`kb-import` 在模型字段为空时也可执行。
+
+### 修复
+- rc.5.18 工具上下文报告：关闭 `tool` 后 `tools_tokens` 仍为 889、provider `input_tokens` 仍为 1868。mock 回归现在测得 `system=1011 → 674`、`tools=1077 → 189`，且只剩 `kb.search`。
+- 知识库没有一键清空；原来只能逐个删除文件。
+
+### 验证
+- Linux：**295 项、294 通过、1 ignored**（lib 121；plugin 40；plugin-en 40；kernel 5；TUI 8；WebUI 7；WebUI-en 7；golden 2；integration 57 passed / 1 ignored；plugin lifecycle 7）。`cargo fmt --check`、Clippy `-D warnings`、版本/英文 UI 检查与 `scripts/ci.sh` 通过（CI 于 2026-12-02T12:19:35Z 结束）。
+- release bench（内核 **2,674,016 B**，三连跑）：热启动 P50 **1.167 / 1.158 / 1.174 ms**，P90 **1.203 / 1.168 / 1.446 ms**；冷启动 P50 **1.945 / 3.176 / 2.216 ms**；RSS **3,584 KiB**；写入 P95 **2.694 / 2.704 / 2.704 µs**；组装 P95 **0.146 / 0.137 / 0.138 ms**；RPC P95 **0.0256 / 0.0263 / 0.0296 ms**；**8/8** 门禁。
+- Windows x64：**10 个 exe**，内核 **2,419,200 B**，SHA-256 `ac3a0e69cddd1726bf8559f3b601b25401408ca5b5018fb6e7ba380e83bec21b`，仅系统 DLL。Wine 6.0.3 冒烟通过 `version` / `doctor` / `serve` / `chat` 与包内 WebUI；关闭 `tool` 复现 `system 1011 → 674` / `tools 889 → 189`；三次 Wine bench 为 **6/8**（`cold_spawn_lt_250ms`、`rss_le_15mb`）。
+- 包：Windows zip **8,677,651 B**，SHA-256 `c185d4ed1628ef9ce5f5eecf063ca1f1c52cb14833116a84f0efa58c3fa19bf0`；manifest **10,955 B**，SHA-256 `db7f2ffec36673558d25bc5b9abf1b961c2c49b0048bbcb8fd633fb00173c684`。Linux core **8,400,150 B** `b6158894de740b3381e166cfd2a1b2060c85cba231f6a6dd7bf565ef1cd0aec4`、WebUI **1,065,151 B** `0f15ae6b47f88f76af234875dfd943bff03ec8716385985db49a638f6e97282a`、plugins **133,463 B** `d5749942a6038d6d019f2686079f27f97dbb6524b83398bcb70588cc40f52f1f`、manifest **711 B** `2f049c48e48d77592b18f0063a74250206d04b90bee07d2f383f46f82e2d1824`。
+
+### 备注
+- 启动前预写 `plugin_settings.kb.*` 仍被忽略；本版不改配置加载。
+- 缓存为 0 是 provider 观测：该机 Ollama 0.40.19 三次直连、前缀完全一致，`prompt_eval_cached_count` 均为 0。rc.5.18 的稳定前缀在请求形态层面仍正确。
+- TUI 指标已由用户确认，本版不改。N72 仍开放；+9～10% tok/s 残留不变。
+
 ## [1.2.1-rc.5.18] - 2026-12-02
 
 ### 新增
