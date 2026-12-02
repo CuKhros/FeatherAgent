@@ -1,8 +1,9 @@
-# FeatherAgent v1.2.1-rc.5.15 · Windows x64 Test Guide
+# FeatherAgent v1.2.1-rc.5.16 · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.5.15-windows-x64.zip`
-> Embedded build version: `1.2.1-rc.5.15`. This package carries the plugin TUI-command relay, the built-in local knowledge base (`kb`) and the WebUI sidebar speed cache.
+> Package under test: `FeatherAgent-1.2.1-rc.5.16-windows-x64.zip`
+> Embedded build version: `1.2.1-rc.5.16`. This package carries the plugin TUI-command relay, the built-in local knowledge base (`kb`) and provider-reported sidebar token usage.
 > Baseline for Windows conclusions: your real-hardware run below. Wine 6.0.3 results are startup/protocol smoke only.
+> Note: v1.2.1-rc.5.16 follows the rc.5.15 Windows retest and its **tok/s correction**. The main report could not measure CPU offload because `kb-add` was refused at index replacement (`os error 5`) before embedding; `plugin.recover` returned `ok=false, killed=1`. The correction report established that the old sidebar tok/s was 1.6–2.1× too high because it counted only visible output and excluded the thinking phase from elapsed time. This build uses provider **input / output / cached** counts, computes a **cache hit rate**, prefers `eval_count / eval_duration` for tok/s, measures `elapsed_ms` over the whole model request, and writes `sidebar.json` before `chat.finished`. The rc.5.15 note is kept on the next line.
 > Note: v1.2.1-rc.5.15 follows the five rc.5.14 reports. They confirm N79 first-run mitigation and 70 minutes / 736 samples at 100% `ok`; N81 `plugin.recover` did not make toggle/chat work on this machine's sandbox failure mode even after a successful recover, so this build does **not** claim an N72/N81 root-cause fix. The kb settings page adds **Prefer knowledge base** and **CPU offload** switches; the WebUI sidebar shows approximate **tok/s** and persists each session's snapshot to `data/sessions/<id>/sidebar.json`. The rc.5.14 note is kept on the next line.
 > Note: v1.2.1-rc.5.14 follows the rc.5.13 real-hardware retest. N79 first-question mitigation and the ≤50-file batch advice are confirmed: a clean `data/` answered its first question, and 247 files / 1,434 chunks / 21.91 MB built without a crash. N72 is still **open** but isolated to plugin toggles; the WebUI now has a **Repair channel** action that calls `plugin.recover`, recycles every plugin process, clears the dead-channel breaker and re-probes the spawn channel without restarting FeatherAgent. This is a recovery aid, not a root-cause fix; the old-data same-kernel two-round soak is still the gate. The rc.5.13 note is kept on the next line.
 > Note: v1.2.1-rc.5.13 follows the rc.5.12 knowledge-base scale retest. At 201 files / 724 chunks / 11.05 MB, retrieval was 170–177 ms and the main model dominated turn time; normal daily use stayed stable. The WebUI now renders GFM tables (alignment, inline formatting, escaped pipes, horizontal scrolling) and warns that a long bulk build can make `kb` exit (N80), recommending batches of ≤50 files and a restart-and-continue path. rc.5.13 does **not** claim N72/N80 is fixed; the old-data same-kernel two-round soak is still the acceptance gate. The rc.5.12 note is kept on the next line.
@@ -27,7 +28,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.15\
+D:\FeatherAgent-1.2.1-rc.5.16\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -38,10 +39,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.5.15`, then continue.
+Wait for `serve ready: 1.2.1-rc.5.16`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.15
+cd D:\FeatherAgent-1.2.1-rc.5.16
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -271,6 +272,15 @@ v1.2.1-rc.4 regression checks:
 6. **N9: advisory boot gate.** Under memory/CPU pressure (`reliability` medium or low), `diagnostics.boot_gate_status` must be `"advisory"`, `diagnostics.boot_gate_raw` must preserve the raw result, `gates.boot_lt_*` carries the effective result, and `reliability` appears in `metrics.env` and `diagnostics`; `boot_gate_trusted` appears under `advisory_gates`, not inside `gates`.
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
+
+v1.2.1-rc.5.16 regression checks:
+
+1. **Provider token usage and cache hit rate.** Complete one chat with Ollama native (a model that reports `prompt_eval_count` / `prompt_eval_cached_count` / `eval_count` / `eval_duration`). The WebUI right sidebar must show `in / out / cached / hit`; output must match Ollama's `eval_count`, and hit rate must be `cached / input` with one decimal. Unknown fields must show `—`, never `0`.
+2. **tok/s accuracy.** Run the same question directly against Ollama and record `eval_count / eval_duration` from the final response. FeatherAgent must show `eval_count × 1e9 / eval_duration_ns` (within rounding) and must not add `≈` when provider timing is present. The old visible-token / first-token window must not be used.
+3. **Whole-request elapsed.** The sidebar `elapsed_ms` must be at least the provider's `total_duration` and must include the thinking phase; it should be close to the model-request wall clock, not the first-token-to-end window. It is not expected to equal the whole chat turn (context assembly, tools and review are excluded).
+4. **Snapshot consistency.** After `chat.finished`, read `data/sessions/<id>/sidebar.json`: it must contain the same `input_tokens` / `output_tokens` / `cached_tokens` / `cache_hit_pct` / `tok_s` / `elapsed_ms` as `ctx.inspect`. Repeat with `featheragent chat` (CLI exits immediately after completion); the file must still have metrics.
+5. **Both languages.** Chinese WebUI shows `输入 / 输出 / 缓存 / 命中率`; English shows `in / out / cached / hit`.
+6. **Package integrity.** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.16-windows-x64.zip -Algorithm SHA256` must match the Release asset; the `docs/` whitelist and ten exes must still match item 6.
 
 v1.2.1-rc.5.15 regression checks:
 
@@ -564,13 +574,13 @@ v1.2.1 additional checks:
 - N80: the rc.5.12 scale report observed `kb` crash at about 5.1 MB / 75 files during a long embedding build, with empty `stats` afterwards; a kernel restart let the remaining files finish. rc.5.13 adds WebUI warnings and recovery text; rc.5.14 adds the manual **Repair channel** action, which recycles plugin processes and re-probes the spawn channel. Neither fixes the exit-5 path or auto-restarts `kb`. Keep batches ≤50 and record `plugin.list.start_failures` if it recurs. N72 remains open.
 - N81: `plugin.recover` is a recovery aid, not an N72 root-cause fix. It terminates all plugin processes (including provider/storage) and can interrupt an in-flight answer; it never runs automatically from normal chat. If the probe still reports all three spawn variants dead, only a kernel restart is known to recover.
 - Markdown table rendering is covered by static embedding assertions and a Node behavior test; real Windows browser visual QA is still required and is not claimed here.
-- Wine 6.0.3 smoke (temporary `bcryptprimitives` stub beside the test install, not in the package): `version` prints `FeatherAgent 1.2.1-rc.5.15 (contract 1.0)`; `doctor --root .` is `ok:true` with zero issues; `doctor --job` returns `pid:32`, `in_job:false`; a clean first start registers 12 built-in plugins, warms provider-mock/storage in 627/505 ms and prints `serve ready: 1.2.1-rc.5.15`; the first `chat` returns `status:"ok"` and actually writes `data/sessions/swine/sidebar.json` (`tok_s:666.7`, `tokens:6`, `elapsed_ms:9`, `stats.total_tokens:1927`). The packaged WebUI starts and prints a tokenized `127.0.0.1` URL; `plugin.recover` returned `ok:true`, `killed:2`, all three probe variants `ok`, and a second `chat` after recovery returned `status:"ok"`. The bundled assets contain `renderTable`, `.table-wrap`, `recoverPluginChannel`, `btn-plugin-recover` and the sidebar tok/s fields. Three `bench --json` runs complete at **6/8** gates each; `boot_lt_100ms` and `cold_spawn_lt_250ms` are red under Wine. Warm P50 **121.926 / 121.418 / 116.846 ms**; cold **929.077 / 880.620 / 841.006 ms**; RSS **9,600 / 9,600 / 9,600 KiB**; write P95 **4,270.6 / 4,663.1 / 4,470.0 µs**; assemble P95 **0.2302 / 0.2407 / 0.2421 ms**; RPC P95 **0.8006 / 0.7410 / 0.7244 ms**. `platform:"windows"`, `reliability:"high"`, boot gate `fail` on the 100 ms threshold, write gate `pass`. This is a smoke result, not a Windows conclusion; the stub is **not** in the package.
+- Wine 6.0.3 smoke (temporary `bcryptprimitives` stub beside the test install, not in the package): `version` prints `FeatherAgent 1.2.1-rc.5.16 (contract 1.0)`; `doctor --root .` is `ok:true` with zero issues; `doctor --job` returns `pid:148`, `in_job:false`; a clean first start registers 12 built-ins, warms provider-mock/storage in 541/500 ms and prints `serve ready: 1.2.1-rc.5.16`; `chat --text TOKEN_USAGE_TEST` returns `status:"ok"` and writes `data/sessions/cli/sidebar.json` (`input_tokens:1000`, `output_tokens:500`, `cached_tokens:750`, `cache_hit_pct:75.0`, `tok_s:100.0`, `tok_s_estimated:false`, `elapsed_ms:16`); `ctx.inspect` returns the same snapshot. The packaged WebUI starts and prints a tokenized `127.0.0.1` URL; the served `app.js` contains the four sidebar labels and `cache_hit_pct`. `plugin.recover` returned `ok:true`, `killed:0`, all three probe variants `ok`. Three `bench --json` runs complete at **6/8** gates each; `boot_lt_100ms` and `cold_spawn_lt_250ms` are red under Wine. Warm P50 **122.775 / 117.215 / 123.551 ms**; cold **855.501 / 904.757 / 887.320 ms**; RSS **9,728 / 9,728 / 9,728 KiB**; write P95 **4,679.9 / 4,742.7 / 4,751.0 µs**; assemble P95 **0.2418 / 0.2840 / 0.2699 ms**; RPC P95 **0.6500 / 0.6420 / 0.6858 ms**. `platform:"windows"`, `reliability:"high"`, boot gate `fail` on the 100 ms threshold, write gate `pass`. This is a smoke result, not a Windows conclusion; the stub is **not** in the package.
 - Still untested: high-DPI/Chinese rendering, real Ollama 7B/4B metrics, proxy environments, network/sync drives, 24h soak.
 
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.15-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.16-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and 12 plugin manifests including `plugins/kb/plugin.json`.

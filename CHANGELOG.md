@@ -2,6 +2,35 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning. The official **1.2.1-IV** line (`version121-IV`, release `ov1.2.1-IV`) keeps the hardware-tested `1.2.1-rc.4.11` build; new feature work continues on `main` as `1.2.1-rc.5`.
 
+## [1.2.1-rc.5.16] - 2026-12-02
+
+### Added
+- Provider usage normalization across Ollama native, OpenAI-compatible and DeepSeek-compatible fields. `model.done` and the provider result now carry `usage.input_tokens / output_tokens / cached_tokens / eval_duration_ns / total_duration_ns`.
+- OpenAI-compatible chat requests send `stream_options.include_usage`, so the final stream chunk returns usage.
+- The WebUI right sidebar shows **input / output / cached tokens** and a **cache hit rate** in both Chinese and English, with `—` for unknown values.
+- Archived the rc.5.15 Windows retest and its tok/s correction; the curated report index is now 48.
+
+### Changed
+- tok/s now prefers provider `output_tokens × 1e9 / eval_duration_ns`; the old visible-text estimate is only a fallback and sets `tok_s_estimated=true`.
+- `elapsed_ms` now measures the whole model request from before provider start, not the first token to the end. It still excludes context assembly, tool execution and review.
+- Cache hit rate is `cached / input × 100`, one decimal; it is computed only when both values exist and input > 0, with cached clamped to input.
+- The per-turn snapshot rebuild now merges `stats` / `cards` / `task_state` / `turns` / `model` instead of replacing the whole object, so previous metrics survive. `sidebar.json` is written after metrics are applied and before `chat.finished`, so a CLI that exits immediately still gets the final snapshot.
+
+### Fixed
+- The rc.5.15 sidebar tok/s was systematically high (1.6–2.1× in the correction report): it counted only visible output and excluded the thinking phase from elapsed time. rc.5.16 uses provider counts and whole-request timing.
+- `sidebar.json` could retain a snapshot without metrics when the CLI exited on `chat.finished`; persistence now happens before the event.
+
+### Validation
+- Linux: **285 tests, 284 passed, 1 ignored**; three release benches at 8/8 gates, kernel **2,673,304 B**.
+- Release bench: warm P50 **1.429 / 1.463 / 1.546 ms**, cold P50 **7.071 / 8.189 / 7.343 ms**. The host reported `cpu_load_pct=100` / `reliability:"low"`, so boot/write labels were `advisory` with raw values inside the strict limits.
+- Windows x64: ten exes, kernel **2,419,712 B**; package **8,637,856 B**, SHA-256 `5ecf317ae6c2c990f0b34f3d66f2524f434cc73fb24f05b2251bd14e4cb316b9`; Wine: `version` / `doctor` / `serve` / `chat` pass, `sidebar.json` carries input 1000 / output 500 / cached 750 / hit 75.0% / tok/s 100.0 and matches `ctx.inspect`; bench **6/8** (Wine boot/cold red).
+
+### Notes
+- The rc.5.15 main report could not measure CPU offload: `kb-add` failed at index replacement with `拒绝访问。 (os error 5)` before embedding. rc.5.16 does not claim a fix.
+- N72 remains open; N81 `plugin.recover` returned `ok=false, killed=1` on that machine, which shows better recycling but not a root-cause fix.
+- `elapsed_ms` is model-request wall clock, not the full chat turn.
+- OpenAI-compatible endpoints that reject unknown fields may need a provider-specific fallback for `stream_options.include_usage`.
+
 ## [1.2.1-rc.5.15] - 2026-12-02
 
 ### Added

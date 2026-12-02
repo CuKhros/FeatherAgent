@@ -423,9 +423,14 @@ type IndexSender = Mutex<Option<Sender<(String, Arc<Event>)>>>;
 
 #[derive(Default)]
 struct ModelMetrics {
-    tokens: u64,
+    input_tokens: Option<u64>,
+    output_tokens: u64,
+    cached_tokens: Option<u64>,
+    cache_hit_pct: Option<f64>,
     elapsed_ms: u64,
     tok_s: f64,
+    /// provider 未给 `eval_duration` 时，速度只能按可见输出和墙钟估算。
+    tok_s_estimated: bool,
 }
 
 #[derive(Default)]
@@ -1054,18 +1059,24 @@ impl Kernel {
             .clamp(5, 600)
     }
 
-    /// 把本轮最后一次模型生成的近似速度写进内存快照。
-    /// tok/s 由 provider 的 eval_count（Ollama）或 completion_tokens（OpenAI）
-    /// 加首 token 到结束的墙钟时间计算；provider 未给计数时回落到上下文估算。
+    /// 把本轮最后一次模型生成的用量与速度写进内存快照。
+    /// 输出 token 与 tok/s 优先用 provider 的 `eval_count` / `eval_duration`；
+    /// 输入、缓存与命中率来自 provider 的 prompt 用量字段。缺失时保留 `null`，
+    /// 前端显示 `—`，不能把“未知”伪装成 0。
     fn apply_model_metrics(&self, session: &Arc<Session>, metrics: Option<&ModelMetrics>) {
         let Some(m) = metrics else { return };
         let mut snap = session.snapshot.write();
         if snap.is_null() {
             *snap = json!({});
         }
-        snap["tokens"] = json!(m.tokens);
+        snap["tokens"] = json!(m.output_tokens);
+        snap["output_tokens"] = json!(m.output_tokens);
+        snap["input_tokens"] = json!(m.input_tokens);
+        snap["cached_tokens"] = json!(m.cached_tokens);
+        snap["cache_hit_pct"] = json!(m.cache_hit_pct.map(|v| (v * 10.0).round() / 10.0));
         snap["elapsed_ms"] = json!(m.elapsed_ms);
         snap["tok_s"] = json!((m.tok_s * 10.0).round() / 10.0);
+        snap["tok_s_estimated"] = json!(m.tok_s_estimated);
     }
 
     /// 每个会话的右侧栏快照：`data/sessions/<id>/sidebar.json`。
@@ -1442,13 +1453,19 @@ impl Kernel {
                     .messages
                     .push(crate::context::Message::new("system", note));
             }
-            *session.snapshot.write() = json!({
-                "stats": assembled.stats,
-                "cards": assembled.summary_cards,
-                "task_state": assembled.task_state,
-                "turns": events.len(),
-                "model": cfg.model,
-            });
+            {
+                // 不要整对象覆盖：否则新回合组装期间会丢掉上一轮的 tok/s 与
+                // token 用量，右侧栏在生成开始前突然变空。只更新上下文部分。
+                let mut snap = session.snapshot.write();
+                if !snap.is_object() {
+                    *snap = json!({});
+                }
+                snap["stats"] = json!(assembled.stats);
+                snap["cards"] = json!(assembled.summary_cards);
+                snap["task_state"] = json!(assembled.task_state);
+                snap["turns"] = json!(events.len());
+                snap["model"] = json!(cfg.model);
+            }
             self.persist_sidebar(session);
             self.emit(
                 &session.id,
@@ -1587,6 +1604,9 @@ impl Kernel {
                 Err(e) => return Err(e),
             };
             self.apply_model_metrics(session, reply.metrics.as_ref());
+            // 先落盘再发 chat.finished：CLI/脚本收到完成事件后可能立刻退出，
+            // 不能把最终快照的持久化留到连接关闭之后。
+            self.persist_sidebar(session);
             let mode = session.interrupt.load(Ordering::SeqCst);
             if mode == 1 || mode == 3 || session.cancel.load(Ordering::SeqCst) {
                 self.emit(
@@ -2977,6 +2997,7 @@ impl Kernel {
         }
         // N61：provider 若因上一次 KB/embed 调用崩溃，不能把整个 chat 永久卡在
         // “plugin crashed”。这里在启动流失败时重启并重试一次。
+        let request_started = Instant::now();
         let mut started = None;
         let mut last_err = String::new();
         for attempt in 0..2 {
@@ -3024,9 +3045,11 @@ impl Kernel {
         let mut finish = "stop".to_string();
         let mut tool_calls: Vec<crate::context::parse::ToolCall> = Vec::new();
         let deadline = Instant::now() + Duration::from_secs(600);
-        let started = Instant::now();
         let mut first_token_at: Option<Instant> = None;
-        let mut eval_count: Option<u64> = None;
+        let mut input_tokens: Option<u64> = None;
+        let mut output_tokens: Option<u64> = None;
+        let mut cached_tokens: Option<u64> = None;
+        let mut eval_duration_ns: Option<u64> = None;
         let mut first = true;
         loop {
             if !session.run_is_current(run_id) {
@@ -3096,14 +3119,30 @@ impl Kernel {
                             if let Some(tc) = p.get("tool_calls") {
                                 tool_calls = crate::context::parse::from_value(tc);
                             }
-                            eval_count = p
-                                .get("eval_count")
+                            let usage = p.get("usage").unwrap_or(&Value::Null);
+                            input_tokens = usage
+                                .get("input_tokens")
+                                .and_then(|x| x.as_u64())
+                                .or_else(|| p.get("prompt_eval_count").and_then(|x| x.as_u64()))
+                                .or(input_tokens);
+                            output_tokens = usage
+                                .get("output_tokens")
+                                .and_then(|x| x.as_u64())
+                                .or_else(|| p.get("eval_count").and_then(|x| x.as_u64()))
+                                .or_else(|| usage.get("completion_tokens").and_then(|x| x.as_u64()))
+                                .or(output_tokens);
+                            cached_tokens = usage
+                                .get("cached_tokens")
                                 .and_then(|x| x.as_u64())
                                 .or_else(|| {
-                                    p.pointer("/usage/completion_tokens")
-                                        .and_then(|x| x.as_u64())
+                                    p.get("prompt_eval_cached_count").and_then(|x| x.as_u64())
                                 })
-                                .or(eval_count);
+                                .or(cached_tokens);
+                            eval_duration_ns = usage
+                                .get("eval_duration_ns")
+                                .and_then(|x| x.as_u64())
+                                .or_else(|| p.get("eval_duration").and_then(|x| x.as_u64()))
+                                .or(eval_duration_ns);
                             if let Some(w) = p.get("warn").and_then(|w| w.as_str()) {
                                 // N44：正文已生成、只是尾部伪 XML 标记无法解析。
                                 // 保留答案，把 provider 错误降级为 review.warn，不再整轮 failed。
@@ -3162,25 +3201,45 @@ impl Kernel {
         if acc.is_empty() && tool_calls.is_empty() && finish == "stop" {
             finish = "empty".into();
         }
-        let elapsed_ms = first_token_at
-            .unwrap_or(started)
-            .elapsed()
-            .as_millis()
-            .min(u64::MAX as u128) as u64;
-        let tokens = eval_count.unwrap_or_else(|| crate::context::estimate_tokens(&acc) as u64);
-        let tok_s = if tokens > 0 && elapsed_ms > 0 {
-            tokens as f64 * 1000.0 / elapsed_ms as f64
-        } else {
-            0.0
+        let elapsed_ms = request_started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+        let estimated_output = crate::context::estimate_tokens(&acc) as u64;
+        let output_tokens = output_tokens.unwrap_or(estimated_output);
+        let cache_hit_pct = match (cached_tokens, input_tokens) {
+            (Some(cached), Some(input)) if input > 0 => {
+                Some((cached.min(input) as f64 / input as f64) * 100.0)
+            }
+            _ => None,
+        };
+        // provider 给了 eval_duration 就用它算生成速度；没有才退回“首 token 到结束”
+        // 的墙钟。后者会把思考阶段的耗时排除在外，只能标记为估算值。
+        let (tok_s, tok_s_estimated) = match (output_tokens, eval_duration_ns) {
+            (tokens, Some(ns)) if tokens > 0 && ns > 0 => {
+                (tokens as f64 * 1_000_000_000.0 / ns as f64, false)
+            }
+            (tokens, _) => {
+                let fallback_ms = first_token_at
+                    .map(|t| t.elapsed().as_millis())
+                    .unwrap_or(elapsed_ms as u128) as u64;
+                let rate = if tokens > 0 && fallback_ms > 0 {
+                    tokens as f64 * 1000.0 / fallback_ms as f64
+                } else {
+                    0.0
+                };
+                (rate, true)
+            }
         };
         Ok(ModelReply {
             text: acc,
             finish,
             tool_calls,
             metrics: Some(ModelMetrics {
-                tokens,
+                input_tokens,
+                output_tokens,
+                cached_tokens,
+                cache_hit_pct,
                 elapsed_ms,
                 tok_s,
+                tok_s_estimated,
             }),
         })
     }

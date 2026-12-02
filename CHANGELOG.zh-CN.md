@@ -2,6 +2,35 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循语义化版本。**1.2.1-IV** 正式线（`version121-IV`，Release `ov1.2.1-IV`）保留真机验证过的 `1.2.1-rc.4.11` 构建；新功能在 `main` 上以 `1.2.1-rc.5` 继续推进。
 
+## [1.2.1-rc.5.16] - 2026-12-02
+
+### 新增
+- provider 用量归一化，覆盖 Ollama 原生、OpenAI 兼容与 DeepSeek 兼容字段。`model.done` 与 provider 返回值都带 `usage.input_tokens / output_tokens / cached_tokens / eval_duration_ns / total_duration_ns`。
+- OpenAI 兼容请求发送 `stream_options.include_usage`，让流式响应的最后一块返回 usage。
+- WebUI 右侧栏新增**输入 / 输出 / 缓存 token**与**缓存命中率**，中英文都有；未知值显示 `—`。
+- 归档 rc.5.15 Windows 复测与 tok/s 更正；精选报告索引 48 份。
+
+### 变更
+- tok/s 优先按 provider 的 `output_tokens × 1e9 / eval_duration_ns` 计算；旧的可见文本估算只作回退，并置 `tok_s_estimated=true`。
+- `elapsed_ms` 改为 provider 启动前到流结束的整轮模型请求墙钟，不再是首 token 到结束；仍不含上下文组装、工具执行与 review。
+- 缓存命中率为 `cached / input × 100`，保留一位小数；只有两者都存在且 input > 0 时计算，cached 会 clamp 到 input。
+- 每回合重建快照改为只合并 `stats` / `cards` / `task_state` / `turns` / `model`，保留已有 metrics。`sidebar.json` 在 metrics 写入后、`chat.finished` 之前落盘，CLI 收到完成事件立即退出也能拿到最终快照。
+
+### 修复
+- rc.5.15 侧栏 tok/s 系统性偏高（更正报告实测 1.6～2.1 倍）：只算可见输出，且耗时排除思考阶段。rc.5.16 改用 provider 计数与整轮计时。
+- CLI 在 `chat.finished` 后立即退出时，`sidebar.json` 可能没有 metrics；现在提前落盘。
+
+### 验证
+- Linux：**285 项、284 通过、1 ignored**；release bench 三连 8/8，内核 **2,673,304 B**。
+- release bench：热启动 P50 **1.429 / 1.463 / 1.546 ms**，冷启动 P50 **7.071 / 8.189 / 7.343 ms**。宿主 `cpu_load_pct=100` / `reliability:"low"`，boot/write 标签为 `advisory`，原始值仍在严格阈值内。
+- Windows x64：10 个 exe，内核 **2,419,712 B**；包 **8,637,856 B**，SHA-256 `5ecf317ae6c2c990f0b34f3d66f2524f434cc73fb24f05b2251bd14e4cb316b9`；Wine 下 `version` / `doctor` / `serve` / `chat` 通过，`sidebar.json` 为输入 1000 / 输出 500 / 缓存 750 / 命中率 75.0% / tok/s 100.0，且与 `ctx.inspect` 一致；bench **6/8**（Wine 启动与冷启动红）。
+
+### 备注
+- rc.5.15 主报告的 CPU 分担无法实测：`kb-add` 在写索引阶段被 `拒绝访问。 (os error 5)` 挡住，早于 embedding。rc.5.16 不宣称修复。
+- N72 仍开放；N81 `plugin.recover` 在该机器返回 `ok=false, killed=1`，说明回收改进，但不是根因修复。
+- `elapsed_ms` 是模型请求墙钟，不是整个 chat 回合。
+- 拒绝未知字段的旧 OpenAI 兼容端点可能需要按 provider 对 `stream_options.include_usage` 做降级。
+
 ## [1.2.1-rc.5.15] - 2026-12-02
 
 ### 新增

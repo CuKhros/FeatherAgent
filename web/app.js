@@ -279,11 +279,19 @@
       const pct = Math.min(100, Math.round((total / world) * 100));
       const layers = st.layers || {};
       const rate = Number(snap.tok_s || 0);
-      const tokens = Number(snap.tokens || 0);
+      const exact = snap.tok_s_estimated === false;
       const elapsed = Number(snap.elapsed_ms || 0);
+      const input = snap.input_tokens == null ? null : Number(snap.input_tokens);
+      const output = snap.output_tokens == null
+        ? (snap.tokens == null ? null : Number(snap.tokens))
+        : Number(snap.output_tokens);
+      const cached = snap.cached_tokens == null ? null : Number(snap.cached_tokens);
+      const hit = snap.cache_hit_pct == null ? null : Number(snap.cache_hit_pct);
+      const show = (n) => (n == null || Number.isNaN(n) ? "—" : n);
       const rows = [
         `<span class="k">预算</span> ${total} / ${world} tokens (${pct}%)<div class="bar"><i style="width:${pct}%"></i></div>`,
-        `<span class="k">tok/s</span> ${rate > 0 ? "≈" + rate.toFixed(1) : "—"} · <span class="k">tokens</span> ${tokens || "—"} · <span class="k">耗时</span> ${elapsed ? elapsed + " ms" : "—"}`,
+        `<span class="k">tok/s</span> ${rate > 0 ? (exact ? "" : "≈") + rate.toFixed(1) : "—"} · <span class="k">耗时</span> ${elapsed ? elapsed + " ms" : "—"}`,
+        `<span class="k">输入</span> ${show(input)} · <span class="k">输出</span> ${show(output)} · <span class="k">缓存</span> ${show(cached)} · <span class="k">命中率</span> ${hit == null || Number.isNaN(hit) ? "—" : hit.toFixed(1) + "%"}`,
         `<span class="k">L1</span> ${layers.l1_window_messages || 0} 条 · <span class="k">L2</span> ${layers.l2_summary_cards || 0} 卡 · <span class="k">L3</span> ${layers.l3_task_state_tokens || 0} tok · <span class="k">L4</span> ${layers.l4_recalled_items || 0} 项`,
         `<span class="k">system</span> ${st.system_tokens || 0} · <span class="k">tools</span> ${st.tools_tokens || 0} · <span class="k">skills</span> ${st.skills_tokens || 0}`,
         `<span class="k">history</span> ${st.history_tokens || 0} · <span class="k">summary</span> ${st.summary_tokens || 0} · <span class="k">recall</span> ${st.recall_tokens || 0}`,

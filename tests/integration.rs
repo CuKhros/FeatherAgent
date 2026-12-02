@@ -2664,6 +2664,42 @@ fn sidebar_snapshot_persists_speed_and_restores() {
 }
 
 #[test]
+fn sidebar_reports_provider_token_usage_and_cache_hit() {
+    let (_h, conn) = start("sidebar-usage", |_| {});
+    conn.client
+        .call("session.create", json!({"id": "susage"}))
+        .unwrap();
+    let seen = send_and_wait(&conn, "susage", "TOKEN_USAGE_TEST", Duration::from_secs(20));
+    assert!(seen.iter().any(|v| is_kind(v, "chat.finished", "susage")));
+
+    let first = conn
+        .client
+        .call("ctx.inspect", json!({"session": "susage"}))
+        .unwrap();
+    let snap = &first["snapshot"];
+    assert_eq!(snap["input_tokens"], 1000, "{snap}");
+    assert_eq!(snap["output_tokens"], 500, "{snap}");
+    assert_eq!(snap["tokens"], 500, "{snap}");
+    assert_eq!(snap["cached_tokens"], 750, "{snap}");
+    let hit = snap["cache_hit_pct"].as_f64().unwrap_or(0.0);
+    assert!((hit - 75.0).abs() < 0.01, "{snap}");
+    let rate = snap["tok_s"].as_f64().unwrap_or(0.0);
+    assert!((rate - 100.0).abs() < 0.1, "{snap}");
+
+    let path = _h
+        .kernel
+        .store
+        .session_dir_path("susage")
+        .join("sidebar.json");
+    let disk: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(disk["input_tokens"], 1000, "{disk}");
+    assert_eq!(disk["output_tokens"], 500, "{disk}");
+    assert_eq!(disk["cached_tokens"], 750, "{disk}");
+    assert_eq!(disk["cache_hit_pct"], snap["cache_hit_pct"]);
+    assert_eq!(disk["tok_s"], snap["tok_s"]);
+}
+
+#[test]
 fn plugin_settings_defaults_and_enable_flag() {
     let (_h, conn) = start("kb-defaults", |_| {});
     let schema = conn

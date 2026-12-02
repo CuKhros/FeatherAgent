@@ -909,6 +909,10 @@ mod tests {
             assert!(js.contains("snap.tok_s"));
             assert!(js.contains("snap.tokens"));
             assert!(js.contains("snap.elapsed_ms"));
+            assert!(js.contains("snap.input_tokens"));
+            assert!(js.contains("snap.output_tokens"));
+            assert!(js.contains("snap.cached_tokens"));
+            assert!(js.contains("snap.cache_hit_pct"));
             assert!(js.contains("tok/s"));
         }
     }
