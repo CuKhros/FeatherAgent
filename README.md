@@ -1,6 +1,6 @@
 # FeatherAgent · 兼容性知识库网页优化特供版
 
-版本 `v1.1.1-Web-SuperKB-SP`（基于上游 tag `v1.2.1-rc.5.19`）。
+版本 `v1.1.1-Web-SuperKB-SP`（基于上游 tag `v1.2.1-rc.5.13`）。
 
 把 Agent 内核的能力搬进浏览器。开箱即用，不需要编译。
 
@@ -10,11 +10,9 @@ python -m webapp
 ```
 
 > 本项目基于 [CuKhros/FeatherAgent](https://github.com/CuKhros/FeatherAgent)（轻羽）改造，
-> 上游基线为 tag `v1.2.1-rc.5.19`（已 rebase 到上游最新 main）。
-> 上游 rc.5.14～rc.5.19 的改动（plugin.recover 免重启修复、kb 双开关、provider token 统计、
-> CPU offload 语义、tool 插件通用开关与 /kb-clear 等）均已继承；详见
-> [CHANGELOG.zh-CN.md](CHANGELOG.zh-CN.md) 的上游记录段。
-> 原项目的 Rust 内核完整保留在 `src/`，相关文档归档在 `docs/archive/`。
+> 上游基线为 tag `v1.2.1-rc.5.13`（commit `565ea7d`，2026-12-01）。
+> 本分支以 rc.5.13 为起点，未包含上游 rc.5.14～rc.5.19 的后续改动；上游原始内核与文档
+> 保留在 `src/`、`docs/archive/`，后续如需要可再向上合并。
 > 版本来源与改动范围见 [NOTICE.md](NOTICE.md)。
 
 ---
