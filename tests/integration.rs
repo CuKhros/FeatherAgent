@@ -2627,6 +2627,127 @@ fn tool_plugin_crash_is_restarted_once() {
 }
 
 #[test]
+fn sidebar_snapshot_persists_speed_and_restores() {
+    let (_h, conn) = start("sidebar-persist", |_| {});
+    conn.client
+        .call("session.create", json!({"id": "ssidebar"}))
+        .unwrap();
+    let seen = send_and_wait(&conn, "ssidebar", "hello sidebar", Duration::from_secs(20));
+    assert!(seen.iter().any(|v| is_kind(v, "chat.finished", "ssidebar")));
+
+    let first = conn
+        .client
+        .call("ctx.inspect", json!({"session": "ssidebar"}))
+        .unwrap();
+    let snap = &first["snapshot"];
+    assert!(snap["tok_s"].as_f64().unwrap_or(0.0) > 0.0, "{snap}");
+    assert!(snap["tokens"].as_u64().unwrap_or(0) > 0, "{snap}");
+    assert!(snap["elapsed_ms"].as_u64().unwrap_or(0) > 0, "{snap}");
+
+    let path = _h
+        .kernel
+        .store
+        .session_dir_path("ssidebar")
+        .join("sidebar.json");
+    assert!(path.is_file(), "missing {}", path.display());
+    let disk: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(disk["tok_s"], snap["tok_s"]);
+
+    // 模拟进程重启/会话换入：丢掉内存会话后再次 inspect，必须从 sidebar.json 恢复。
+    _h.kernel.sessions.write().remove("ssidebar");
+    let restored = conn
+        .client
+        .call("ctx.inspect", json!({"session": "ssidebar"}))
+        .unwrap();
+    assert_eq!(restored["snapshot"]["tok_s"], first["snapshot"]["tok_s"]);
+    assert!(restored["snapshot"]["stats"].is_object());
+}
+
+#[test]
+fn sidebar_reports_provider_token_usage_and_cache_hit() {
+    let (_h, conn) = start("sidebar-usage", |_| {});
+    conn.client
+        .call("session.create", json!({"id": "susage"}))
+        .unwrap();
+    let seen = send_and_wait(&conn, "susage", "TOKEN_USAGE_TEST", Duration::from_secs(20));
+    assert!(seen.iter().any(|v| is_kind(v, "chat.finished", "susage")));
+
+    let first = conn
+        .client
+        .call("ctx.inspect", json!({"session": "susage"}))
+        .unwrap();
+    let snap = &first["snapshot"];
+    assert_eq!(snap["input_tokens"], 1000, "{snap}");
+    assert_eq!(snap["output_tokens"], 500, "{snap}");
+    assert_eq!(snap["tokens"], 500, "{snap}");
+    assert_eq!(snap["cached_tokens"], 750, "{snap}");
+    let hit = snap["cache_hit_pct"].as_f64().unwrap_or(0.0);
+    assert!((hit - 75.0).abs() < 0.01, "{snap}");
+    let rate = snap["tok_s"].as_f64().unwrap_or(0.0);
+    assert!((rate - 100.0).abs() < 0.1, "{snap}");
+
+    let path = _h
+        .kernel
+        .store
+        .session_dir_path("susage")
+        .join("sidebar.json");
+    let disk: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(disk["input_tokens"], 1000, "{disk}");
+    assert_eq!(disk["output_tokens"], 500, "{disk}");
+    assert_eq!(disk["cached_tokens"], 750, "{disk}");
+    assert_eq!(disk["cache_hit_pct"], snap["cache_hit_pct"]);
+    assert_eq!(disk["tok_s"], snap["tok_s"]);
+}
+
+#[test]
+fn compaction_keeps_sidebar_metrics() {
+    let (_h, conn) = start("sidebar-compact", |_| {});
+    conn.client
+        .call("session.create", json!({"id": "scompact"}))
+        .unwrap();
+    let first = send_and_wait(&conn, "scompact", "hello sidebar", Duration::from_secs(20));
+    assert!(first
+        .iter()
+        .any(|v| is_kind(v, "chat.finished", "scompact")));
+    let second = send_and_wait(&conn, "scompact", "second turn", Duration::from_secs(20));
+    assert!(second
+        .iter()
+        .any(|v| is_kind(v, "chat.finished", "scompact")));
+
+    let before = conn
+        .client
+        .call("ctx.inspect", json!({"session": "scompact"}))
+        .unwrap();
+    let tok_s = before["snapshot"]["tok_s"].clone();
+    let tokens = before["snapshot"]["tokens"].clone();
+    assert!(tok_s.as_f64().unwrap_or(0.0) > 0.0, "{before}");
+    assert!(tokens.as_u64().unwrap_or(0) > 0, "{before}");
+
+    let compacted = conn
+        .client
+        .call("context.compact", json!({"session": "scompact"}))
+        .unwrap();
+    assert_eq!(compacted["ok"], true, "{compacted}");
+
+    let after = conn
+        .client
+        .call("ctx.inspect", json!({"session": "scompact"}))
+        .unwrap();
+    assert_eq!(after["snapshot"]["tok_s"], tok_s, "{after}");
+    assert_eq!(after["snapshot"]["tokens"], tokens, "{after}");
+    assert_eq!(after["snapshot"]["compacted"], true, "{after}");
+
+    let path = _h
+        .kernel
+        .store
+        .session_dir_path("scompact")
+        .join("sidebar.json");
+    let disk: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(disk["tok_s"], tok_s, "{disk}");
+    assert_eq!(disk["tokens"], tokens, "{disk}");
+}
+
+#[test]
 fn plugin_settings_defaults_and_enable_flag() {
     let (_h, conn) = start("kb-defaults", |_| {});
     let schema = conn
@@ -2637,6 +2758,8 @@ fn plugin_settings_defaults_and_enable_flag() {
     assert_eq!(schema["values"]["model"], "nomic-embed-text");
     assert_eq!(schema["values"]["timeout_secs"], 120);
     assert_eq!(schema["defaults"]["top_k"], 5);
+    assert_eq!(schema["defaults"]["prefer_search"], true);
+    assert_eq!(schema["defaults"]["cpu_offload"], false);
 
     // N66：enabled:false 不能被 plugin.enable 忽略。
     conn.client
@@ -2666,9 +2789,19 @@ fn plugin_settings_defaults_and_enable_flag() {
             json!({"path": "plugin_settings.kb.model", "value": ""}),
         )
         .unwrap();
-    let err = conn
+    // 列表/清空等不依赖 embedding 的命令不再被模型预检挡住。
+    let listed = conn
         .client
         .call("plugin.command", json!({"command": "kb-list", "args": ""}))
+        .unwrap();
+    assert_eq!(listed["ok"], true, "{listed}");
+    assert_eq!(listed["result"]["files"].as_array().unwrap().len(), 0);
+    let err = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-search", "args": "empty-model"}),
+        )
         .unwrap_err();
     assert!(err.contains("未选择向量模型"), "{err}");
 
@@ -2850,6 +2983,78 @@ fn kb_export_import_command_roundtrip() {
 }
 
 #[test]
+fn disabling_tool_plugin_removes_generic_tools_from_prompt_but_keeps_kb() {
+    let (_h, conn) = start("tool-context", |cfg| {
+        cfg.plugin_settings.insert(
+            "kb".into(),
+            json!({"provider": "provider-mock", "model": "mock-embed", "top_k": 3, "min_score": 0.0}),
+        );
+    });
+    conn.client
+        .call("plugin.enable", json!({"name": "kb"}))
+        .unwrap();
+    conn.client
+        .call("session.create", json!({"id": "stoolctx"}))
+        .unwrap();
+
+    let _ = send_and_wait(
+        &conn,
+        "stoolctx",
+        "TOOL_CONTEXT_BASE",
+        Duration::from_secs(20),
+    );
+    let before = conn
+        .client
+        .call("ctx.inspect", json!({"session": "stoolctx"}))
+        .unwrap();
+    let before_tools = before
+        .pointer("/snapshot/stats/tools_tokens")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let before_system = before
+        .pointer("/snapshot/stats/system_tokens")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    assert!(before_tools > 0, "{before}");
+    assert!(before_system > 500, "{before}");
+
+    conn.client
+        .call("plugin.enable", json!({"name": "tool", "enabled": false}))
+        .unwrap();
+    let seen = send_and_wait(&conn, "stoolctx", "KB_SEARCH_TEST", Duration::from_secs(20));
+    let text = last_model_text(&seen);
+    assert!(text.contains("KB_TOOL_RESULT"), "{text}");
+
+    let after = conn
+        .client
+        .call("ctx.inspect", json!({"session": "stoolctx"}))
+        .unwrap();
+    let after_tools = after
+        .pointer("/snapshot/stats/tools_tokens")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let after_system = after
+        .pointer("/snapshot/stats/system_tokens")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    assert!(
+        after_tools > 0 && after_tools < 300,
+        "关闭 tool 插件后工具段应只剩 kb.search: before={before_tools} after={after_tools}"
+    );
+    assert!(
+        after_system < before_system,
+        "关闭 tool 插件后系统提示应缩短: before={before_system} after={after_system}"
+    );
+    assert!(
+        before_system.saturating_sub(after_system) >= 100,
+        "通用工具规则应被移除: before={before_system} after={after_system}"
+    );
+    println!(
+        "tool context: system {before_system} -> {after_system}, tools {before_tools} -> {after_tools}"
+    );
+}
+
+#[test]
 fn plugin_tui_commands_and_local_knowledge_base() {
     let (h, conn) = start("kb-plugin", |cfg| {
         cfg.plugin_settings.insert(
@@ -2867,8 +3072,9 @@ fn plugin_tui_commands_and_local_knowledge_base() {
         .expect("kb 必须作为内置插件登记");
     assert_eq!(kb["enabled"], false);
     let declared = kb["tui_commands"].as_array().unwrap();
-    assert_eq!(declared.len(), 7);
+    assert_eq!(declared.len(), 8);
     assert!(declared.iter().any(|c| c["name"] == "kb-add"));
+    assert!(declared.iter().any(|c| c["name"] == "kb-clear"));
 
     // 2) 未启用时不向 TUI 暴露任何 kb 命令。
     let cmds = conn.client.call("plugin.commands", json!({})).unwrap();
@@ -2978,4 +3184,27 @@ fn plugin_tui_commands_and_local_knowledge_base() {
     let text = last_model_text(&seen);
     assert!(text.contains("KB_TOOL_RESULT"), "{text}");
     assert!(text.contains("\"hits\""), "{text}");
+
+    // 6) 一键清空：保留旧索引备份，随后列表为空。
+    let cleared = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-clear", "args": "", "session": "skb"}),
+        )
+        .unwrap();
+    let text = cleared["result"]["text"].as_str().unwrap_or_default();
+    assert!(text.contains("已清空知识库"), "{text}");
+    assert!(text.contains("旧索引备份"), "{text}");
+    let listed = conn
+        .client
+        .call(
+            "plugin.command",
+            json!({"command": "kb-list", "args": "", "session": "skb"}),
+        )
+        .unwrap();
+    assert!(listed["result"]["text"]
+        .as_str()
+        .unwrap_or_default()
+        .contains("知识库为空"));
 }

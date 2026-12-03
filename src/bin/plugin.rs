@@ -753,6 +753,14 @@ where
         .and_then(|m| m.get("role").and_then(|r| r.as_str()))
         .map(|r| r == "tool")
         .unwrap_or(false);
+    // 用量夹具：只在显式标记的回合返回 provider usage，避免影响其他 mock 回合。
+    let usage_probe = messages
+        .iter()
+        .rev()
+        .find(|m| m.get("role").and_then(|r| r.as_str()) == Some("user"))
+        .and_then(|m| m.get("content").and_then(|c| c.as_str()))
+        .map(|c| c.contains("TOKEN_USAGE_TEST"))
+        .unwrap_or(false);
     let (text, delay_ms) = f(&messages, last_is_tool)?;
 
     if text == "SPIN" {
@@ -788,7 +796,17 @@ where
             thread::sleep(Duration::from_millis(2));
         }
     }
-    io.emit(req, json!({"kind": "done", "finish_reason": "stop"}));
+    let mut done = json!({"kind": "done", "finish_reason": "stop"});
+    if usage_probe {
+        done["usage"] = json!({
+            "input_tokens": 1000,
+            "output_tokens": 500,
+            "cached_tokens": 750,
+            "eval_duration_ns": 5_000_000_000u64,
+            "total_duration_ns": 7_000_000_000u64,
+        });
+    }
+    io.emit(req, done);
     Ok(json!({"text": text, "finish_reason": "stop"}))
 }
 
@@ -808,6 +826,87 @@ fn provider_caps(kind: &str) -> Vec<&'static str> {
         vec!["chat", "stream", "tools", "embed", "fim"]
     } else {
         vec!["chat", "stream", "tools", "embed"]
+    }
+}
+
+/// provider 用量字段归一化。Ollama 原生走 `prompt_eval_*` / `eval_*`，
+/// OpenAI 兼容走 `usage.*`；两边统一成内核可直接展示的 token 与纳秒字段。
+#[derive(Default)]
+struct ProviderUsage {
+    input_tokens: Option<u64>,
+    output_tokens: Option<u64>,
+    cached_tokens: Option<u64>,
+    eval_duration_ns: Option<u64>,
+    total_duration_ns: Option<u64>,
+}
+
+impl ProviderUsage {
+    fn absorb(&mut self, v: &Value) {
+        macro_rules! take {
+            ($ptr:expr, $field:ident) => {
+                if let Some(n) = v.pointer($ptr).and_then(Value::as_u64) {
+                    self.$field = Some(n);
+                }
+            };
+        }
+        take!("/prompt_eval_count", input_tokens);
+        take!("/prompt_eval_cached_count", cached_tokens);
+        take!("/eval_count", output_tokens);
+        take!("/eval_duration", eval_duration_ns);
+        take!("/total_duration", total_duration_ns);
+        take!("/usage/prompt_tokens", input_tokens);
+        take!("/usage/completion_tokens", output_tokens);
+        take!("/usage/input_tokens", input_tokens);
+        take!("/usage/output_tokens", output_tokens);
+        take!("/usage/prompt_tokens_details/cached_tokens", cached_tokens);
+        take!("/usage/cached_tokens", cached_tokens);
+        take!("/usage/eval_duration_ns", eval_duration_ns);
+        take!("/usage/total_duration_ns", total_duration_ns);
+        // llama.cpp / LM Studio 等兼容端点会在 timings 里给出“实际处理”和
+        // “缓存复用”的 token 数；prompt_n 不含 cache_n，需要相加才是总输入。
+        take!("/timings/cache_n", cached_tokens);
+        let timing_prompt = v.pointer("/timings/prompt_n").and_then(Value::as_u64);
+        if self.input_tokens.is_none() {
+            if let Some(processed) = timing_prompt {
+                self.input_tokens = Some(processed.saturating_add(self.cached_tokens.unwrap_or(0)));
+            }
+        }
+
+        // DeepSeek 等兼容端点把缓存命中/未命中拆成两个字段。
+        let hit = v
+            .pointer("/usage/prompt_cache_hit_tokens")
+            .and_then(Value::as_u64);
+        let miss = v
+            .pointer("/usage/prompt_cache_miss_tokens")
+            .and_then(Value::as_u64);
+        if let Some(n) = hit {
+            self.cached_tokens = Some(n);
+        }
+        if self.input_tokens.is_none() {
+            if let (Some(hit), Some(miss)) = (hit, miss) {
+                self.input_tokens = Some(hit.saturating_add(miss));
+            }
+        }
+    }
+
+    fn to_json(&self) -> Value {
+        let mut out = serde_json::Map::new();
+        if let Some(n) = self.input_tokens {
+            out.insert("input_tokens".into(), json!(n));
+        }
+        if let Some(n) = self.output_tokens {
+            out.insert("output_tokens".into(), json!(n));
+        }
+        if let Some(n) = self.cached_tokens {
+            out.insert("cached_tokens".into(), json!(n));
+        }
+        if let Some(n) = self.eval_duration_ns {
+            out.insert("eval_duration_ns".into(), json!(n));
+        }
+        if let Some(n) = self.total_duration_ns {
+            out.insert("total_duration_ns".into(), json!(n));
+        }
+        Value::Object(out)
     }
 }
 
@@ -947,6 +1046,9 @@ fn provider_http(
             }
             if openai {
                 body["max_tokens"] = json!(max_output);
+                // OpenAI 流式响应默认不带 usage；显式请求最后一块的 usage，
+                // 才能显示输入/输出/缓存 token 与命中率。兼容端点通常忽略未知字段。
+                body["stream_options"] = json!({"include_usage": true});
                 if let Some(t) = params.get("temperature").cloned() {
                     body["temperature"] = t;
                 }
@@ -976,6 +1078,7 @@ fn provider_http(
             let mut native_calls: Vec<Value> = Vec::new();
             let mut openai_calls: BTreeMap<u64, (String, String)> = BTreeMap::new();
             let mut upstream_finish = "stop".to_string();
+            let mut usage = ProviderUsage::default();
             // N44：正文已经流完、只是在收尾的伪 XML 工具标记上触发 provider 解析错误。
             // 保留正文，把错误降级成 warn，不要因为尾部标记把整轮置 failed。
             let mut upstream_warn: Option<String> = None;
@@ -998,6 +1101,7 @@ fn provider_http(
                 let Ok(v) = serde_json::from_str::<Value>(payload) else {
                     return true;
                 };
+                usage.absorb(&v);
                 if let Some(r) = v.get("done_reason").and_then(|x| x.as_str()) {
                     upstream_finish = r.to_string();
                 }
@@ -1168,6 +1272,17 @@ fn provider_http(
                 "tool_calls": calls_json.clone(),
                 "text": answer_text.clone(),
             });
+            if let Some(n) = usage.output_tokens {
+                done["eval_count"] = json!(n);
+            }
+            let usage_json = usage.to_json();
+            if usage_json
+                .as_object()
+                .map(|o| !o.is_empty())
+                .unwrap_or(false)
+            {
+                done["usage"] = usage_json.clone();
+            }
             if let Some(w) = &upstream_warn {
                 done["warn"] = json!(w);
             }
@@ -1176,6 +1291,7 @@ fn provider_http(
                 "text": answer_text,
                 "finish_reason": finish,
                 "tool_calls": calls_json,
+                "usage": usage_json,
                 "warn": upstream_warn,
             }))
         }
@@ -2448,6 +2564,117 @@ mod tests {
             .unwrap()
             .contains("[REVIEW-JUDGE]"));
         assert!(msgs[1]["content"].as_str().unwrap().contains("待审答案"));
+    }
+
+    #[test]
+    fn provider_usage_normalizes_ollama_and_openai_fields() {
+        let mut ollama = ProviderUsage::default();
+        ollama.absorb(&json!({
+            "prompt_eval_count": 1011,
+            "prompt_eval_cached_count": 768,
+            "eval_count": 588,
+            "eval_duration": 9_160_000_000u64,
+            "total_duration": 24_400_000_000u64,
+        }));
+        assert_eq!(ollama.input_tokens, Some(1011));
+        assert_eq!(ollama.cached_tokens, Some(768));
+        assert_eq!(ollama.output_tokens, Some(588));
+        assert_eq!(ollama.eval_duration_ns, Some(9_160_000_000));
+        let v = ollama.to_json();
+        assert_eq!(v["input_tokens"], 1011);
+        assert_eq!(v["cached_tokens"], 768);
+
+        let mut openai = ProviderUsage::default();
+        openai.absorb(&json!({
+            "usage": {
+                "prompt_tokens": 1200,
+                "completion_tokens": 300,
+                "prompt_tokens_details": {"cached_tokens": 900}
+            }
+        }));
+        assert_eq!(openai.input_tokens, Some(1200));
+        assert_eq!(openai.cached_tokens, Some(900));
+        assert_eq!(openai.output_tokens, Some(300));
+
+        let mut deepseek = ProviderUsage::default();
+        deepseek.absorb(&json!({
+            "usage": {
+                "prompt_cache_hit_tokens": 640,
+                "prompt_cache_miss_tokens": 160
+            }
+        }));
+        assert_eq!(deepseek.input_tokens, Some(800));
+        assert_eq!(deepseek.cached_tokens, Some(640));
+
+        // Ollama 0.33.3+ 会明确返回 0；0 是有效值，不能当成“未知”。
+        let mut zero = ProviderUsage::default();
+        zero.absorb(&json!({
+            "prompt_eval_count": 10,
+            "prompt_eval_cached_count": 0,
+            "eval_count": 1
+        }));
+        assert_eq!(zero.cached_tokens, Some(0));
+        assert_eq!(zero.input_tokens, Some(10));
+
+        // llama.cpp / LM Studio 的 timings：cache_n 是复用，prompt_n 是实际处理。
+        let mut timings = ProviderUsage::default();
+        timings.absorb(&json!({"timings": {"prompt_n": 40, "cache_n": 100}}));
+        assert_eq!(timings.input_tokens, Some(140));
+        assert_eq!(timings.cached_tokens, Some(100));
+    }
+
+    #[test]
+    fn openai_chat_requests_stream_usage_and_returns_it() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            if let Ok((mut s, _)) = l.accept() {
+                let mut buf = [0u8; 8192];
+                let n = s.read(&mut buf).unwrap_or(0);
+                let _ = tx.send(String::from_utf8_lossy(&buf[..n]).to_string());
+                let body = concat!(
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":null}]}\n\n",
+                    "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],",
+                    "\"usage\":{\"prompt_tokens\":1200,\"completion_tokens\":300,",
+                    "\"prompt_tokens_details\":{\"cached_tokens\":900}}}\n\n",
+                    "data: [DONE]\n\n"
+                );
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = s.write_all(resp.as_bytes());
+            }
+        });
+        let io = Arc::new(Io {
+            out: Mutex::new(std::io::stdout()),
+            codec: Codec::MsgPack,
+            cancelled: Mutex::new(HashSet::new()),
+        });
+        let v = provider_http(
+            "openai",
+            "chat",
+            &json!({
+                "base_url": format!("http://{addr}"),
+                "model": "gpt-test",
+                "messages": [{"role": "user", "content": "hi"}],
+            }),
+            &io,
+            1,
+        )
+        .unwrap();
+        let req = rx.recv().unwrap();
+        assert!(req.starts_with("POST /v1/chat/completions "), "{req}");
+        assert!(req.contains("\"stream_options\""), "{req}");
+        assert!(req.contains("\"include_usage\":true"), "{req}");
+        assert_eq!(v["usage"]["input_tokens"], 1200);
+        assert_eq!(v["usage"]["output_tokens"], 300);
+        assert_eq!(v["usage"]["cached_tokens"], 900);
+        assert_eq!(v["text"], "hi");
     }
 
     #[test]

@@ -279,8 +279,21 @@
       const total = st.total_tokens || 0;
       const pct = Math.min(100, Math.round((total / world) * 100));
       const layers = st.layers || {};
+      const rate = Number(snap.tok_s || 0);
+      const exact = snap.tok_s_estimated === false;
+      const elapsed = Number(snap.elapsed_ms || 0);
+      const input = snap.input_tokens == null ? null : Number(snap.input_tokens);
+      const output = snap.output_tokens == null
+        ? (snap.tokens == null ? null : Number(snap.tokens))
+        : Number(snap.output_tokens);
+      const cached = snap.cached_tokens == null ? null : Number(snap.cached_tokens);
+      const hit = snap.cache_hit_pct == null ? null : Number(snap.cache_hit_pct);
+      const show = (n) => (n == null || Number.isNaN(n) ? "—" : n);
+      const cacheHint = cached === 0 ? "Cache hit rate is provider-reported; 0 means a miss this turn or no cache stats from the provider" : "";
       const rows = [
         `<span class="k">Budget</span> ${total} / ${world} tokens (${pct}%)<div class="bar"><i style="width:${pct}%"></i></div>`,
+        `<span class="k">tok/s</span> ${rate > 0 ? (exact ? "" : "≈") + rate.toFixed(1) : "—"} · <span class="k">elapsed</span> ${elapsed ? elapsed + " ms" : "—"}`,
+        `<span class="k">in</span> ${show(input)} · <span class="k">out</span> ${show(output)} · <span class="k">cached</span> <span title="${cacheHint}">${show(cached)}</span> · <span class="k">hit</span> ${hit == null || Number.isNaN(hit) ? "—" : hit.toFixed(1) + "%"}`,
         `<span class="k">L1</span> ${layers.l1_window_messages || 0} items · <span class="k">L2</span> ${layers.l2_summary_cards || 0} cards · <span class="k">L3</span> ${layers.l3_task_state_tokens || 0} tok · <span class="k">L4</span> ${layers.l4_recalled_items || 0} items`,
         `<span class="k">system</span> ${st.system_tokens || 0} · <span class="k">tools</span> ${st.tools_tokens || 0} · <span class="k">skills</span> ${st.skills_tokens || 0}`,
         `<span class="k">history</span> ${st.history_tokens || 0} · <span class="k">summary</span> ${st.summary_tokens || 0} · <span class="k">recall</span> ${st.recall_tokens || 0}`,
@@ -782,6 +795,22 @@
       await refreshPlugins();
     } catch (e) {
       setPluginStatus(`Plugin self-test failed: ${e.message}`, "err");
+    }
+  }
+
+  async function recoverPluginChannel() {
+    if (!confirm("Repairing the channel will terminate all running plugin processes and interrupt any answer being generated. Continue?")) return;
+    setPluginStatus("Recycling plugin processes and rebuilding the spawn channel…", "warn");
+    try {
+      const v = await rpc("plugin.recover", {}, 30000);
+      if (v.ok) {
+        setPluginStatus(`Plugin channel recovered (recycled ${v.killed ?? 0} process(es)); retry enabling or toggling a plugin.`, "ok");
+      } else {
+        setPluginStatus(`Plugin channel is still unavailable: ${v.error || v.probe || "unknown error"}`, "err");
+      }
+      await refreshPlugins();
+    } catch (e) {
+      setPluginStatus(`Channel repair failed: ${e.message}`, "err");
     }
   }
 
@@ -1348,6 +1377,7 @@
     $("#btn-settings-refresh").onclick = refreshModels;
     $("#btn-plugin-refresh").onclick = () => refreshPlugins().then(() => setPluginStatus("Plugin list refreshed", "ok")).catch((e) => setPluginStatus("Refresh failed: " + e.message, "err"));
     $("#btn-plugin-selftest").onclick = runPluginSelftest;
+    $("#btn-plugin-recover").onclick = recoverPluginChannel;
     $("#btn-plugin-install").onclick = installPlugin;
     $("#plugin-install-path").addEventListener("keydown", (e) => { if (e.key === "Enter") installPlugin(); });
     for (const b of document.querySelectorAll(".settings-nav .nav-item[data-view]")) {

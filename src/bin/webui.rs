@@ -891,6 +891,32 @@ mod tests {
         assert!(STYLE_CSS.contains(".msg.md th, .msg.md td"));
     }
 
+    #[test]
+    fn plugin_channel_recovery_is_wired() {
+        for js in [APP_JS, APP_JS_EN] {
+            assert!(js.contains("function recoverPluginChannel"));
+            assert!(js.contains("plugin.recover"));
+            assert!(js.contains("btn-plugin-recover"));
+        }
+        for html in [INDEX_HTML, INDEX_HTML_EN] {
+            assert!(html.contains("btn-plugin-recover"));
+        }
+    }
+
+    #[test]
+    fn sidebar_shows_tokens_per_second() {
+        for js in [APP_JS, APP_JS_EN] {
+            assert!(js.contains("snap.tok_s"));
+            assert!(js.contains("snap.tokens"));
+            assert!(js.contains("snap.elapsed_ms"));
+            assert!(js.contains("snap.input_tokens"));
+            assert!(js.contains("snap.output_tokens"));
+            assert!(js.contains("snap.cached_tokens"));
+            assert!(js.contains("snap.cache_hit_pct"));
+            assert!(js.contains("tok/s"));
+        }
+    }
+
     fn masked_frame(opcode: u8, fin: bool, text: &str) -> Vec<u8> {
         let payload = text.as_bytes();
         assert!(payload.len() <= 125);

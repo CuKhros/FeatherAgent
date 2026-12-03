@@ -66,6 +66,10 @@ pub struct Settings {
     /// 单次等待向量模型的最长秒数；冷加载大模型时可能接近 60–90 秒。
     #[serde(default = "default_timeout_secs")]
     pub timeout_secs: u64,
+    /// CPU 分担：Ollama 原生 /api/embed 使用 num_gpu=0 并常驻内存，
+    /// 避免向量模型占用显存、与回答模型来回换入换出。
+    #[serde(default)]
+    pub cpu_offload: bool,
 }
 
 impl Default for Settings {
@@ -80,6 +84,7 @@ impl Default for Settings {
             overlap: default_overlap(),
             min_score: 0.0,
             timeout_secs: default_timeout_secs(),
+            cpu_offload: false,
         }
     }
 }
@@ -115,16 +120,24 @@ impl Settings {
         if self.timeout_secs < 5 || self.timeout_secs > 600 {
             return Err("timeout_secs 必须在 5..600 秒之间".into());
         }
+        if self.cpu_offload && self.is_openai() {
+            return Err(
+                "CPU 分担模式仅支持 Ollama 原生 /api/embed；当前是 OpenAI 兼容端点，无法传递 num_gpu"
+                    .into(),
+            );
+        }
         Ok(())
     }
 
     fn is_openai(&self) -> bool {
         let p = self.provider.to_ascii_lowercase();
+        let b = self.base_url.trim_end_matches('/').to_ascii_lowercase();
         p.contains("openai")
             || p.contains("vllm")
             || p.contains("lmstudio")
             || p.contains("llamacpp")
             || p.contains("ninfer")
+            || b.ends_with("/v1")
     }
 
     fn is_mock(&self) -> bool {
@@ -795,6 +808,31 @@ fn normalize(mut v: Vec<f32>) -> Vec<f32> {
     v
 }
 
+/// 构造 embedding 请求。CPU 分担只对 Ollama 原生生效：
+/// - 开启：`num_gpu: 0` 强制向量模型在 CPU 上运行，`keep_alive: -1` 常驻；
+/// - 关闭：显式 `num_gpu: 999` 要求全部层上 GPU。不能只省略 `num_gpu`：
+///   Ollama 在显存不足时会自动把模型放到 CPU，造成“设置关着、实际在 CPU 慢跑”。
+///   显存不够时让 Ollama 直接失败，比静默降级更符合设置。
+///
+/// OpenAI 兼容端点没有等价参数，validate 会提前拒绝 CPU 分担组合。
+fn embed_request(settings: &Settings, text: &str) -> (String, Value) {
+    if settings.is_openai() {
+        (
+            format!("{}/embeddings", settings.base_url),
+            json!({"model": settings.model, "input": text}),
+        )
+    } else {
+        let mut body = json!({"model": settings.model, "input": text});
+        if settings.cpu_offload {
+            body["options"] = json!({"num_gpu": 0});
+            body["keep_alive"] = json!(-1);
+        } else {
+            body["options"] = json!({"num_gpu": 999});
+        }
+        (format!("{}/api/embed", settings.base_url), body)
+    }
+}
+
 /// 调 embedding 端点；provider-mock 用确定性哈希，供测试与无模型环境。
 pub fn embed(settings: &Settings, text: &str) -> Result<Vec<f32>, String> {
     settings.validate()?;
@@ -806,17 +844,7 @@ pub fn embed(settings: &Settings, text: &str) -> Result<Vec<f32>, String> {
         }
         return Ok(normalize(v));
     }
-    let (url, body) = if settings.is_openai() {
-        (
-            format!("{}/embeddings", settings.base_url),
-            json!({"model": settings.model, "input": text}),
-        )
-    } else {
-        (
-            format!("{}/api/embed", settings.base_url),
-            json!({"model": settings.model, "input": text}),
-        )
-    };
+    let (url, body) = embed_request(settings, text);
     let key = settings.api_key.trim();
     let wait = Duration::from_secs(settings.timeout_secs);
     let r = crate::net::post_json_auth_timeout(
@@ -832,12 +860,23 @@ pub fn embed(settings: &Settings, text: &str) -> Result<Vec<f32>, String> {
         )
     })?;
     if r.status >= 400 {
-        return Err(format!(
-            "向量模型 HTTP {}（{}）: {}",
-            r.status,
-            settings.model,
-            r.text()
-        ));
+        let body = r.text();
+        let mut msg = format!("向量模型 HTTP {}（{}）: {}", r.status, settings.model, body);
+        let lower = body.to_lowercase();
+        if !settings.cpu_offload
+            && (lower.contains("memory")
+                || lower.contains("cuda")
+                || lower.contains("gpu")
+                || lower.contains("vram")
+                || lower.contains("offload"))
+        {
+            msg.push_str(
+                "\nCPU 分担已关闭：已要求 Ollama 把向量模型全部放入 GPU（num_gpu=999）。\
+                 显存不足时 Ollama 会直接失败，不会自动改跑 CPU；请释放显存、换更小的向量模型，\
+                 或在 kb 插件设置里显式开启 CPU 分担。",
+            );
+        }
+        return Err(msg);
     }
     let v: Value = r.json()?;
     let arr = if settings.is_openai() {
@@ -1004,6 +1043,34 @@ pub fn remove_file(data: &Path, arg: &str) -> Result<Value, String> {
     Ok(json!({"removed": target, "chunks_left": idx.chunks.len()}))
 }
 
+/// 清空知识库全部文件与向量块。清空前把旧索引备份到同目录，
+/// 便于误操作后用 `/kb-import` 恢复；空知识库不重复备份。
+pub fn clear(data: &Path) -> Result<Value, String> {
+    let _guard = INDEX_LOCK.lock().map_err(|_| "知识库锁失效".to_string())?;
+    let idx = load(data)?;
+    if idx.files.is_empty() && idx.chunks.is_empty() {
+        return Ok(json!({
+            "already_empty": true,
+            "files": 0,
+            "chunks": 0,
+        }));
+    }
+    let backup = if index_path(data).exists() {
+        Some(backup_index(data, &idx)?)
+    } else {
+        None
+    };
+    let files = idx.files.len();
+    let chunks = idx.chunks.len();
+    save(data, &Index::default())?;
+    Ok(json!({
+        "already_empty": false,
+        "files": files,
+        "chunks": chunks,
+        "backup": backup.map(|p| p.to_string_lossy().into_owned()),
+    }))
+}
+
 pub fn list_files(data: &Path) -> Result<Value, String> {
     let idx = load(data)?;
     Ok(json!({
@@ -1114,6 +1181,23 @@ pub fn tui_command(params: &Value) -> Result<Value, String> {
             Ok(json!({
                 "text": format!("已从知识库删除：{}（剩余 {} 块）", v["removed"].as_str().unwrap_or(""), v["chunks_left"]),
                 "removed": v["removed"],
+            }))
+        }
+        "kb-clear" => {
+            let v = clear(&data)?;
+            if v["already_empty"].as_bool() == Some(true) {
+                return Ok(json!({"text": "知识库已经为空，无需清空", "cleared": v}));
+            }
+            let backup = v["backup"]
+                .as_str()
+                .map(|s| format!("\n旧索引备份：{s}"))
+                .unwrap_or_default();
+            Ok(json!({
+                "text": format!(
+                    "已清空知识库：删除 {} 个文件 / {} 块{backup}",
+                    v["files"], v["chunks"]
+                ),
+                "cleared": v,
             }))
         }
         "kb-list" => {
@@ -1241,6 +1325,45 @@ mod tests {
     }
 
     #[test]
+    fn cpu_offload_uses_num_gpu_zero_and_keep_alive() {
+        let mut s = mock_settings();
+        s.provider = "provider-ollama".into();
+        s.model = "bge-m3:latest".into();
+        s.base_url = "http://127.0.0.1:11434".into();
+        s.cpu_offload = true;
+        let (url, body) = embed_request(&s, "CPU 分担");
+        assert_eq!(url, "http://127.0.0.1:11434/api/embed");
+        assert_eq!(body["options"]["num_gpu"], 0);
+        assert_eq!(body["keep_alive"], -1);
+        assert_eq!(body["model"], "bge-m3:latest");
+    }
+
+    #[test]
+    fn cpu_offload_off_requires_full_gpu_offload() {
+        let mut s = mock_settings();
+        s.provider = "provider-ollama".into();
+        s.model = "bge-m3:latest".into();
+        s.base_url = "http://127.0.0.1:11434".into();
+        assert!(!s.cpu_offload, "默认必须是关闭 CPU 分担");
+        let (_url, body) = embed_request(&s, "GPU 优先");
+        assert_eq!(body["options"]["num_gpu"], 999);
+        assert!(
+            body.get("keep_alive").is_none(),
+            "关闭 CPU 分担时不应带 CPU 常驻参数: {body}"
+        );
+    }
+
+    #[test]
+    fn cpu_offload_rejects_openai_compatible_endpoint() {
+        let mut s = mock_settings();
+        s.provider = "provider-ollama".into();
+        s.base_url = "http://127.0.0.1:11434/v1".into();
+        s.cpu_offload = true;
+        let err = s.validate().unwrap_err();
+        assert!(err.contains("Ollama 原生"), "{err}");
+    }
+
+    #[test]
     fn chunking_keeps_overlap_and_unicode() {
         let text = "一二三四五六七八九十".repeat(30);
         let chunks = chunk_text(&text, 100, 20);
@@ -1277,6 +1400,40 @@ mod tests {
                 .len(),
             0
         );
+    }
+
+    #[test]
+    fn clear_backs_up_then_empties_and_is_idempotent() {
+        let d = tempfile::tempdir().unwrap();
+        let ws = d.path().join("ws");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::write(
+            ws.join("notes.md"),
+            "清空测试 CLEAR_MARKER，本地向量知识库。",
+        )
+        .unwrap();
+        add_file(d.path(), &ws, "notes.md", &mock_settings()).unwrap();
+        assert_eq!(list_files(d.path()).unwrap()["chunks"], 1);
+
+        let cleared = clear(d.path()).unwrap();
+        assert_eq!(cleared["files"], 1);
+        assert_eq!(cleared["chunks"], 1);
+        assert!(cleared["backup"]
+            .as_str()
+            .unwrap()
+            .contains("index.json.bak-"));
+        assert_eq!(list_files(d.path()).unwrap()["chunks"], 0);
+        assert_eq!(
+            list_files(d.path()).unwrap()["files"]
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
+
+        let again = clear(d.path()).unwrap();
+        assert_eq!(again["already_empty"], true);
+        assert_eq!(again["files"], 0);
     }
 
     #[test]
