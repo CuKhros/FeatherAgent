@@ -421,24 +421,10 @@ pub struct Kernel {
 
 type IndexSender = Mutex<Option<Sender<(String, Arc<Event>)>>>;
 
-#[derive(Default)]
-struct ModelMetrics {
-    input_tokens: Option<u64>,
-    output_tokens: u64,
-    cached_tokens: Option<u64>,
-    cache_hit_pct: Option<f64>,
-    elapsed_ms: u64,
-    tok_s: f64,
-    /// provider 未给 `eval_duration` 时，速度只能按可见输出和墙钟估算。
-    tok_s_estimated: bool,
-}
-
-#[derive(Default)]
 struct ModelReply {
     text: String,
     finish: String,
     tool_calls: Vec<crate::context::parse::ToolCall>,
-    metrics: Option<ModelMetrics>,
 }
 
 /// 权限弹窗预览上限：够看完整命令，又不至于把弹窗撑爆。
@@ -557,24 +543,6 @@ pub fn normalize_workspace_name(name: &str) -> Result<String, String> {
         return Err("工作区名不能使用 Windows 设备名".into());
     }
     Ok(n.to_string())
-}
-
-/// 侧栏快照落盘前的合并：以磁盘旧快照为底，再用内存快照覆盖。
-///
-/// 这样即使内存快照暂时只有 `stats/cards/turns`（例如刚完成压缩、或某次
-/// provider 没有回传 metrics），上一轮已落盘的 `tok_s/input_tokens/...` 也不会
-/// 被一次基础写入抹掉。字段真正变成 `null` 时仍以内存值为准，避免展示过期数据。
-fn merge_sidebar_snapshot(existing: Option<Value>, current: &Value) -> Value {
-    let mut out = match existing {
-        Some(Value::Object(m)) => Value::Object(m),
-        _ => Value::Object(serde_json::Map::new()),
-    };
-    if let (Some(dst), Some(src)) = (out.as_object_mut(), current.as_object()) {
-        for (k, v) in src {
-            dst.insert(k.clone(), v.clone());
-        }
-    }
-    out
 }
 
 impl Kernel {
@@ -700,12 +668,6 @@ impl Kernel {
         gate.register("web.fetch", crate::proto::types::Risk::Safe);
 
         let bus = Arc::new(Bus::new(4096));
-        let prefer_kb_search = cfg
-            .plugin_settings
-            .get("kb")
-            .and_then(|v| v.get("prefer_search"))
-            .and_then(|v| v.as_bool())
-            .unwrap_or(true);
         let k = Arc::new(Self {
             paths,
             cfg: RwLock::new(cfg),
@@ -717,7 +679,6 @@ impl Kernel {
             gate: Arc::new(gate),
             ctx: ContextEngine::new(CtxConfig {
                 workspace_note: Some(workspace_note),
-                prefer_kb_search: Arc::new(AtomicBool::new(prefer_kb_search)),
                 ..CtxConfig::default()
             }),
             sessions: RwLock::new(HashMap::new()),
@@ -818,9 +779,6 @@ impl Kernel {
         }
         let skills = self.load_skills();
         let s = Arc::new(Session::new(id, default_tools(), skills));
-        if let Some(snap) = self.load_persisted_sidebar(id) {
-            *s.snapshot.write() = snap;
-        }
         let ws = self
             .workspace_from_log(id)
             .unwrap_or_else(|| DEFAULT_WORKSPACE.to_string());
@@ -1077,88 +1035,6 @@ impl Kernel {
             .clamp(5, 600)
     }
 
-    /// 把本轮最后一次模型生成的用量与速度写进内存快照。
-    /// 输出 token 与 tok/s 优先用 provider 的 `eval_count` / `eval_duration`；
-    /// 输入、缓存与命中率来自 provider 的 prompt 用量字段。缺失时保留 `null`，
-    /// 前端显示 `—`，不能把“未知”伪装成 0。
-    fn apply_model_metrics(&self, session: &Arc<Session>, metrics: Option<&ModelMetrics>) {
-        let mut snap = session.snapshot.write();
-        if snap.is_null() {
-            *snap = json!({});
-        }
-        let Some(m) = metrics else {
-            // provider 本轮没有回传用量：清空为“未知”，不能继续展示上一轮的数字。
-            for key in [
-                "tokens",
-                "output_tokens",
-                "input_tokens",
-                "cached_tokens",
-                "cache_hit_pct",
-                "elapsed_ms",
-                "tok_s",
-                "tok_s_estimated",
-            ] {
-                snap[key] = Value::Null;
-            }
-            return;
-        };
-        snap["tokens"] = json!(m.output_tokens);
-        snap["output_tokens"] = json!(m.output_tokens);
-        snap["input_tokens"] = json!(m.input_tokens);
-        snap["cached_tokens"] = json!(m.cached_tokens);
-        snap["cache_hit_pct"] = json!(m.cache_hit_pct.map(|v| (v * 10.0).round() / 10.0));
-        snap["elapsed_ms"] = json!(m.elapsed_ms);
-        snap["tok_s"] = json!((m.tok_s * 10.0).round() / 10.0);
-        snap["tok_s_estimated"] = json!(m.tok_s_estimated);
-    }
-
-    /// 每个会话的右侧栏快照：`data/sessions/<id>/sidebar.json`。
-    /// 只缓存 UI 展示所需数据，不替代事件日志；读取失败时前端仍显示“尚无快照”。
-    fn sidebar_path(&self, id: &str) -> PathBuf {
-        self.store.session_dir_path(id).join("sidebar.json")
-    }
-
-    fn load_persisted_sidebar(&self, id: &str) -> Option<Value> {
-        let text = std::fs::read_to_string(self.sidebar_path(id)).ok()?;
-        let v: Value = serde_json::from_str(&text).ok()?;
-        v.is_object().then_some(v)
-    }
-
-    pub fn persist_sidebar(&self, session: &Session) {
-        let current = session.snapshot.read().clone();
-        if !current.is_object() {
-            return;
-        }
-        // 先与磁盘旧快照合并，避免一次只含 stats 的写入把上一轮用量抹掉。
-        let mut snap = merge_sidebar_snapshot(self.load_persisted_sidebar(&session.id), &current);
-        snap["persisted_ms"] = json!(now_ms());
-        let path = self.sidebar_path(&session.id);
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let Ok(bytes) = serde_json::to_vec_pretty(&snap) else {
-            return;
-        };
-        // 侧栏是缓存，不是审计数据：直接覆盖，避免 Windows 上 rename 覆盖已存在文件
-        // 被安全软件/沙箱拦截。Windows 文件锁常是瞬时的，重试三次；仍失败时留下
-        // stderr 诊断，不能再静默丢掉指标。
-        let mut last_err = None;
-        for attempt in 0..3 {
-            match std::fs::write(&path, &bytes) {
-                Ok(()) => return,
-                Err(e) => {
-                    last_err = Some(e);
-                    if attempt < 2 {
-                        std::thread::sleep(Duration::from_millis(30));
-                    }
-                }
-            }
-        }
-        if let Some(e) = last_err {
-            eprintln!("[sidebar] 写入 {} 失败（已重试 3 次）: {e}", path.display());
-        }
-    }
-
     /// 工具/命令进入插件前的配置检查：把“未选模型”变成可读业务错误，
     /// 而不是等插件进程异常后才由上层猜。
     pub fn kb_preflight(&self, settings: &Value) -> Result<(), String> {
@@ -1223,16 +1099,6 @@ impl Kernel {
         self.validate_plugin_settings(&cfg)?;
         cfg.save(&self.cfg_path).map_err(|e| e.to_string())?;
         self.gate.set_auto_allow_safe(cfg.auto_allow_safe);
-        let prefer_kb_search = cfg
-            .plugin_settings
-            .get("kb")
-            .and_then(|v| v.get("prefer_search"))
-            .and_then(|v| v.as_bool())
-            .unwrap_or(true);
-        self.ctx
-            .cfg
-            .prefer_kb_search
-            .store(prefer_kb_search, Ordering::Relaxed);
         *self.cfg.write() = cfg.clone();
         self.emit("_system", EventKind::ConfigChanged, changed);
         Ok(serde_json::to_value(cfg).unwrap_or(Value::Null))
@@ -1487,11 +1353,7 @@ impl Kernel {
                 .ctx
                 .assemble(&events, &profile, &tools, &session.locked_skills, &recalls)
                 .map_err(|e| e.to_string())?;
-            let degraded = if self.tool_plugin_enabled() {
-                self.degraded_tools()
-            } else {
-                Vec::new()
-            };
+            let degraded = self.degraded_tools();
             if !degraded.is_empty() {
                 assembled.messages.push(crate::context::Message::new(
                     "system",
@@ -1508,20 +1370,13 @@ impl Kernel {
                     .messages
                     .push(crate::context::Message::new("system", note));
             }
-            {
-                // 不要整对象覆盖：否则新回合组装期间会丢掉上一轮的 tok/s 与
-                // token 用量，右侧栏在生成开始前突然变空。只更新上下文部分。
-                let mut snap = session.snapshot.write();
-                if !snap.is_object() {
-                    *snap = json!({});
-                }
-                snap["stats"] = json!(assembled.stats);
-                snap["cards"] = json!(assembled.summary_cards);
-                snap["task_state"] = json!(assembled.task_state);
-                snap["turns"] = json!(events.len());
-                snap["model"] = json!(cfg.model);
-            }
-            self.persist_sidebar(session);
+            *session.snapshot.write() = json!({
+                "stats": assembled.stats,
+                "cards": assembled.summary_cards,
+                "task_state": assembled.task_state,
+                "turns": events.len(),
+                "model": cfg.model,
+            });
             self.emit(
                 &session.id,
                 EventKind::CtxSnapshot,
@@ -1629,7 +1484,6 @@ impl Kernel {
                         text,
                         finish: "stop".into(),
                         tool_calls: Vec::new(),
-                        ..Default::default()
                     }
                 }
                 Err(e)
@@ -1653,15 +1507,10 @@ impl Kernel {
                         text,
                         finish: "stop".into(),
                         tool_calls: Vec::new(),
-                        ..Default::default()
                     }
                 }
                 Err(e) => return Err(e),
             };
-            self.apply_model_metrics(session, reply.metrics.as_ref());
-            // 先落盘再发 chat.finished：CLI/脚本收到完成事件后可能立刻退出，
-            // 不能把最终快照的持久化留到连接关闭之后。
-            self.persist_sidebar(session);
             let mode = session.interrupt.load(Ordering::SeqCst);
             if mode == 1 || mode == 3 || session.cancel.load(Ordering::SeqCst) {
                 self.emit(
@@ -2044,7 +1893,6 @@ impl Kernel {
             }),
         );
         self.append_worklog(session, final_status);
-        self.persist_sidebar(session);
         Ok(())
     }
 
@@ -2185,20 +2033,14 @@ impl Kernel {
             .ctx
             .assemble(&events, &profile, &tools, &s.locked_skills, &[])
         {
-            {
-                // 不要整对象覆盖：压缩后仍要保留最近一轮的 token/tok-s 指标。
-                let mut snap = s.snapshot.write();
-                if !snap.is_object() {
-                    *snap = json!({});
-                }
-                snap["stats"] = json!(assembled.stats);
-                snap["cards"] = json!(assembled.summary_cards);
-                snap["task_state"] = json!(assembled.task_state);
-                snap["turns"] = json!(events.len());
-                snap["model"] = json!(cfg.model);
-                snap["compacted"] = json!(true);
-            }
-            self.persist_sidebar(&s);
+            *s.snapshot.write() = json!({
+                "stats": assembled.stats,
+                "cards": assembled.summary_cards,
+                "task_state": assembled.task_state,
+                "turns": events.len(),
+                "model": cfg.model,
+                "compacted": true,
+            });
             self.emit(
                 id,
                 EventKind::CtxSnapshot,
@@ -3057,7 +2899,6 @@ impl Kernel {
         }
         // N61：provider 若因上一次 KB/embed 调用崩溃，不能把整个 chat 永久卡在
         // “plugin crashed”。这里在启动流失败时重启并重试一次。
-        let request_started = Instant::now();
         let mut started = None;
         let mut last_err = String::new();
         for attempt in 0..2 {
@@ -3105,11 +2946,6 @@ impl Kernel {
         let mut finish = "stop".to_string();
         let mut tool_calls: Vec<crate::context::parse::ToolCall> = Vec::new();
         let deadline = Instant::now() + Duration::from_secs(600);
-        let mut first_token_at: Option<Instant> = None;
-        let mut input_tokens: Option<u64> = None;
-        let mut output_tokens: Option<u64> = None;
-        let mut cached_tokens: Option<u64> = None;
-        let mut eval_duration_ns: Option<u64> = None;
         let mut first = true;
         loop {
             if !session.run_is_current(run_id) {
@@ -3147,9 +2983,6 @@ impl Kernel {
                         "delta" => {
                             let t = p.get("text").and_then(|t| t.as_str()).unwrap_or("");
                             if !t.is_empty() {
-                                if first_token_at.is_none() {
-                                    first_token_at = Some(Instant::now());
-                                }
                                 acc.push_str(t);
                                 if first {
                                     self.emit(
@@ -3179,30 +3012,6 @@ impl Kernel {
                             if let Some(tc) = p.get("tool_calls") {
                                 tool_calls = crate::context::parse::from_value(tc);
                             }
-                            let usage = p.get("usage").unwrap_or(&Value::Null);
-                            input_tokens = usage
-                                .get("input_tokens")
-                                .and_then(|x| x.as_u64())
-                                .or_else(|| p.get("prompt_eval_count").and_then(|x| x.as_u64()))
-                                .or(input_tokens);
-                            output_tokens = usage
-                                .get("output_tokens")
-                                .and_then(|x| x.as_u64())
-                                .or_else(|| p.get("eval_count").and_then(|x| x.as_u64()))
-                                .or_else(|| usage.get("completion_tokens").and_then(|x| x.as_u64()))
-                                .or(output_tokens);
-                            cached_tokens = usage
-                                .get("cached_tokens")
-                                .and_then(|x| x.as_u64())
-                                .or_else(|| {
-                                    p.get("prompt_eval_cached_count").and_then(|x| x.as_u64())
-                                })
-                                .or(cached_tokens);
-                            eval_duration_ns = usage
-                                .get("eval_duration_ns")
-                                .and_then(|x| x.as_u64())
-                                .or_else(|| p.get("eval_duration").and_then(|x| x.as_u64()))
-                                .or(eval_duration_ns);
                             if let Some(w) = p.get("warn").and_then(|w| w.as_str()) {
                                 // N44：正文已生成、只是尾部伪 XML 标记无法解析。
                                 // 保留答案，把 provider 错误降级为 review.warn，不再整轮 failed。
@@ -3261,46 +3070,10 @@ impl Kernel {
         if acc.is_empty() && tool_calls.is_empty() && finish == "stop" {
             finish = "empty".into();
         }
-        let elapsed_ms = request_started.elapsed().as_millis().min(u64::MAX as u128) as u64;
-        let estimated_output = crate::context::estimate_tokens(&acc) as u64;
-        let output_tokens = output_tokens.unwrap_or(estimated_output);
-        let cache_hit_pct = match (cached_tokens, input_tokens) {
-            (Some(cached), Some(input)) if input > 0 => {
-                Some((cached.min(input) as f64 / input as f64) * 100.0)
-            }
-            _ => None,
-        };
-        // provider 给了 eval_duration 就用它算生成速度；没有才退回“首 token 到结束”
-        // 的墙钟。后者会把思考阶段的耗时排除在外，只能标记为估算值。
-        let (tok_s, tok_s_estimated) = match (output_tokens, eval_duration_ns) {
-            (tokens, Some(ns)) if tokens > 0 && ns > 0 => {
-                (tokens as f64 * 1_000_000_000.0 / ns as f64, false)
-            }
-            (tokens, _) => {
-                let fallback_ms = first_token_at
-                    .map(|t| t.elapsed().as_millis())
-                    .unwrap_or(elapsed_ms as u128) as u64;
-                let rate = if tokens > 0 && fallback_ms > 0 {
-                    tokens as f64 * 1000.0 / fallback_ms as f64
-                } else {
-                    0.0
-                };
-                (rate, true)
-            }
-        };
         Ok(ModelReply {
             text: acc,
             finish,
             tool_calls,
-            metrics: Some(ModelMetrics {
-                input_tokens,
-                output_tokens,
-                cached_tokens,
-                cache_hit_pct,
-                elapsed_ms,
-                tok_s,
-                tok_s_estimated,
-            }),
         })
     }
 
@@ -3356,13 +3129,6 @@ impl Kernel {
         self.tool_failure_count(name) >= MAX_TOOL_FAILURES
     }
 
-    fn tool_plugin_enabled(&self) -> bool {
-        self.registry
-            .find("tool")
-            .map(|e| e.enabled)
-            .unwrap_or(false)
-    }
-
     fn available_tools(&self, tools: &[Value]) -> Vec<Value> {
         let failures = self.tool_failures.lock();
         let cfg = self.cfg.read().clone();
@@ -3375,18 +3141,10 @@ impl Kernel {
                 .unwrap_or(false),
             _ => false,
         };
-        let prefer_kb = self.ctx.cfg.prefer_kb_search.load(Ordering::Relaxed);
-        let tool_plugin_enabled = self.tool_plugin_enabled();
         tools
             .iter()
             .filter(|t| {
                 let name = t.get("name").and_then(|x| x.as_str()).unwrap_or("");
-                // 关闭 tool 插件后，工具段只保留 kb.*；文件、命令、联网等
-                // 通用工具既不执行，也不再把 schema 注入提示词。kb 插件
-                // 有自己的启停状态，仍在下面单独过滤。
-                if !tool_plugin_enabled && !name.starts_with("kb.") {
-                    return false;
-                }
                 if name.starts_with("web.") && !web_ready {
                     return false;
                 }
@@ -3398,13 +3156,7 @@ impl Kernel {
                 }
                 failures.get(name).copied().unwrap_or(0) < MAX_TOOL_FAILURES
             })
-            .map(|t| {
-                let mut t = t.clone();
-                if t.get("name").and_then(|x| x.as_str()) == Some("kb.search") && !prefer_kb {
-                    t["description"] = json!(KB_SEARCH_NEUTRAL_DESC);
-                }
-                t
-            })
+            .cloned()
             .collect()
     }
 
@@ -4356,8 +4108,6 @@ fn merge_json(base: Value, patch: Value) -> Value {
     }
 }
 
-const KB_SEARCH_NEUTRAL_DESC: &str = "检索本地向量知识库：按语义相似度返回来自用户已归档文件的分块。是否优先检索由 kb 插件设置决定；不传 top_k，返回条数由插件设置决定。";
-
 fn default_tools() -> Vec<Value> {
     vec![
         json!({"name": "tool.fs.read", "description": "读文件；path 相对当前项目根，不要以 / 开头，也不要带当前项目名前缀；`workspace/` 前缀会被去掉", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}}),
@@ -4407,38 +4157,6 @@ fn empty_tool_name_correction() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn sidebar_merge_keeps_existing_metrics_when_current_is_basic() {
-        let old = json!({
-            "stats": {"total_tokens": 1},
-            "tok_s": 42.5,
-            "input_tokens": 1000,
-            "output_tokens": 500,
-            "persisted_ms": 1
-        });
-        let current = json!({
-            "stats": {"total_tokens": 2},
-            "cards": [],
-            "turns": 4,
-            "model": "qwen3.5:4b"
-        });
-        let merged = merge_sidebar_snapshot(Some(old), &current);
-        assert_eq!(merged["stats"]["total_tokens"], 2);
-        assert_eq!(merged["turns"], 4);
-        assert_eq!(merged["tok_s"], 42.5);
-        assert_eq!(merged["input_tokens"], 1000);
-        assert_eq!(merged["output_tokens"], 500);
-    }
-
-    #[test]
-    fn sidebar_merge_null_clears_stale_metrics() {
-        let old = json!({"tok_s": 42.5, "input_tokens": 1000});
-        let current = json!({"tok_s": null, "input_tokens": null});
-        let merged = merge_sidebar_snapshot(Some(old), &current);
-        assert!(merged["tok_s"].is_null());
-        assert!(merged["input_tokens"].is_null());
-    }
 
     #[test]
     fn default_tools_advertise_fs_list_for_directory_queries() {

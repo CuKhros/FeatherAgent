@@ -1475,50 +1475,6 @@ impl PluginHost {
             p.terminate(Duration::from_millis(300));
         }
     }
-
-    /// N81（rc.5.14）：回收全部插件进程并重建 spawn 通道。
-    ///
-    /// N72 的失败形态是“旧 data + 反复 toggle 后，内核还能对话，但新插件进程
-    /// 一律 exit 5，只有重启内核才恢复”。这里提供一个不重启内核的软恢复：
-    /// 先终止并回收所有插件 `Child`（释放外部 Job 的活动进程/句柄配额），
-    /// 清空 60 秒熔断状态和创建标志，再重新探测三种 Windows 创建方式。
-    /// 探测仍失败时如实返回 `ok:false` 并保留重启建议；不宣称修复 N72 根因。
-    pub fn recover_spawn_channel(&self) -> Value {
-        let killed = self.procs.read().len();
-        let drained: Vec<(String, Arc<PluginProc>)> = self.procs.write().drain().collect();
-        for (name, p) in drained {
-            self.last_states.write().insert(name.clone(), p.state());
-            p.terminate(Duration::from_millis(300));
-            if let Some(exit) = p.last_exit() {
-                self.last_exits.write().insert(name, exit);
-            }
-        }
-        #[cfg(windows)]
-        {
-            SPAWN_FLAGS.store(0x0800_0000, Ordering::Relaxed);
-            // Windows 释放进程对象/文件句柄比 wait 返回稍晚，给 CreateProcess
-            // 一个落地窗口，避免刚终止就探测时仍撞上旧 Job 配额。
-            thread::sleep(Duration::from_millis(300));
-        }
-        self.clear_spawn_channel_failure();
-        let probe = spawn_probe();
-        let dead = probe_all_variants_failed(&probe);
-        if dead {
-            self.record_spawn_channel_failure(&probe);
-            json!({
-                "ok": false,
-                "killed": killed,
-                "probe": probe,
-                "error": "spawn 通道仍未恢复；请重启内核（serve；桌面端关闭并重新打开 FeatherAgent）",
-            })
-        } else {
-            json!({
-                "ok": true,
-                "killed": killed,
-                "probe": probe,
-            })
-        }
-    }
 }
 
 #[cfg(test)]
@@ -1616,18 +1572,5 @@ mod tests {
             probe.contains("n/a"),
             "non-Windows probe should be n/a: {probe}"
         );
-    }
-
-    #[cfg(not(windows))]
-    #[test]
-    fn recover_spawn_channel_clears_dead_state() {
-        let host = PluginHost::new(SandboxCfg::default(), Duration::from_secs(1), vec![]);
-        let dead = "cmd=C:\\Windows\\System32\\cmd.exe；no_window(/D)=exit5；no_window(/C)=exit5；detached(/D)=exit5；选用 no_window(0x08000000)";
-        host.record_spawn_channel_failure(dead);
-        assert!(host.spawn_channel_failure().is_some());
-        let out = host.recover_spawn_channel();
-        assert_eq!(out["ok"], json!(true));
-        assert!(host.spawn_channel_failure().is_none());
-        assert!(out["probe"].as_str().unwrap_or_default().contains("n/a"));
     }
 }

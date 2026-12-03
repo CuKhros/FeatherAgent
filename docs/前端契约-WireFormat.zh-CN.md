@@ -1,6 +1,6 @@
 # FeatherAgent 前端契约 · Wire Format v1.0
 
-> 适用版本：FeatherAgent **1.2.1-rc.5.19**（契约 API `1.0`）
+> 适用版本：FeatherAgent **1.2.1-rc.5.13**（契约 API `1.0`）
 > 本文描述**真正在线上传输的字节**，不是设计草案。任何第三方前端（Python / Node / Go / C# / WebSocket 桥）都应按本文实现，不要再靠试错猜测分帧。
 
 ## 1. 传输端点
@@ -174,7 +174,6 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 | `plugin.commands` | 列出已启用插件声明的 TUI 命令 | 无 |
 | `plugin.command` | 把 TUI 斜杠命令转述给声明它的插件 | `command`、`args`（字符串），可选 `plugin`、`session`/`workspace` |
 | `plugin.selftest` | 启动临时探针、完成 `initialize`、立即终止，并返回 spawn/Job 诊断 | 无 |
-| `plugin.recover` | 回收全部插件进程、清空死 spawn 通道熔断并重新探测 Windows spawn 通道，不必重启内核（增量，rc.5.14） | 无 |
 | `file.attach` / `file.prepare` | 上传或解析本地附件，返回模型应使用的路径 | `path`，或 `name` + `data_base64` |
 | `plugin.install` | 安装插件 | `path`（含 `plugin.json` 的目录绝对路径） |
 
@@ -380,12 +379,6 @@ Windows 命名管道在 Python 里可用 `open(r'\\.\pipe\featheragent-...', 'r+
 - 1.2.1-rc.4.9：没有新增帧、端点、事件类型或错误码。`review.warn` 仍是既有事件，payload 增量携带 `source`、`kind`、`model`、`retry`（旧客户端可忽略）。provider 插件的流式 `done` 现在带完整 `text` 与可选 `warn`；这是内核与内置插件之间的协议，不是前端 wire 字段。`review.verdict` 字段不变；N43 与 N45 是解析/提示词行为，不是 wire 变更。
 - 1.2.1-rc.4.8：没有新增帧、端点、事件类型或错误码。`chat.send` 返回值在 `session`、`accepted`、`turn` 之外新增 `run`（u64）；`chat.finished.payload` 新增 `run`（u64），都是增量。订阅共享事件流的客户端应忽略 `run` 不是自己那次 `chat.send` 的 `chat.finished`；否则被强杀的旧回合可能被当成自己的 `stopped` 结果。`session.create` 现在可能先取消同会话旧 holder（属于其他连接）再接管；这是行为修正，不是新方法。
 - 1.2.1-rc.4.7：没有新增帧、端点、事件类型或错误码。`permission_denied` 的 `tool.result` 新增 `hint` 字符串，提示模型不要重复调用同一工具、改用文字完成；旧客户端可忽略。judge evidence 的接受条件只是语义调整（6 个汉字 / 3 个英文词 / 10 个 ASCII 字母数字字符），`review.verdict` 字段不变。数学推导要求是系统提示文本，不是 wire 变更。
-- 1.2.1-rc.5.19：没有新增帧、端点、事件类型、错误码或字段。`plugin.command` 仍承载已声明的 `/kb-clear`；`kb-clear`、`kb-list`、`kb-stats`、`kb-remove`、`kb-export`、`kb-import` 现在跳过 embedding 预检，`kb-add` / `kb-search` 保留预检。关闭 `tool` 插件会把非 `kb.*` 工具定义从提示词移除，这属于内部上下文构造，不是 wire 变更。`ctx.inspect` / `session.resume` 结构不变。
-- 1.2.1-rc.5.18：没有新增帧、端点、事件类型、错误码或字段。提示词顺序属于内部实现：只有稳定的基础提示词与工具定义留在 `system`，每轮 `task_state`、技能、记忆与摘要卡移入 `[runtime_context]` user 消息，让 Ollama 能复用提示词前缀。`cached_tokens` 仍来自 Ollama 原生 `prompt_eval_cached_count`、OpenAI 兼容 `usage.prompt_tokens_details.cached_tokens`、DeepSeek 兼容 hit/miss 字段，或 llama.cpp/LM Studio `timings.cache_n`；明确返回 `0` 是真实未命中（`0.0%`），字段缺失才是未知（`null`/`—`）。TUI 渲染属于本地显示，不是 wire 变更。`ctx.inspect` / `session.resume` 结构不变。
-- 1.2.1-rc.5.17：没有新增帧、端点、事件类型、错误码或字段。`plugin.settings.kb.cpu_offload` 语义收紧：`false` 时插件向 Ollama 原生 `/api/embed` 发送 `options.num_gpu:999`（全量上 GPU，显存不足直接失败）；`true` 时仍发送 `options.num_gpu:0` + `keep_alive:-1`。这是插件内部请求，不是前端 wire 变更。`sidebar.json` 改为把当前快照合并到磁盘旧文件上，压缩时保留指标；某轮 provider 没有回传用量时写入 `null`；`ctx.inspect` / `session.resume` 的结构不变。
-- 1.2.1-rc.5.16：没有新增帧、端点、事件类型或错误码。`model.done.payload` 增量携带可选 `usage` 对象：`input_tokens`、`output_tokens`、`cached_tokens`、`eval_duration_ns`、`total_duration_ns`（均为 u64；缺失表示未知，不是 0）。`ctx.inspect` / `session.resume` 的 `snapshot` 增量携带 `input_tokens`、`output_tokens`、`cached_tokens`、`cache_hit_pct`（一位小数）与 `tok_s_estimated`（布尔）；`tokens` 仍是输出 token 的别名。provider 提供 `eval_count / eval_duration` 时 `tok_s` 按它计算；没有时标记为估算，WebUI 显示 `≈`。`elapsed_ms` 改为整轮模型请求墙钟，包含思考阶段，但不含上下文组装、工具执行与 review。`data/sessions/<id>/sidebar.json` 与 snapshot 一致，在 metrics 写入后、`chat.finished` 之前落盘；字段缺失表示未知（`null`/`—`），不是被丢掉。OpenAI 兼容 provider 请求新增 `stream_options.include_usage`，属于插件内部协议，不是前端 wire 变更。
-- 1.2.1-rc.5.15：没有新增帧、端点、事件类型或错误码。`model.done.payload` 增量增加可选 `eval_count`（u64，Ollama 的 `eval_count` 或 OpenAI 兼容的 `usage.completion_tokens`）；不返回时前端不得推断为 0。`ctx.inspect` / `session.resume` 的 `snapshot` 增量增加 `tokens`、`elapsed_ms`、`tok_s`（保留一位小数），旧客户端可忽略。`plugin.settings` 的 kb 声明新增 `prefer_search` 与 `cpu_offload` 两个布尔项，仍走既有 schema/values 形状。每个会话的 `data/sessions/<id>/sidebar.json` 是本地 UI 缓存，不是 wire 消息；文件包含完整 snapshot 与 `persisted_ms`，由内核在上下文组装、回合结束和压缩后覆盖写入，读取失败时前端显示“尚无快照”。
-- 1.2.1-rc.5.14：新增 `plugin.recover` JSON-RPC 方法（无参数）。成功返回 `{ok, killed, probe}`；三种 spawn 变体仍全失败时返回 `{ok:false, killed, probe, error}`；`killed` 为回收的存活插件进程数。它是破坏性动作：会终止所有插件（含 provider/storage），正在生成的回答可能中断。帧、端点、事件类型与错误码均未变化；前端应把它作为带确认的显式用户动作，而不是自动重试钩子。
 - 1.2.1-rc.5.13：帧、端点、事件类型与错误码均未变化。Markdown 表格渲染在 `app.js` / `app.en.js` 客户端完成；`plugin.command` 的请求/响应结构不变。`kb` 闪退提示由既有错误文本推导，空 `/kb-stats` 结果现在显示为可能闪退。无需 wire-format 迁移。
 - 1.2.1-rc.5.12：帧、端点、事件类型与错误码均未变化。`plugin.list.start_failures` 结构不变，但启用回滚与普通停用后都会保留，只有成功启动才清除。重启提示增加桌面端动作（`serve；桌面端关闭并重新打开 FeatherAgent`），首启 `serve` 在监听前预热 provider/storage。仍匹配旧的 `重启内核（serve）` 子串的客户端不受影响。
 - 1.2.1-rc.5.11：帧、端点、事件类型与错误码均未变化。`plugin.list` 增量增加顶层 `start_failures` 映射（`{名称: {at_ms, attempts, error, exit?, stderr?, child_closed, spawn_probe?, job?}}`），它是宿主级历史，不依赖 `live[]`。60 秒 spawn 通道快速失败是内部行为；客户端仍看到既有的 `start_error` / `start_failure`，只是多了“重启内核（serve）”提示。模型默认 16,384 上下文与“先检索”提示词是内部策略，不是线上字段。WebUI 多文件上传复用 `file.attach` → `kb-add`，逐文件串行，无新端点。

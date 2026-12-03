@@ -1,14 +1,8 @@
-# FeatherAgent v1.2.1-rc.5.19 · Windows x64 Test Guide
+# FeatherAgent v1.2.1-rc.5.13 · Windows x64 Test Guide
 
-> Package under test: `FeatherAgent-1.2.1-rc.5.19-windows-x64.zip`
-> Embedded build version: `1.2.1-rc.5.19`. This package carries the plugin TUI-command relay, the built-in local knowledge base (`kb`) and provider-reported sidebar token usage.
+> Package under test: `FeatherAgent-1.2.1-rc.5.13-windows-x64.zip`
+> Embedded build version: `1.2.1-rc.5.13`. This package carries the plugin TUI-command relay and the built-in local knowledge base (`kb`).
 > Baseline for Windows conclusions: your real-hardware run below. Wine 6.0.3 results are startup/protocol smoke only.
-> Note: v1.2.1-rc.5.19 follows two rc.5.18 reports. TUI metrics are confirmed visible and CPU offload off is confirmed normal, so neither area changes. Turning the `tool` plugin off now filters every non-`kb.*` tool and removes the generic tool rules from the system prompt; `kb.search` remains. The kb plugin adds `/kb-clear` (backup then empty, idempotent) and non-embedding KB commands no longer require a model. The WebUI explains a provider-reported `cached_tokens=0`. The rc.5.18 note is kept on the next line.
-> Note: v1.2.1-rc.5.18 follows the rc.5.17 Windows retest. CPU offload off is confirmed. This build renders `tok/s`, elapsed, input/output/cached tokens and cache hit rate in both TUIs. It also moves dynamic task state, skills, memory and summary cards out of the merged `system` block into a `[runtime_context]` user message, so Ollama can reuse the stable system + tools prompt prefix across turns instead of reporting 0 every time. The rc.5.17 note is kept on the next line.
-> Note: v1.2.1-rc.5.17 follows the rc.5.16 real-hardware retest and an additional P0 report: **with CPU offload off, a knowledge-base build could still place the embedding model on the CPU**. The switch now sends `num_gpu:999` when off, so Ollama must use the GPU or fail; `num_gpu:0` + `keep_alive:-1` is only sent when the switch is explicitly on. The sidebar snapshot now merges existing disk metrics, preserves them across compaction, and retries Windows file-lock writes three times with a visible stderr error. The rc.5.16 note is kept on the next line.
-> Note: v1.2.1-rc.5.16 follows the rc.5.15 Windows retest and its **tok/s correction**. The main report could not measure CPU offload because `kb-add` was refused at index replacement (`os error 5`) before embedding; `plugin.recover` returned `ok=false, killed=1`. The correction report established that the old sidebar tok/s was 1.6–2.1× too high because it counted only visible output and excluded the thinking phase from elapsed time. This build uses provider **input / output / cached** counts, computes a **cache hit rate**, prefers `eval_count / eval_duration` for tok/s, measures `elapsed_ms` over the whole model request, and writes `sidebar.json` before `chat.finished`. The rc.5.15 note is kept on the next line.
-> Note: v1.2.1-rc.5.15 follows the five rc.5.14 reports. They confirm N79 first-run mitigation and 70 minutes / 736 samples at 100% `ok`; N81 `plugin.recover` did not make toggle/chat work on this machine's sandbox failure mode even after a successful recover, so this build does **not** claim an N72/N81 root-cause fix. The kb settings page adds **Prefer knowledge base** and **CPU offload** switches; the WebUI sidebar shows approximate **tok/s** and persists each session's snapshot to `data/sessions/<id>/sidebar.json`. The rc.5.14 note is kept on the next line.
-> Note: v1.2.1-rc.5.14 follows the rc.5.13 real-hardware retest. N79 first-question mitigation and the ≤50-file batch advice are confirmed: a clean `data/` answered its first question, and 247 files / 1,434 chunks / 21.91 MB built without a crash. N72 is still **open** but isolated to plugin toggles; the WebUI now has a **Repair channel** action that calls `plugin.recover`, recycles every plugin process, clears the dead-channel breaker and re-probes the spawn channel without restarting FeatherAgent. This is a recovery aid, not a root-cause fix; the old-data same-kernel two-round soak is still the gate. The rc.5.13 note is kept on the next line.
 > Note: v1.2.1-rc.5.13 follows the rc.5.12 knowledge-base scale retest. At 201 files / 724 chunks / 11.05 MB, retrieval was 170–177 ms and the main model dominated turn time; normal daily use stayed stable. The WebUI now renders GFM tables (alignment, inline formatting, escaped pipes, horizontal scrolling) and warns that a long bulk build can make `kb` exit (N80), recommending batches of ≤50 files and a restart-and-continue path. rc.5.13 does **not** claim N72/N80 is fixed; the old-data same-kernel two-round soak is still the acceptance gate. The rc.5.12 note is kept on the next line.
 > Note: v1.2.1-rc.5.12 follows the rc.5.11 real-hardware retest. N77 retrieval-first is confirmed (1/12 → 11/12, 11/11 correct document hits), and the WebUI multi-file queue passed on both sides. This build fixes N78 (the enable rollback deleted `start_failures`) and mitigates the clean-install first-question failure (N79: warm provider/storage after built-in registration, 6-attempt first spawn). N72 remains **open**; the old-data same-kernel two-round soak is still the acceptance gate. The rc.5.11 note is kept on the next line.
 > Note: v1.2.1-rc.5.11 follows the rc.5.10H real-hardware retest. N75 (`num_ctx`) passed on hardware and is unchanged. The default `context_window` is raised to **16,384**; `kb.search` is retrieval-first for project material, internal documents, devices, configuration, process, reports, or any mention of the knowledge base (N77). When `spawn_probe` shows all three Windows spawn variants dead, a new plugin start fast-fails for 60 s with a restart hint, and `plugin.list` exposes a top-level `start_failures` map (N76 mitigation; N72 remains **open**). The rc.5.10H report still measured old `data/` at **0/3** in both soak rounds and `spawn_probe` at exit 5 for all three variants; the old-data same-kernel two-round soak remains the N72 acceptance gate.
@@ -31,7 +25,7 @@
 Unzip into a writable directory (not `Program Files`):
 
 ```powershell
-D:\FeatherAgent-1.2.1-rc.5.19\
+D:\FeatherAgent-1.2.1-rc.5.13\
 ```
 
 First launch may take 1–2 minutes: Windows antivirus scans each plugin binary on first execution, and the kernel prints:
@@ -42,10 +36,10 @@ First launch may take 1–2 minutes: Windows antivirus scans each plugin binary 
 ...
 ```
 
-Wait for `serve ready: 1.2.1-rc.5.19`, then continue.
+Wait for `serve ready: 1.2.1-rc.5.13`, then continue.
 
 ```powershell
-cd D:\FeatherAgent-1.2.1-rc.5.19
+cd D:\FeatherAgent-1.2.1-rc.5.13
 .\featheragent.exe help
 .\featheragent.exe serve --root . --provider provider-ollama --model qwen3.5:4b
 ```
@@ -82,22 +76,6 @@ The `kb` plugin ships disabled. A `provider-mock` kernel is enough for the UI an
 8. Negative checks: an absolute path outside the workspace must be rejected; a non-UTF-8/binary file must be rejected; changing the embedding model after indexing must be refused until the old model is restored or the index is rebuilt.
 
 `provider-mock` vectors are deterministic test vectors, not a semantic baseline.
-
-### 1.2 Two new kb switches
-
-1. Open WebUI → Plugins → `kb` settings. Confirm **Prefer knowledge base** (on by default) and **CPU offload** (off by default).
-2. With prefer-search on, ask a project-material question: the model should call `kb.search` first and the tool result should contain `hits`.
-3. Turn prefer-search off and save, then ask the same kind of question: the search is no longer forced; `kb.search` is still available on demand. Turn it back on and confirm the mandatory path returns.
-4. With an Ollama native embedding endpoint, enable CPU offload, save, then run one `/kb-search` or `/kb-add`; in PowerShell run `ollama ps`. `bge-m3` should sit on CPU/memory and VRAM usage should drop; the answer model should no longer swap with bge-m3.
-5. If `base_url` is an OpenAI-compatible endpoint (including `/v1`), enabling CPU offload must be rejected explicitly. That is expected, not a crash.
-
-### 1.3 WebUI sidebar tok/s and session restore
-
-1. Complete one chat in WebUI. The right-hand Context panel should show `tok/s N · elapsed N ms`, then `in / out / cached / hit`. With provider timing there is no `≈`; an estimated value keeps it. The TUI right context panel must show the same two metric rows in both languages. `0` is a real miss (`0.0%`); `—` means the field is unknown.
-2. Switch to another session and back: the sidebar should show the previous budget, tok/s, token and cache values without another message.
-3. Close and reopen FeatherAgent (or restart `serve`), then enter the same session: the sidebar should restore from `data/sessions/<id>/sidebar.json`. If the file is deleted, it shows “no snapshot yet” and does not block chat.
-4. Check both Chinese and English WebUI; the fields must match in both bundles.
-
 
 ## 2. S1 project-level workspace
 
@@ -275,52 +253,6 @@ v1.2.1-rc.4 regression checks:
 6. **N9: advisory boot gate.** Under memory/CPU pressure (`reliability` medium or low), `diagnostics.boot_gate_status` must be `"advisory"`, `diagnostics.boot_gate_raw` must preserve the raw result, `gates.boot_lt_*` carries the effective result, and `reliability` appears in `metrics.env` and `diagnostics`; `boot_gate_trusted` appears under `advisory_gates`, not inside `gates`.
 7. **N1–N3 regression.** Keep the rc.3.6 checks: term-only `must_include` with connection-word rejection, P50 ≤ P90 with `metrics_consistent`, and empty/tool-format retries with `model.retry`.
 8. **Bilingual package.** All ten exes must start. English CLI/TUI/WebUI must show English; Chinese editions must remain Chinese.
-
-v1.2.1-rc.5.19 regression checks:
-
-1. **Tool plugin off removes generic tool context.** Enable `kb`, create a session and send one message. Read `ctx.inspect`: record `stats.system_tokens` and `stats.tools_tokens`. Disable `tool` with `plugin.enable {"name":"tool","enabled":false}` and send another message in the same session. `tools_tokens` must drop sharply (the Linux mock fixture goes `1077 → 189`) and the only tool name left must be `kb.search`; `tool.fs.*`, `tool.shell` and `web.*` must be absent. The system prompt must no longer contain `工具优先`, `文件工具`, `tool.fs.list` or `当前工作目录`, while the `kb.search` rule remains. The turn must still be able to call `kb.search`. Re-enable `tool` and confirm the tools return.
-2. **`/kb-clear` backup and idempotence.** Add at least two files, then run `/kb-clear`. The reply must say how many files/chunks were deleted and print `旧索引备份：…/index.json.bak-<UTC>`; `/kb-list` must show an empty library. Run `/kb-clear` again: it must say `知识库已经为空，无需清空` and must not create another backup. Restore the backup with `/kb-import` and confirm the files return.
-3. **KB preflight boundary.** Set `plugin_settings.kb.model` to an empty string. `/kb-list`, `/kb-stats`, `/kb-clear` and `/kb-export` must still work; `/kb-search` and `/kb-add` must fail with `未选择向量模型`. Restore the model afterwards.
-4. **Cache-zero tooltip.** When `cached_tokens` is 0, the WebUI cache value must still show `0` / `0.0%`; hovering it must explain that the value is provider-reported and may mean a miss or missing provider cache statistics. It must not claim a cache hit.
-5. **Package integrity.** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.19-windows-x64.zip -Algorithm SHA256` must match the Release asset; the `docs/` whitelist and ten exes must still match item 6.
-
-v1.2.1-rc.5.18 regression checks:
-
-1. **TUI metrics.** Complete one chat in `featheragent-tui.exe` and one in `featheragent-tui-en.exe`; the right context panel must show `tok/s … · 耗时 …` then `输入 / 输出 / 缓存 / 命中率` (English: `in / out / cached / hit`). `0` must render as `0` / `0.0%`; an unknown value must render as `—`. Compare with `ctx.inspect`.
-2. **Second-turn cache hit.** Use Ollama native chat and a model that reports `prompt_eval_cached_count`. Turn 1 may be 0; turn 2 in the same session must show `cached_tokens > 0` and a positive hit rate once the system prompt and tool list are unchanged. If it stays 0, attach the `model.done` event and the raw Ollama final frame.
-3. **No dynamic system block.** Inspect the provider request or `ctx.inspect`; `task_state`, skills, memory and summary cards must be inside one `[runtime_context]` user message, not in `role=system`. Restarting the session must not change the base system message.
-4. **Package integrity.** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.19-windows-x64.zip -Algorithm SHA256` must match the Release asset; the `docs/` whitelist and ten exes must still match item 6.
-
-v1.2.1-rc.5.17 regression checks:
-
-1. **CPU offload off = GPU or fail.** With an Ollama native embedding endpoint and `CPU offload` **off**, run one `/kb-add` or `/kb-search`; in PowerShell run `ollama ps`. The embedding model must show `100% GPU` (or a GPU/CPU split that still uses VRAM), never `100% CPU`. If VRAM is too small, the command must fail with the new hint that CPU offload is off and the model was required on GPU; it must not silently complete on CPU. Record the `PROCESSOR` column and build time.
-2. **CPU offload on still works.** Turn the switch on, save, and repeat. `ollama ps` must show the embedding model on CPU/memory with lower VRAM; the request carries `num_gpu:0` + `keep_alive:-1`. Turn it off again and confirm the next build returns to GPU.
-3. **Sidebar metrics survive restart and compaction.** Complete one chat; `data/sessions/<id>/sidebar.json` must contain `tok_s` / `tokens` / `elapsed_ms` / `input_tokens` / `output_tokens` / `cached_tokens`. Restart FeatherAgent, enter the same session, and confirm the sidebar restores the same values. Complete at least two turns, run context compaction, and confirm the values are still present in `ctx.inspect` and `sidebar.json`.
-4. **Snapshot merge and failure visibility.** Keep a `sidebar.json` with metrics, start another turn, and confirm a basic turn-assembly write does not erase them. If the file is made read-only, chat must still complete; stderr must contain `[sidebar] 写入` after three retries.
-5. **Package integrity.** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.17-windows-x64.zip -Algorithm SHA256` must match the Release asset; the `docs/` whitelist and ten exes must still match item 6.
-
-v1.2.1-rc.5.16 regression checks:
-
-1. **Provider token usage and cache hit rate.** Complete one chat with Ollama native (a model that reports `prompt_eval_count` / `prompt_eval_cached_count` / `eval_count` / `eval_duration`). The WebUI right sidebar must show `in / out / cached / hit`; output must match Ollama's `eval_count`, and hit rate must be `cached / input` with one decimal. Unknown fields must show `—`, never `0`.
-2. **tok/s accuracy.** Run the same question directly against Ollama and record `eval_count / eval_duration` from the final response. FeatherAgent must show `eval_count × 1e9 / eval_duration_ns` (within rounding) and must not add `≈` when provider timing is present. The old visible-token / first-token window must not be used.
-3. **Whole-request elapsed.** The sidebar `elapsed_ms` must be at least the provider's `total_duration` and must include the thinking phase; it should be close to the model-request wall clock, not the first-token-to-end window. It is not expected to equal the whole chat turn (context assembly, tools and review are excluded).
-4. **Snapshot consistency.** After `chat.finished`, read `data/sessions/<id>/sidebar.json`: it must contain the same `input_tokens` / `output_tokens` / `cached_tokens` / `cache_hit_pct` / `tok_s` / `elapsed_ms` as `ctx.inspect`. Repeat with `featheragent chat` (CLI exits immediately after completion); the file must still have metrics.
-5. **Both languages.** Chinese WebUI shows `输入 / 输出 / 缓存 / 命中率`; English shows `in / out / cached / hit`.
-6. **Package integrity.** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.16-windows-x64.zip -Algorithm SHA256` must match the Release asset; the `docs/` whitelist and ten exes must still match item 6.
-
-v1.2.1-rc.5.15 regression checks:
-
-1. **kb Prefer knowledge base.** Plugins → kb settings must show the switch, on by default. With it on, ask a project-material question and require `tool.call(kb.search)` first with `hits`. Turn it off and save: the same question no longer forces a search, while `kb.search` remains available on demand. Turn it back on and confirm the mandatory path returns.
-2. **kb CPU offload.** With an Ollama native embedding endpoint, enable it, save, then run one `/kb-search` or `/kb-add`; in PowerShell run `ollama ps`. `bge-m3` should be on CPU/memory with lower VRAM. An OpenAI-compatible endpoint (including `/v1`) must be rejected explicitly. Record first-enable time and build slowdown.
-3. **Sidebar tok/s and restore.** Complete one WebUI chat; the right sidebar must show `tok/s ≈ N · tokens N · elapsed N ms`. Switch sessions and back; the previous stats must show immediately. Restart FeatherAgent and enter the same session; it must restore from `data/sessions/<id>/sidebar.json`. Check both Chinese and English WebUI.
-4. **Package integrity.** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.15-windows-x64.zip -Algorithm SHA256` must match the Release asset; the `docs/` whitelist and ten exes must still match item 6.
-
-v1.2.1-rc.5.14 regression checks:
-
-1. **Repair channel is wired.** Open the WebUI plugin page. **修复通道 / Repair channel** must appear next to self-test. Click it and confirm the destructive-action prompt; on a healthy install it must return `ok:true`, report a process count, refresh the plugin list and leave chat usable.
-2. **N81 soft recovery on a failed toggle.** Reproduce a failed plugin toggle (the old-data soak or a temporarily renamed exe) and confirm `plugin.selftest` returns `ok:false`. Click **Repair channel**. If the probe recovers, `plugin.enable` must start the plugin without restarting FeatherAgent, and a successful start must clear `plugin.list.start_failures[name]`. If the probe still fails, the result must be `ok:false` with the restart instruction; do not claim recovery from an `ok:false` response.
-3. **Daily path unchanged.** After repair, ask a plain chat question and confirm streaming plus `chat.finished(status:"ok")`. Record that repair terminates provider/storage and can interrupt an in-flight answer; the daily chat path never calls it automatically.
-4. **Package integrity.** `Get-FileHash .\FeatherAgent-1.2.1-rc.5.15-windows-x64.zip -Algorithm SHA256` must match the Release asset; the `docs/` whitelist and ten exes must still match item 6.
 
 v1.2.1-rc.5.13 regression checks:
 
@@ -597,16 +529,15 @@ v1.2.1 additional checks:
 - N14: 4B models can drift on multi-task long flows; use a ≥7B exec model and repeat the test baseline. Single 4B runs are observational.
 - Old `<workspace_root>/<session>/` empty directories are not auto-cleaned; delete manually after confirming they are empty.
 - WebUI Markdown/icons were verified in a real Linux browser; TUI Markdown is unit-tested only. rc.5.2's plugin-command relay, N68 enable lifecycle and KB flow have Linux integration coverage; Windows TUI keyboard remains untested.
-- N80: the rc.5.12 scale report observed `kb` crash at about 5.1 MB / 75 files during a long embedding build, with empty `stats` afterwards; a kernel restart let the remaining files finish. rc.5.13 adds WebUI warnings and recovery text; rc.5.14 adds the manual **Repair channel** action, which recycles plugin processes and re-probes the spawn channel. Neither fixes the exit-5 path or auto-restarts `kb`. Keep batches ≤50 and record `plugin.list.start_failures` if it recurs. N72 remains open.
-- N81: `plugin.recover` is a recovery aid, not an N72 root-cause fix. It terminates all plugin processes (including provider/storage) and can interrupt an in-flight answer; it never runs automatically from normal chat. If the probe still reports all three spawn variants dead, only a kernel restart is known to recover.
+- N80: the rc.5.12 scale report observed `kb` crash at about 5.1 MB / 75 files during a long embedding build, with empty `stats` afterwards; a kernel restart let the remaining files finish. rc.5.13 adds WebUI warnings and recovery text only. It does not fix the exit-5 path or auto-restart the plugin. Keep batches ≤50 and record `plugin.list.start_failures` if it recurs. N72 remains open.
 - Markdown table rendering is covered by static embedding assertions and a Node behavior test; real Windows browser visual QA is still required and is not claimed here.
-- Wine 6.0.3 smoke (temporary `bcryptprimitives` stub beside the test install, not in the package): `version` prints `FeatherAgent 1.2.1-rc.5.19 (contract 1.0)`; `doctor --root .` is `ok:true` with zero issues; a clean first start registers 12 built-ins and prints `serve ready: 1.2.1-rc.5.19`; `chat --text "Wine smoke rc.5.19"` returns `status:"ok"` (`provider-mock`); the packaged WebUI starts and prints a tokenized `127.0.0.1` URL, and the served 60,593-byte `app.js` contains `cached_tokens`, `cache_hit_pct` and `tok_s`. The packaged Windows PE reproduced the tool trim: with `tool` off, `ctx.snapshot` went `system 1011 → 674` and `tools 889 → 189` while `kb.search` stayed available; `/kb-clear` returned `already_empty:true` on an empty library, and `/kb-list` returned an empty library. Three `bench --json` runs complete at **6/8** gates each; `cold_spawn_lt_250ms` and `rss_le_15mb` are red under Wine, while boot and write pass. Warm P50 **80.823 / 79.290 / 75.565 ms**, P90 **92.871 / 91.380 / 99.279 ms**; cold P50 **405.032 / 405.891 / 406.068 ms**; RSS **18,560 / 18,688 / 18,688 KiB**; write P95 **4,753.0 / 4,668.5 / 4,776.6 µs**; assemble P95 **0.152 / 0.193 / 0.230 ms**; RPC P95 **0.339 / 0.179 / 0.368 ms**. `platform:"windows"`, `reliability:"high"`, boot gate `pass`, write gate `pass`. TUI metrics were unit-tested on Linux; Wine did not run an interactive TUI. This is a smoke result, not a Windows conclusion; the stub is **not** in the package.
+- Wine 6.0.3 smoke (temporary `bcryptprimitives` stub beside the test install): `version` prints `FeatherAgent 1.2.1-rc.5.13 (contract 1.0)`; `doctor --root .` is `ok:true` with zero issues; `doctor --job` returns `pid:32`, `in_job:false`; a clean first start registers 12 built-in plugins, warms provider-mock/storage, and prints `serve ready: 1.2.1-rc.5.13`; the first `chat` returns `status:"ok"` and `ctx.snapshot.window_tokens=16384`. The packaged WebUI starts and prints a tokenized `127.0.0.1` URL; the bundled `web/app.js` / `web/app.en.js` contain `renderTable` and `style.css` contains `.table-wrap`. Three `bench --json` runs complete at **6/8** gates each; `boot_lt_100ms` and `cold_spawn_lt_250ms` are red under Wine. Warm P50 **113.874 / 115.146 / 112.034 ms**; cold **767.390 / 752.992 / 775.737 ms**; RSS **9,600 KiB**; write P95 **4,799.2 / 4,809.5 / 4,811.5 µs**; assemble P95 **0.1658 / 0.1653 / 0.1719 ms**; RPC P95 **0.6674 / 0.6608 / 0.8088 ms**. `platform:"windows"`, `reliability:"high"`, boot gate `fail` on the 100 ms threshold, write gate `pass`. This is a smoke result, not a Windows conclusion; the stub is **not** in the package.
 - Still untested: high-DPI/Chinese rendering, real Ollama 7B/4B metrics, proxy environments, network/sync drives, 24h soak.
 
 ## 8. Artifact verification
 
 ```powershell
-Get-FileHash .\FeatherAgent-1.2.1-rc.5.19-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\FeatherAgent-1.2.1-rc.5.13-windows-x64.zip -Algorithm SHA256
 ```
 
 Use the release assets and manifest for the authoritative byte count/hash. All ten exes depend only on Windows system DLLs; the root contains `LICENSE`, `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and 12 plugin manifests including `plugins/kb/plugin.json`.
